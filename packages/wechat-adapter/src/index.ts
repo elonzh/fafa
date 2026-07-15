@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { FafaError } from "@fafa/domain";
+import { FaFaError } from "@fafa/domain";
 
 export interface WechatCredential {
   appId: string;
@@ -63,8 +63,8 @@ interface TokenResponse extends WechatErrorResponse {
 const API_ORIGIN = "https://api.weixin.qq.com";
 const TOKEN_SAFETY_WINDOW_MS = 5 * 60 * 1000;
 
-function apiError(action: string, response: WechatErrorResponse): FafaError {
-  return new FafaError(
+function apiError(action: string, response: WechatErrorResponse): FaFaError {
+  return new FaFaError(
     "WECHAT_API_ERROR",
     `WeChat ${action} failed${response.errcode === undefined ? "" : ` (${response.errcode})`}: ${response.errmsg ?? "unknown error"}`,
     { action, errcode: response.errcode, errmsg: response.errmsg },
@@ -80,7 +80,7 @@ async function readJson(response: Response, action: string): Promise<Record<stri
   try {
     result = await response.json();
   } catch {
-    throw new FafaError("WECHAT_API_ERROR", `WeChat ${action} returned invalid JSON`, {
+    throw new FaFaError("WECHAT_API_ERROR", `WeChat ${action} returned invalid JSON`, {
       status: response.status,
     });
   }
@@ -163,7 +163,7 @@ export class WechatClient implements WechatDraftClient {
     const result = (await readJson(await this.fetcher(url), "access token")) as TokenResponse;
     assertWechatSuccess("access token", result);
     if (!result.access_token || !result.expires_in) {
-      throw new FafaError("WECHAT_API_ERROR", "WeChat access token response is incomplete");
+      throw new FaFaError("WECHAT_API_ERROR", "WeChat access token response is incomplete");
     }
     await this.tokenStore.set(credential.appId, {
       accessToken: result.access_token,
@@ -204,10 +204,10 @@ export class WechatClient implements WechatDraftClient {
       await this.fetcher(url, { method: "POST", body: form }),
       "image upload",
     )) as (WechatErrorResponse & { media_id?: string; url?: string }) | undefined;
-    if (!response) throw new FafaError("WECHAT_API_ERROR", "WeChat image upload response is empty");
+    if (!response) throw new FaFaError("WECHAT_API_ERROR", "WeChat image upload response is empty");
     assertWechatSuccess("image upload", response);
     if (!response.media_id || !response.url) {
-      throw new FafaError("WECHAT_API_ERROR", "WeChat image upload response is incomplete");
+      throw new FaFaError("WECHAT_API_ERROR", "WeChat image upload response is incomplete");
     }
     return { mediaId: response.media_id, url: response.url };
   }
@@ -224,7 +224,7 @@ export class WechatClient implements WechatDraftClient {
     )) as WechatErrorResponse & { media_id?: string };
     assertWechatSuccess("draft create", result);
     if (!result.media_id)
-      throw new FafaError("WECHAT_API_ERROR", "WeChat draft create response has no media_id");
+      throw new FaFaError("WECHAT_API_ERROR", "WeChat draft create response has no media_id");
     return result.media_id;
   }
 

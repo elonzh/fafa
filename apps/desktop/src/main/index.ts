@@ -1,29 +1,28 @@
 import { type FSWatcher, watch } from "node:fs";
 import { join } from "node:path";
-import { type BuildResult, FafaService } from "@fafa/application";
+import { type BuildResult, FaFaService } from "@fafa/application";
 import {
-  deleteWechatSecret,
-  getFafaHome,
+  getFaFaHome,
   loadUserConfig,
   removeAccount,
-  resolveArticleDirectory,
+  resolveArticleSource,
   resolveInsideProject,
   resolveWechatCredential,
-  storeWechatSecret,
+  toPublicUserConfig,
   upsertAccount,
 } from "@fafa/config";
-import { FafaError } from "@fafa/domain";
+import { FaFaError } from "@fafa/domain";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, shell } from "electron";
 import type { DesktopBuild, IpcResult, ProjectSnapshot, SaveAccountInput } from "../shared.js";
 
 let mainWindow: BrowserWindow | undefined;
-let service: FafaService | undefined;
+let service: FaFaService | undefined;
 let projectWatcher: FSWatcher | undefined;
-const home = getFafaHome();
+const home = getFaFaHome();
 
-function requireService(): FafaService {
-  if (!service) throw new FafaError("PROJECT_NOT_FOUND", "Choose a fafa project first");
+function requireService(): FaFaService {
+  if (!service) throw new FaFaError("PROJECT_NOT_FOUND", "Choose a FaFa project first");
   return service;
 }
 
@@ -39,21 +38,24 @@ function desktopBuild(build: BuildResult): DesktopBuild {
   };
 }
 
-async function snapshot(current: FafaService): Promise<ProjectSnapshot> {
+async function snapshot(current: FaFaService): Promise<ProjectSnapshot> {
   const [articles, config] = await Promise.all([current.listArticles(), loadUserConfig(home)]);
+  const publicConfig = toPublicUserConfig(config);
   return {
     root: current.project.root,
     articles,
-    accounts: config.accounts,
-    operations: current.database.listOperations(),
-    ...(config.defaultAccount ? { defaultAccount: config.defaultAccount } : {}),
+    accounts: publicConfig.accounts,
+    operations: current.state.listOperations(),
+    ...(publicConfig.defaultAccount ? { defaultAccount: publicConfig.defaultAccount } : {}),
   };
 }
 
-function watchProject(current: FafaService): void {
+function watchProject(current: FaFaService): void {
   projectWatcher?.close();
   const contentRoot = resolveInsideProject(current.project.root, current.project.config.contentDir);
-  projectWatcher = watch(contentRoot, { recursive: true }, () => {
+  projectWatcher = watch(contentRoot, { recursive: true }, (_event, filename) => {
+    const firstSegment = String(filename ?? "").split(/[\\/]/, 1)[0];
+    if (firstSegment?.startsWith(".")) return;
     mainWindow?.webContents.send("project:changed");
   });
 }
@@ -62,7 +64,7 @@ function errorResult(error: unknown): IpcResult<never> {
   return {
     ok: false,
     error: {
-      code: error instanceof FafaError ? error.code : "INTERNAL_ERROR",
+      code: error instanceof FaFaError ? error.code : "INTERNAL_ERROR",
       message: error instanceof Error ? error.message : String(error),
     },
   };
@@ -77,7 +79,7 @@ function assertTrustedSender(event: IpcMainInvokeEvent): void {
   } catch {
     // Invalid renderer URLs are rejected below.
   }
-  throw new FafaError("CONFIG_INVALID", "Rejected IPC from an untrusted renderer");
+  throw new FaFaError("CONFIG_INVALID", "Rejected IPC from an untrusted renderer");
 }
 
 function safeExternalUrl(value: string): string | undefined {
@@ -109,7 +111,7 @@ function registerIpc(): void {
     return result.canceled ? undefined : result.filePaths[0];
   });
   handle("project:open", async (path: string) => {
-    const next = await FafaService.open(path);
+    const next = await FaFaService.open(path);
     service?.close();
     service = next;
     watchProject(next);
@@ -125,19 +127,16 @@ function registerIpc(): void {
   handle("draft:push", (article: string, account?: string) =>
     requireService().pushDraft(article, account || undefined),
   );
-  handle("operations:list", () => requireService().database.listOperations());
+  handle("operations:list", () => requireService().state.listOperations());
   handle("source:open", async (article: string) => {
     const current = requireService();
-    const articleDir = await resolveArticleDirectory(current.project, article);
-    const error = await shell.openPath(join(articleDir, "index.md"));
-    if (error) throw new FafaError("ARTICLE_NOT_FOUND", error);
+    const source = await resolveArticleSource(current.project, article);
+    const error = await shell.openPath(source.sourcePath);
+    if (error) throw new FaFaError("ARTICLE_NOT_FOUND", error);
   });
   handle("accounts:list", async () => {
     const config = await loadUserConfig(home);
-    return {
-      accounts: config.accounts,
-      ...(config.defaultAccount ? { defaultAccount: config.defaultAccount } : {}),
-    };
+    return toPublicUserConfig(config);
   });
   handle("accounts:save", async (input: SaveAccountInput) => {
     const config = await upsertAccount(
@@ -146,28 +145,27 @@ function registerIpc(): void {
         platform: "wechat",
         name: input.name,
         appId: input.appId,
+        ...(input.appSecret ? { appSecret: input.appSecret } : {}),
         test: input.test,
       },
       home,
     );
-    if (input.secret) await storeWechatSecret(input.id, input.secret);
-    const account = config.accounts.find((candidate) => candidate.id === input.id);
-    if (!account) throw new FafaError("CONFIG_INVALID", `Could not save account ${input.id}`);
+    const account = toPublicUserConfig(config).accounts.find((candidate) => candidate.id === input.id);
+    if (!account) throw new FaFaError("CONFIG_INVALID", `Could not save account ${input.id}`);
     return account;
   });
   handle("accounts:remove", async (id: string) => {
     await removeAccount(id, home);
-    await deleteWechatSecret(id);
   });
   handle("accounts:probe", async (id: string) => {
-    const credential = await resolveWechatCredential(id, process.env, home);
+    const credential = await resolveWechatCredential(id, home);
     return createDefaultWechatClient(home).probe(credential);
   });
 }
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    title: "发发 Fafa",
+    title: "发发 FaFa",
     width: 1440,
     height: 920,
     minWidth: 1040,

@@ -1,0 +1,10 @@
+platform: wechat
+account: demo
+title: 用 Obsidian 维护 FaFa 内容库
+author: FaFa
+cover: ../素材/cover.svg
+summary: 普通 Obsidian 笔记、共享块和图片如何进入微信公众号草稿流程。
+comments:
+  open: false
+  fansOnly: false
+theme: default

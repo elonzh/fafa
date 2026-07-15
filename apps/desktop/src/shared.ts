@@ -24,7 +24,7 @@ export interface SaveAccountInput {
   id: string;
   name: string;
   appId: string;
-  secret?: string;
+  appSecret?: string;
   test: boolean;
 }
 

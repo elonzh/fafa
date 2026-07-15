@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -138,5 +138,47 @@ describe("fafa CLI", () => {
     const command = capture();
     const names = createCli(command.io).commands.map((item) => item.name());
     expect(names).not.toContain("publish");
+  });
+
+  it("stores account credentials in user config without printing the secret", async () => {
+    const home = await mkdtemp(join(tmpdir(), "fafa-cli-home-"));
+    temporaryDirectories.push(home);
+    process.env.FAFA_TEST_APP_SECRET = "secret-value";
+    try {
+      const add = capture();
+      const addCode = await runCli(
+        [
+          process.execPath,
+          "fafa",
+          "--home",
+          home,
+          "--json",
+          "account",
+          "add",
+          "--id",
+          "main",
+          "--name",
+          "主账号",
+          "--app-id",
+          "wx-test",
+          "--app-secret-env",
+          "FAFA_TEST_APP_SECRET",
+        ],
+        add.io,
+      );
+      const list = capture();
+      const listCode = await runCli(
+        [process.execPath, "fafa", "--home", home, "--json", "account", "list"],
+        list.io,
+      );
+
+      expect(addCode).toBe(0);
+      expect(listCode).toBe(0);
+      expect(add.stdout.join("")).not.toContain("secret-value");
+      expect(list.stdout.join("")).not.toContain("secret-value");
+      expect(await readFile(join(home, "config.json"), "utf8")).toContain('"appSecret": "secret-value"');
+    } finally {
+      delete process.env.FAFA_TEST_APP_SECRET;
+    }
   });
 });

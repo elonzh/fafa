@@ -83,7 +83,7 @@ export interface DraftReceipt {
   deliveredAt: string;
 }
 
-export type FafaErrorCode =
+export type FaFaErrorCode =
   | "PROJECT_NOT_FOUND"
   | "CONFIG_INVALID"
   | "ARTICLE_NOT_FOUND"
@@ -96,13 +96,13 @@ export type FafaErrorCode =
   | "STALE_BUILD"
   | "DELIVERY_FAILED";
 
-export class FafaError extends Error {
-  readonly code: FafaErrorCode;
+export class FaFaError extends Error {
+  readonly code: FaFaErrorCode;
   readonly details: Record<string, unknown> | undefined;
 
-  constructor(code: FafaErrorCode, message: string, details?: Record<string, unknown>) {
+  constructor(code: FaFaErrorCode, message: string, details?: Record<string, unknown>) {
     super(message);
-    this.name = "FafaError";
+    this.name = "FaFaError";
     this.code = code;
     this.details = details;
   }

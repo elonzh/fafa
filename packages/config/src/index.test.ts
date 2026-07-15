@@ -1,15 +1,18 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createProject,
-  getFafaHome,
+  discoverArticles,
+  getFaFaHome,
   loadProject,
   loadUserConfig,
   resolveInsideProject,
   resolveWechatCredential,
   saveUserConfig,
+  toPublicUserConfig,
+  upsertAccount,
 } from "./index";
 
 describe("project configuration", () => {
@@ -19,6 +22,24 @@ describe("project configuration", () => {
     const loaded = await loadProject(root);
     expect(loaded.config).toEqual(created.config);
     expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("contentDir: content");
+    expect(loaded.config.stateFile).toBe(".fafa/state.json");
+  });
+
+  it("uses an existing Obsidian vault as the content root and discovers publishable notes", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-vault-"));
+    await mkdir(join(root, ".obsidian"));
+    const project = await createProject(root);
+    await writeFile(join(root, "普通笔记.md"), "# 不发布\n");
+    await writeFile(join(root, "公众号文章.md"), "---\nid: vault-post\n---\n# 正文\n");
+    await writeFile(
+      join(root, "公众号文章.wechat.main.yaml"),
+      "platform: wechat\naccount: main\ntitle: 公众号文章\n",
+    );
+
+    expect(project.config.contentDir).toBe(".");
+    await expect(discoverArticles(project)).resolves.toMatchObject([
+      { inputPath: "公众号文章.md", sourcePath: join(root, "公众号文章.md") },
+    ]);
   });
 
   it("rejects paths outside the project", () => {
@@ -34,18 +55,29 @@ describe("user configuration", () => {
   });
 
   it("honors an explicit fafa home", () => {
-    expect(getFafaHome({ FAFA_HOME: "/tmp/fafa-explicit" })).toBe("/tmp/fafa-explicit");
+    expect(getFaFaHome({ FAFA_HOME: "/tmp/fafa-explicit" })).toBe("/tmp/fafa-explicit");
   });
 
-  it("loads an account from a restricted credential file", async () => {
+  it("stores credentials in the user config while public views redact the AppSecret", async () => {
     const home = await mkdtemp(join(tmpdir(), "fafa-credentials-"));
-    const path = join(home, "credentials.json");
-    await writeFile(path, JSON.stringify({ main: { appId: "wx-test", appSecret: "secret" } }), {
-      mode: 0o600,
-    });
+    const config = await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "主账号",
+        appId: "wx-test",
+        appSecret: "secret",
+        test: true,
+      },
+      home,
+    );
 
-    await expect(
-      resolveWechatCredential("main", { FAFA_WECHAT_CREDENTIALS_FILE: path }, home),
-    ).resolves.toEqual({ appId: "wx-test", appSecret: "secret" });
+    await expect(resolveWechatCredential("main", home)).resolves.toEqual({
+      appId: "wx-test",
+      appSecret: "secret",
+    });
+    expect(toPublicUserConfig(config).accounts[0]).not.toHaveProperty("appSecret");
+    expect(await readFile(join(home, "config.json"), "utf8")).toContain('"appSecret": "secret"');
+    expect((await stat(join(home, "config.json"))).mode & 0o077).toBe(0);
   });
 });

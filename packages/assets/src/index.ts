@@ -3,7 +3,7 @@ import { lookup } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import { isIP } from "node:net";
 import { basename, extname } from "node:path";
-import { type AssetReference, FafaError, type ResolvedAsset } from "@fafa/domain";
+import { type AssetReference, FaFaError, type ResolvedAsset } from "@fafa/domain";
 import { fileTypeFromBuffer } from "file-type";
 import sharp from "sharp";
 
@@ -11,8 +11,8 @@ const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
 const MAX_WECHAT_IMAGE_BYTES = 10 * 1024 * 1024;
 const SUPPORTED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 
-function assetError(message: string, details?: Record<string, unknown>): FafaError {
-  return new FafaError("ASSET_INVALID", message, details);
+function assetError(message: string, details?: Record<string, unknown>): FaFaError {
+  return new FaFaError("ASSET_INVALID", message, details);
 }
 
 function isPrivateIpv4(value: string): boolean {

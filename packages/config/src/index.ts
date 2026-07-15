@@ -1,15 +1,12 @@
-import { execFile as execFileCallback } from "node:child_process";
 import { access, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
-import { homedir, platform as operatingSystem } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { promisify } from "node:util";
-import { FafaError, type PlatformVariant } from "@fafa/domain";
+import { homedir } from "node:os";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { FaFaError, type PlatformVariant } from "@fafa/domain";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 
-const execFile = promisify(execFileCallback);
 const CONFIG_FILENAME = "fafa.config.yaml";
-const KEYCHAIN_SERVICE = "cn.elonzh.fafa";
+const IGNORED_CONTENT_DIRECTORIES = new Set(["node_modules", "dist", "out", "release", "coverage"]);
 
 const projectConfigSchema = z.object({
   version: z.literal(1),
@@ -20,7 +17,7 @@ const projectConfigSchema = z.object({
       author: z.string().min(1).optional(),
     })
     .default({ theme: "default" }),
-  database: z.string().min(1).default(".fafa/fafa.db"),
+  stateFile: z.string().min(1).default(".fafa/state.json"),
 });
 
 const platformVariantSchema = z.object({
@@ -40,7 +37,7 @@ const platformVariantSchema = z.object({
   theme: z.string().min(1).optional(),
 });
 
-const accountSchema = z.object({
+const storedAccountSchema = z.object({
   id: z
     .string()
     .min(1)
@@ -48,31 +45,41 @@ const accountSchema = z.object({
   platform: z.literal("wechat"),
   name: z.string().min(1),
   appId: z.string().min(1),
+  appSecret: z.string().min(1),
   test: z.boolean().default(false),
 });
+
+const accountInputSchema = storedAccountSchema.extend({ appSecret: z.string().min(1).optional() });
 
 const userConfigSchema = z.object({
   version: z.literal(1),
   defaultAccount: z.string().optional(),
-  accounts: z.array(accountSchema).default([]),
+  accounts: z.array(storedAccountSchema).default([]),
 });
 
-const credentialFileSchema = z.record(
-  z.string(),
-  z.object({
-    appId: z.string().min(1),
-    appSecret: z.string().min(1),
-  }),
-);
-
 export type ProjectConfig = z.infer<typeof projectConfigSchema>;
-export type AccountConfig = z.infer<typeof accountSchema>;
+export type StoredAccountConfig = z.infer<typeof storedAccountSchema>;
+export type AccountInput = z.input<typeof accountInputSchema>;
 export type UserConfig = z.infer<typeof userConfigSchema>;
+
+export type AccountConfig = Omit<StoredAccountConfig, "appSecret"> & { credentialConfigured: true };
+
+export interface PublicUserConfig {
+  version: 1;
+  defaultAccount?: string;
+  accounts: AccountConfig[];
+}
 
 export interface LoadedProject {
   root: string;
   configPath: string;
   config: ProjectConfig;
+}
+
+export interface ArticleSource {
+  articleDir: string;
+  sourcePath: string;
+  inputPath: string;
 }
 
 export interface WechatCredential {
@@ -89,8 +96,8 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-function configError(message: string, details?: Record<string, unknown>): FafaError {
-  return new FafaError("CONFIG_INVALID", message, details);
+function configError(message: string, details?: Record<string, unknown>): FaFaError {
+  return new FaFaError("CONFIG_INVALID", message, details);
 }
 
 export async function findProjectRoot(startPath = process.cwd()): Promise<string> {
@@ -103,7 +110,7 @@ export async function findProjectRoot(startPath = process.cwd()): Promise<string
     if (await pathExists(join(current, CONFIG_FILENAME))) return current;
     const parent = dirname(current);
     if (parent === current) {
-      throw new FafaError(
+      throw new FaFaError(
         "PROJECT_NOT_FOUND",
         `No ${CONFIG_FILENAME} found above ${startPath}. Run fafa init first.`,
       );
@@ -116,6 +123,11 @@ export async function loadProject(startPath = process.cwd()): Promise<LoadedProj
   const root = await findProjectRoot(startPath);
   const configPath = join(root, CONFIG_FILENAME);
   const raw = parse(await readFile(configPath, "utf8"));
+  if (raw && typeof raw === "object" && "database" in raw) {
+    throw configError(
+      `The database option has been replaced by stateFile in ${CONFIG_FILENAME}; use stateFile: .fafa/state.json`,
+    );
+  }
   const result = projectConfigSchema.safeParse(raw);
   if (!result.success) {
     throw configError(`Invalid ${CONFIG_FILENAME}`, { issues: result.error.issues });
@@ -129,7 +141,11 @@ export async function createProject(rootPath: string): Promise<LoadedProject> {
   if (await pathExists(configPath)) {
     throw configError(`${CONFIG_FILENAME} already exists at ${configPath}`);
   }
-  const config = projectConfigSchema.parse({ version: 1 });
+  const isObsidianVault = await pathExists(join(root, ".obsidian"));
+  const config = projectConfigSchema.parse({
+    version: 1,
+    ...(isObsidianVault ? { contentDir: "." } : {}),
+  });
   await mkdir(join(root, config.contentDir), { recursive: true });
   await writeFile(configPath, stringify(config), "utf8");
   return { root, configPath, config };
@@ -144,54 +160,96 @@ export function resolveInsideProject(projectRoot: string, candidate: string): st
   return resolved;
 }
 
-export async function discoverArticles(project: LoadedProject): Promise<string[]> {
+function escapeRegExp(value: string): string {
+  return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function variantPattern(sourcePath: string): RegExp {
+  if (basename(sourcePath) === "index.md") return /^platform\.wechat\.[a-z0-9-]+\.yaml$/;
+  const stem = basename(sourcePath, extname(sourcePath));
+  return new RegExp(`^${escapeRegExp(stem)}\\.wechat\\.[a-z0-9-]+\\.yaml$`);
+}
+
+function articleSource(project: LoadedProject, sourcePath: string): ArticleSource {
+  const relativeSource = relative(project.root, sourcePath);
+  return {
+    articleDir: dirname(sourcePath),
+    sourcePath,
+    inputPath: basename(sourcePath) === "index.md" ? dirname(relativeSource) || "." : relativeSource,
+  };
+}
+
+export async function discoverArticles(project: LoadedProject): Promise<ArticleSource[]> {
   const contentRoot = resolveInsideProject(project.root, project.config.contentDir);
-  const found: string[] = [];
+  const found: ArticleSource[] = [];
 
   async function walk(directory: string): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
-    if (entries.some((entry) => entry.isFile() && entry.name === "index.md")) {
-      found.push(directory);
-      return;
+    const filenames = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+    for (const filename of filenames) {
+      if (!filename.endsWith(".md") || filename.startsWith(".")) continue;
+      const sourcePath = join(directory, filename);
+      if (filenames.some((candidate) => variantPattern(sourcePath).test(candidate))) {
+        found.push(articleSource(project, sourcePath));
+      }
     }
     await Promise.all(
       entries
-        .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+        .filter(
+          (entry) =>
+            entry.isDirectory() &&
+            !entry.name.startsWith(".") &&
+            !IGNORED_CONTENT_DIRECTORIES.has(entry.name),
+        )
         .map((entry) => walk(join(directory, entry.name))),
     );
   }
 
   if (await pathExists(contentRoot)) await walk(contentRoot);
-  return found.sort();
+  return found.sort((left, right) => left.sourcePath.localeCompare(right.sourcePath));
+}
+
+export async function resolveArticleSource(project: LoadedProject, input: string): Promise<ArticleSource> {
+  const candidate = isAbsolute(input) ? resolve(input) : resolve(project.root, input);
+  resolveInsideProject(project.root, candidate);
+  const contentRoot = resolveInsideProject(project.root, project.config.contentDir);
+  let sourcePath = candidate;
+  if (await pathExists(candidate)) {
+    if ((await stat(candidate)).isDirectory()) sourcePath = join(candidate, "index.md");
+  } else if (!extname(candidate) && (await pathExists(`${candidate}.md`))) {
+    sourcePath = `${candidate}.md`;
+  }
+  const normalizedContentRoot = `${resolve(contentRoot)}${sep}`;
+  if (sourcePath !== contentRoot && !resolve(sourcePath).startsWith(normalizedContentRoot)) {
+    throw configError(`Article is outside contentDir: ${input}`);
+  }
+  if (!(await pathExists(sourcePath)) || extname(sourcePath).toLowerCase() !== ".md") {
+    throw new FaFaError("ARTICLE_NOT_FOUND", `No Markdown article found for ${input}`);
+  }
+  return articleSource(project, sourcePath);
 }
 
 export async function resolveArticleDirectory(project: LoadedProject, input: string): Promise<string> {
-  const candidate = isAbsolute(input) ? resolve(input) : resolve(project.root, input);
-  const articleDir = basename(candidate) === "index.md" ? dirname(candidate) : candidate;
-  resolveInsideProject(project.root, articleDir);
-  if (!(await pathExists(join(articleDir, "index.md")))) {
-    throw new FafaError("ARTICLE_NOT_FOUND", `No index.md found in ${articleDir}`);
-  }
-  return articleDir;
+  return (await resolveArticleSource(project, input)).articleDir;
 }
 
-export function platformVariantFilename(accountId: string): string {
-  return `platform.wechat.${accountId}.yaml`;
+export function platformVariantFilename(accountId: string, sourcePath = "index.md"): string {
+  if (basename(sourcePath) === "index.md") return `platform.wechat.${accountId}.yaml`;
+  return `${basename(sourcePath, extname(sourcePath))}.wechat.${accountId}.yaml`;
 }
 
 export async function loadPlatformVariant(
-  articleDir: string,
+  source: Pick<ArticleSource, "articleDir" | "sourcePath">,
   accountId?: string,
 ): Promise<{ path: string; variant: PlatformVariant }> {
-  const entries = (await readdir(articleDir)).filter((name) =>
-    /^platform\.wechat\.[a-z0-9-]+\.yaml$/.test(name),
-  );
+  const { articleDir, sourcePath } = source;
+  const entries = (await readdir(articleDir)).filter((name) => variantPattern(sourcePath).test(name));
   let filename: string;
 
   if (accountId) {
-    filename = platformVariantFilename(accountId);
+    filename = platformVariantFilename(accountId, sourcePath);
     if (!entries.includes(filename)) {
-      throw new FafaError(
+      throw new FaFaError(
         "PLATFORM_VARIANT_NOT_FOUND",
         `No platform variant for account ${accountId} in ${articleDir}`,
       );
@@ -199,12 +257,20 @@ export async function loadPlatformVariant(
   } else if (entries.length === 1) {
     filename = entries[0] as string;
   } else if (entries.length === 0) {
-    throw new FafaError("PLATFORM_VARIANT_NOT_FOUND", `No platform.wechat.<account>.yaml in ${articleDir}`);
+    throw new FaFaError("PLATFORM_VARIANT_NOT_FOUND", `No platform variant found for ${sourcePath}`);
   } else {
-    throw new FafaError(
+    throw new FaFaError(
       "PLATFORM_VARIANT_AMBIGUOUS",
       `Multiple platform variants found in ${articleDir}; select an account`,
-      { accounts: entries.map((entry) => entry.slice("platform.wechat.".length, -".yaml".length)) },
+      {
+        accounts: entries.map((entry) => {
+          const prefix =
+            basename(sourcePath) === "index.md"
+              ? "platform.wechat."
+              : `${basename(sourcePath, extname(sourcePath))}.wechat.`;
+          return entry.slice(prefix.length, -".yaml".length);
+        }),
+      },
     );
   }
 
@@ -230,13 +296,13 @@ export async function loadPlatformVariant(
   };
 }
 
-export function getFafaHome(environment = process.env): string {
+export function getFaFaHome(environment = process.env): string {
   if (environment.FAFA_HOME) return resolve(environment.FAFA_HOME);
-  if (operatingSystem() === "darwin") return join(homedir(), "Library", "Application Support", "fafa");
+  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "fafa");
   return join(homedir(), ".config", "fafa");
 }
 
-export async function loadUserConfig(home = getFafaHome()): Promise<UserConfig> {
+export async function loadUserConfig(home = getFaFaHome()): Promise<UserConfig> {
   const path = join(home, "config.json");
   if (!(await pathExists(path))) return { version: 1, accounts: [] };
   const result = userConfigSchema.safeParse(JSON.parse(await readFile(path, "utf8")));
@@ -244,7 +310,7 @@ export async function loadUserConfig(home = getFafaHome()): Promise<UserConfig> 
   return result.data;
 }
 
-export async function saveUserConfig(config: UserConfig, home = getFafaHome()): Promise<void> {
+export async function saveUserConfig(config: UserConfig, home = getFaFaHome()): Promise<void> {
   const parsed = userConfigSchema.parse(config);
   await mkdir(home, { recursive: true, mode: 0o700 });
   const path = join(home, "config.json");
@@ -253,11 +319,17 @@ export async function saveUserConfig(config: UserConfig, home = getFafaHome()): 
   await rename(temporaryPath, path);
 }
 
-export async function upsertAccount(account: AccountConfig, home = getFafaHome()): Promise<UserConfig> {
-  const parsed = accountSchema.parse(account);
+export async function upsertAccount(account: AccountInput, home = getFaFaHome()): Promise<UserConfig> {
+  const parsed = accountInputSchema.parse(account);
   const config = await loadUserConfig(home);
-  const accounts = config.accounts.filter((existing) => existing.id !== parsed.id);
-  accounts.push(parsed);
+  const existing = config.accounts.find((candidate) => candidate.id === parsed.id);
+  const appSecret = parsed.appSecret ?? existing?.appSecret;
+  if (!appSecret) {
+    throw new FaFaError("CREDENTIAL_MISSING", `AppSecret is required for new account ${parsed.id}`);
+  }
+  const stored = storedAccountSchema.parse({ ...parsed, appSecret });
+  const accounts = config.accounts.filter((candidate) => candidate.id !== parsed.id);
+  accounts.push(stored);
   const updated: UserConfig = {
     ...config,
     accounts: accounts.sort((left, right) => left.id.localeCompare(right.id)),
@@ -267,7 +339,7 @@ export async function upsertAccount(account: AccountConfig, home = getFafaHome()
   return updated;
 }
 
-export async function removeAccount(accountId: string, home = getFafaHome()): Promise<UserConfig> {
+export async function removeAccount(accountId: string, home = getFaFaHome()): Promise<UserConfig> {
   const config = await loadUserConfig(home);
   const updated: UserConfig = {
     version: 1,
@@ -280,93 +352,25 @@ export async function removeAccount(accountId: string, home = getFafaHome()): Pr
   return updated;
 }
 
-function keychainAccount(accountId: string): string {
-  return `wechat:${accountId}`;
-}
-
-export async function storeWechatSecret(accountId: string, appSecret: string): Promise<void> {
-  if (operatingSystem() !== "darwin") {
-    throw configError("System Keychain storage is currently supported on macOS; use FAFA_WECHAT_APP_SECRET");
-  }
-  await execFile("/usr/bin/security", [
-    "add-generic-password",
-    "-U",
-    "-s",
-    KEYCHAIN_SERVICE,
-    "-a",
-    keychainAccount(accountId),
-    "-w",
-    appSecret,
-  ]);
-}
-
-export async function deleteWechatSecret(accountId: string): Promise<void> {
-  if (operatingSystem() !== "darwin") return;
-  try {
-    await execFile("/usr/bin/security", [
-      "delete-generic-password",
-      "-s",
-      KEYCHAIN_SERVICE,
-      "-a",
-      keychainAccount(accountId),
-    ]);
-  } catch {
-    // Removing an account is idempotent when no Keychain item exists.
-  }
+export function toPublicUserConfig(config: UserConfig): PublicUserConfig {
+  return {
+    version: 1,
+    accounts: config.accounts.map(({ appSecret: _appSecret, ...account }) => ({
+      ...account,
+      credentialConfigured: true,
+    })),
+    ...(config.defaultAccount ? { defaultAccount: config.defaultAccount } : {}),
+  };
 }
 
 export async function resolveWechatCredential(
   accountId: string,
-  environment = process.env,
-  home = getFafaHome(environment),
+  home = getFaFaHome(),
 ): Promise<WechatCredential> {
-  if (environment.FAFA_WECHAT_APP_ID && environment.FAFA_WECHAT_APP_SECRET) {
-    return {
-      appId: environment.FAFA_WECHAT_APP_ID,
-      appSecret: environment.FAFA_WECHAT_APP_SECRET,
-    };
-  }
-
-  if (environment.FAFA_WECHAT_CREDENTIALS_FILE) {
-    const path = resolve(environment.FAFA_WECHAT_CREDENTIALS_FILE);
-    const metadata = await stat(path);
-    if ((metadata.mode & 0o077) !== 0) {
-      throw configError(`Credential file must not be readable by group or others: ${path}`);
-    }
-    const result = credentialFileSchema.safeParse(JSON.parse(await readFile(path, "utf8")));
-    if (!result.success) {
-      throw configError(`Invalid credential file ${path}`, { issues: result.error.issues });
-    }
-    const credential = result.data[accountId];
-    if (!credential) {
-      throw new FafaError("CREDENTIAL_MISSING", `No credential for account ${accountId} in ${path}`);
-    }
-    return credential;
-  }
-
   const config = await loadUserConfig(home);
   const account = config.accounts.find((candidate) => candidate.id === accountId);
-  if (!account) throw new FafaError("CREDENTIAL_MISSING", `Account ${accountId} is not configured`);
-  if (operatingSystem() !== "darwin") {
-    throw new FafaError(
-      "CREDENTIAL_MISSING",
-      "Set FAFA_WECHAT_APP_ID and FAFA_WECHAT_APP_SECRET on this operating system",
-    );
-  }
-
-  try {
-    const { stdout } = await execFile("/usr/bin/security", [
-      "find-generic-password",
-      "-s",
-      KEYCHAIN_SERVICE,
-      "-a",
-      keychainAccount(accountId),
-      "-w",
-    ]);
-    return { appId: account.appId, appSecret: stdout.trim() };
-  } catch {
-    throw new FafaError("CREDENTIAL_MISSING", `No Keychain secret found for account ${accountId}`);
-  }
+  if (!account) throw new FaFaError("CREDENTIAL_MISSING", `Account ${accountId} is not configured`);
+  return { appId: account.appId, appSecret: account.appSecret };
 }
 
 export { CONFIG_FILENAME, platformVariantSchema, projectConfigSchema, userConfigSchema };

@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProject } from "@fafa/config";
+import { createProject, upsertAccount } from "@fafa/config";
 import type { WechatCapabilityProbe, WechatDraftClient, WechatUploadResult } from "@fafa/wechat-adapter";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FafaDatabase, FafaService } from "./index.js";
+import { FaFaService, FaFaStateStore } from "./index.js";
 
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lPccvwAAAABJRU5ErkJggg==",
@@ -54,11 +54,11 @@ async function fixture(): Promise<{ root: string; articleDir: string }> {
   return { root, articleDir };
 }
 
-describe("FafaService", () => {
+describe("FaFaService", () => {
   it("builds a self-contained preview and plans an initial draft", async () => {
     const { root } = await fixture();
     const wechat = new FakeWechatClient();
-    const service = await FafaService.open(root, { wechat, home: join(root, ".home") });
+    const service = await FaFaService.open(root, { wechat, home: join(root, ".home") });
 
     const build = await service.build("content/hello", "main");
     const plan = await service.planDraftPush("content/hello", "main");
@@ -68,16 +68,55 @@ describe("FafaService", () => {
     service.close();
   });
 
+  it("builds a publishable note directly from an Obsidian vault", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-obsidian-service-"));
+    temporaryDirectories.push(root);
+    await mkdir(join(root, ".obsidian"));
+    await createProject(root);
+    await writeFile(join(root, "cover.png"), TINY_PNG);
+    await writeFile(join(root, "关注.md"), "欢迎关注 FaFa。 ^follow\n");
+    await writeFile(
+      join(root, "公众号文章.md"),
+      "---\nid: obsidian-post\n---\n# 正文\n\n![[关注#^follow]]\n\n![[cover.png]]\n",
+    );
+    await writeFile(
+      join(root, "公众号文章.wechat.main.yaml"),
+      "platform: wechat\naccount: main\ntitle: Obsidian 文章\ncomments:\n  open: false\n  fansOnly: false\n",
+    );
+    const service = await FaFaService.open(root, {
+      wechat: new FakeWechatClient(),
+      home: join(root, ".home"),
+    });
+
+    const [articles, build] = await Promise.all([
+      service.listArticles(),
+      service.build("公众号文章.md", "main"),
+    ]);
+
+    expect(articles).toMatchObject([{ id: "obsidian-post", path: "公众号文章.md" }]);
+    expect(build.previewHtml).toContain("欢迎关注 FaFa");
+    expect(build.previewHtml).toContain("data:image/png;base64,");
+    service.close();
+  });
+
   it("creates once, updates thereafter, and reuses uploaded assets", async () => {
     const { root } = await fixture();
     const wechat = new FakeWechatClient();
-    const service = await FafaService.open(root, {
-      wechat,
-      home: join(root, ".home"),
-      environment: {
-        FAFA_WECHAT_APP_ID: "wx-test",
-        FAFA_WECHAT_APP_SECRET: "secret",
+    const home = join(root, ".home");
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "Main",
+        appId: "wx-test",
+        appSecret: "secret",
+        test: true,
       },
+      home,
+    );
+    const service = await FaFaService.open(root, {
+      wechat,
+      home,
     });
 
     const first = await service.pushDraft("content/hello", "main");
@@ -88,27 +127,34 @@ describe("FafaService", () => {
     expect(wechat.uploadImage).toHaveBeenCalledTimes(2);
     expect(wechat.createDraft).toHaveBeenCalledTimes(1);
     expect(wechat.updateDraft).toHaveBeenCalledTimes(1);
-    expect(service.database.listOperations()).toHaveLength(2);
+    expect(service.state.listOperations()).toHaveLength(2);
     service.close();
   });
 });
 
-describe("FafaDatabase", () => {
-  it("records operations", () => {
-    const database = new FafaDatabase(":memory:");
+describe("FaFaStateStore", () => {
+  it("records operations in readable JSON", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-state-"));
+    temporaryDirectories.push(root);
+    const path = join(root, "state.json");
+    const state = new FaFaStateStore(path);
     try {
-      database.startOperation({ id: "op-1", type: "render", articleId: "article" });
-      database.finishOperation("op-1");
-      expect(database.listOperations()).toMatchObject([{ id: "op-1", status: "succeeded" }]);
+      state.startOperation({ id: "op-1", type: "render", articleId: "article" });
+      state.finishOperation("op-1");
+      expect(state.listOperations()).toMatchObject([{ id: "op-1", status: "succeeded" }]);
+      expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({
+        version: 1,
+        operations: [{ id: "op-1", status: "succeeded" }],
+      });
     } finally {
-      database.close();
+      state.close();
     }
   });
 
   it("upserts draft and asset mappings", () => {
-    const database = new FafaDatabase(":memory:");
+    const state = new FaFaStateStore(":memory:");
     try {
-      database.saveDraftDelivery({
+      state.saveDraftDelivery({
         operationId: "op-1",
         articleId: "article",
         platform: "wechat",
@@ -118,9 +164,9 @@ describe("FafaDatabase", () => {
         action: "created",
         deliveredAt: "2026-07-15T00:00:00.000Z",
       });
-      expect(database.getDraftDelivery("article", "wechat", "main")?.mediaId).toBe("media-1");
+      expect(state.getDraftDelivery("article", "wechat", "main")?.mediaId).toBe("media-1");
 
-      database.saveAssetUpload({
+      state.saveAssetUpload({
         accountId: "main",
         hash: "asset-hash",
         purpose: "inline",
@@ -129,9 +175,9 @@ describe("FafaDatabase", () => {
         url: "https://mmbiz.qpic.cn/image",
         createdAt: "2026-07-15T00:00:00.000Z",
       });
-      expect(database.getAssetUpload("main", "asset-hash", "inline", "original")?.url).toContain("qpic");
+      expect(state.getAssetUpload("main", "asset-hash", "inline", "original")?.url).toContain("qpic");
     } finally {
-      database.close();
+      state.close();
     }
   });
 });

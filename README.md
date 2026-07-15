@@ -1,15 +1,16 @@
-# 发发 Fafa
+# 发发 FaFa
 
 发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 
-它同时提供 CLI、Codex Skill 和 Electron 桌面端。三者复用同一套 TypeScript 应用核心、配置、Keychain 凭据和 SQLite 回执，不会各自实现一套渲染规则。
+它同时提供 CLI、Codex Skill 和 Electron 桌面端。三者复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。
 
 > 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
 
 ## 当前能力
 
-- 发现项目内的文章目录和账号级平台稿 sidecar。
+- 发现传统文章目录或 Obsidian vault 中带平台稿 sidecar 的普通 Markdown 笔记。
 - 解析 Markdown/GFM，拒绝原始 HTML、越界素材路径和不安全图片地址。
+- 展开 Obsidian 整篇、标题、块和图片嵌入，并把内部链接安全降级为可读文字。
 - 处理文章图片、共享图片和 HTTPS 远程图片；按需转码、压缩并以内容哈希缓存。
 - 使用全内联 CSS 渲染微信公众号 HTML，提供默认和极简主题。
 - 生成包含 data URL 图片的离线 HTML 预览。
@@ -18,7 +19,7 @@
 - 用构建哈希阻止“构建后内容已经变化”时继续投递。
 - 通过 CLI JSON 协议、Codex Skill 或 Electron 桌面界面操作。
 
-共享 Markdown 片段是已确认但延期的领域能力；MVP 遇到 `![[...]]` 会明确报错，不对未来语法作兼容承诺。
+共享 Markdown 片段使用 Obsidian 嵌入语法，并参与最终构建哈希；片段发生变化后，下一次构建和投递预检会得到新的结果。
 
 ```mermaid
 flowchart LR
@@ -31,7 +32,7 @@ flowchart LR
 
 ## 环境要求
 
-- macOS（桌面端与 Keychain 的首要支持平台）
+- macOS（桌面端首要支持平台；核心文件格式保持跨平台）
 - Node.js 22.12 或更高版本
 - pnpm 11
 - 一个具备草稿与素材接口权限的微信公众号测试账号，用于远端能力
@@ -53,6 +54,14 @@ pnpm check
 pnpm fafa --project examples/getting-started articles
 pnpm fafa --project examples/getting-started check content/hello-fafa --account demo
 pnpm fafa --project examples/getting-started render content/hello-fafa --account demo
+```
+
+另一个示例目录本身就是 Obsidian vault，覆盖普通笔记、共享块和图片嵌入：
+
+```sh
+pnpm fafa --project examples/obsidian-vault articles
+pnpm fafa --project examples/obsidian-vault check "文章/Obsidian 示例.md" --account demo
+pnpm fafa --project examples/obsidian-vault render "文章/Obsidian 示例.md" --account demo
 ```
 
 预览将写入：
@@ -91,7 +100,7 @@ contentDir: content
 defaults:
   theme: default
   author: 作者名
-database: .fafa/fafa.db
+stateFile: .fafa/state.json
 ```
 
 源文稿 frontmatter 只保存平台无关信息：
@@ -124,6 +133,41 @@ theme: default
 ```
 
 同一源文稿可以增加 `platform.wechat.second.yaml`，从而针对另一个账号维护不同标题、封面和评论设置，而无需复制正文。
+
+## Obsidian vault
+
+Obsidian vault 是本地 Markdown 文件夹，FaFa 内容库可以直接使用同一个目录。在已有 `.obsidian/` 的目录运行 `fafa init` 时，FaFa 自动把 `contentDir` 设为 `.`，不会修改已有笔记或 Obsidian 配置。
+
+普通 Obsidian 笔记只要增加同名平台稿 sidecar，即可成为 FaFa 文章；没有 sidecar 的其它笔记不会出现在文章列表：
+
+```text
+my-vault/
+├── .obsidian/
+├── .fafa/                              # FaFa 预览、缓存与状态
+├── fafa.config.yaml
+├── 文章/
+│   ├── 我的文章.md
+│   ├── 我的文章.wechat.main.yaml
+│   └── cover.png
+└── 共享片段/
+    └── 关注引导.md
+```
+
+支持的 Obsidian 语法：
+
+```markdown
+![[共享片段/关注引导]]
+![[共享片段/关注引导#关注我们]]
+![[共享片段/关注引导#^follow-us]]
+![[cover.png|封面图]]
+
+参见 [[选题方法|延伸阅读]]。
+```
+
+- 整篇、标题和块嵌入会在渲染前递归展开，并检测缺失、歧义和循环引用。
+- 图片嵌入会转为 FaFa 素材，路径仍限制在 vault 根目录内。
+- 普通内部链接无法在微信中跳转到本地笔记，因此保留别名或标题文字，不生成失效链接。
+- 继续兼容 `index.md` + `platform.wechat.<account>.yaml` 的文章目录结构。
 
 ## CLI
 
@@ -161,36 +205,37 @@ generate-article | fafa --project /path/to/project --json check - \
 
 ## 微信账号与凭据
 
-普通用户配置不保存 AppSecret。账号元数据写入用户配置目录，Secret 使用以下优先级解析：
+AppID 与 AppSecret 一起保存在 FaFa 用户配置目录的 `config.json`。FaFa 原子写入该文件并使用 `0600` 权限；`account list`、CLI JSON 和桌面 IPC 返回值始终移除 AppSecret。
 
-1. `FAFA_WECHAT_APP_ID` + `FAFA_WECHAT_APP_SECRET`
-2. `FAFA_WECHAT_CREDENTIALS_FILE` 指向的 `0600` JSON 文件
-3. macOS Keychain 中对应账号的 Secret
-
-将账号写入用户配置，并把环境变量中的 Secret 安全写入 Keychain：
+为避免 Secret 出现在 shell 历史中，CLI 从指定环境变量读取一次，然后写入配置：
 
 ```sh
 export WECHAT_SECRET='replace-me'
 fafa account add --id main --name 主账号 --app-id wx123 \
-  --store-secret-env WECHAT_SECRET
+  --app-secret-env WECHAT_SECRET
 unset WECHAT_SECRET
 ```
 
-CI 或 Agent 可使用受限权限文件：
+用户配置结构如下：
 
 ```json
 {
-  "main": {
-    "appId": "wx123",
-    "appSecret": "replace-me"
-  }
+  "version": 1,
+  "defaultAccount": "main",
+  "accounts": [
+    {
+      "id": "main",
+      "platform": "wechat",
+      "name": "主账号",
+      "appId": "wx123",
+      "appSecret": "replace-me",
+      "test": false
+    }
+  ]
 }
 ```
 
-```sh
-chmod 600 /secure/fafa-credentials.json
-export FAFA_WECHAT_CREDENTIALS_FILE=/secure/fafa-credentials.json
-```
+默认位置在 macOS 的 `~/Library/Application Support/fafa/config.json`；可用全局参数 `--home` 或环境变量 `FAFA_HOME` 指定其它用户配置目录。该文件包含明文 AppSecret，不应提交到内容库或 Git。
 
 先做只读探针，再做草稿预检和投递：
 
@@ -217,7 +262,7 @@ pnpm --filter @fafa/desktop build
 pnpm --filter @fafa/desktop start
 ```
 
-桌面端提供文章列表、文件变化后的自动重建、手机/宽屏预览、问题面板、账号与 Keychain 设置、草稿两步确认和操作记录。它只读源文稿并调用外部编辑器，不内置 Markdown 编辑器。
+桌面端提供文章列表、文件变化后的自动重建、手机/宽屏预览、问题面板、账号配置、草稿两步确认和操作记录。它只读源文稿并调用外部编辑器，不内置 Markdown 编辑器。
 
 ## Codex Skill
 
@@ -238,7 +283,7 @@ flowchart LR
   CLI["CLI"] --> APP["应用服务"]
   DESKTOP["Electron 桌面端"] --> APP
   APP --> FILES["Markdown、sidecar 与素材"]
-  APP --> DB[("SQLite 回执与映射")]
+  APP --> STATE["原子 JSON 状态"]
   APP --> MARKDOWN["Markdown AST"]
   MARKDOWN --> ASSETS["素材管线"]
   ASSETS --> RENDERER["微信渲染器"]
@@ -249,12 +294,12 @@ flowchart LR
 ```
 
 - `packages/domain`：平台中立类型、诊断和稳定错误码。
-- `packages/config`：项目、平台稿、账号、环境变量、凭据文件和 Keychain。
-- `packages/markdown`：Markdown AST、素材发现和安全路径检查。
+- `packages/config`：项目、平台稿、账号凭据、Obsidian 笔记发现和安全路径。
+- `packages/markdown`：Markdown AST、Obsidian 嵌入展开、素材发现和安全检查。
 - `packages/assets`：远程下载保护、格式识别、转码、压缩和内容哈希。
 - `packages/renderer-wechat`：主题、内联 HTML、硬规则校验和构建哈希。
 - `packages/wechat-adapter`：Token、素材、能力探针和草稿新增/更新；无正式发布 API。
-- `packages/application`：离线构建、幂等交付、SQLite 映射和操作记录。
+- `packages/application`：离线构建、幂等交付、JSON 状态映射和操作记录。
 - `apps/cli`、`apps/desktop`：两个交互入口。
 
 ## 开发与验证
@@ -272,7 +317,7 @@ pnpm peers check
 
 仓库统一使用 Oxc 工具链：Oxfmt 负责格式化，Oxlint 负责 JavaScript、TypeScript、React 与可访问性规则检查。
 
-Node 22 会对内置 `node:sqlite` 打印实验性警告，但测试和产物可正常运行。SQLite 仅保存运行数据；Markdown、sidecar 和素材仍是内容权威来源。
+`.fafa/state.json` 只保存操作记录、草稿回执和素材上传缓存，并通过临时文件加原子替换写入。Markdown、sidecar、共享片段和素材始终是内容权威来源。
 
 ## 设计与实施文档
 

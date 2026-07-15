@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FafaError, hasErrors } from "./index";
+import { FaFaError, hasErrors } from "./index";
 
 describe("domain primitives", () => {
   it("detects blocking diagnostics", () => {
@@ -8,8 +8,8 @@ describe("domain primitives", () => {
   });
 
   it("keeps a stable error code", () => {
-    const error = new FafaError("CONFIG_INVALID", "invalid");
+    const error = new FaFaError("CONFIG_INVALID", "invalid");
     expect(error.code).toBe("CONFIG_INVALID");
-    expect(error.name).toBe("FafaError");
+    expect(error.name).toBe("FaFaError");
   });
 });

@@ -4,7 +4,7 @@ import type { DraftReceipt } from "@fafa/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DesktopBuild, ProjectSnapshot, SaveAccountInput } from "../../shared.js";
 
-const emptyAccount: SaveAccountInput = { id: "", name: "", appId: "", secret: "", test: false };
+const emptyAccount: SaveAccountInput = { id: "", name: "", appId: "", appSecret: "", test: false };
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
@@ -129,10 +129,7 @@ export function App(): React.JSX.Element {
     setWorking("正在保存账号…");
     setError("");
     try {
-      await window.fafa.saveAccount({
-        ...accountForm,
-        ...(accountForm.secret ? { secret: accountForm.secret } : {}),
-      });
+      await window.fafa.saveAccount(accountForm);
       setAccountForm(emptyAccount);
       await refreshAccounts();
     } catch (cause) {
@@ -157,7 +154,7 @@ export function App(): React.JSX.Element {
   }
 
   async function removeConfiguredAccount(id: string): Promise<void> {
-    if (!window.confirm(`确定移除账号 ${id} 及其 Keychain 凭据吗？`)) return;
+    if (!window.confirm(`确定移除账号 ${id} 及其配置文件凭据吗？`)) return;
     setWorking(`正在移除账号 ${id}…`);
     setError("");
     try {
@@ -212,7 +209,7 @@ export function App(): React.JSX.Element {
           <h1>从本地文稿开始</h1>
           <p>选择包含 fafa.config.yaml 的目录。文章、图片与平台稿始终留在你的项目里。</p>
           <button type="button" onClick={() => void chooseProject()}>
-            打开 Fafa 项目
+            打开 FaFa 项目
           </button>
         </section>
       ) : (
@@ -286,9 +283,9 @@ export function App(): React.JSX.Element {
                 />
                 <input
                   type="password"
-                  placeholder="AppSecret（只写入 Keychain）"
-                  value={accountForm.secret ?? ""}
-                  onChange={(event) => setAccountForm({ ...accountForm, secret: event.target.value })}
+                  placeholder="AppSecret（写入本地用户配置）"
+                  value={accountForm.appSecret ?? ""}
+                  onChange={(event) => setAccountForm({ ...accountForm, appSecret: event.target.value })}
                 />
                 <label className="checkbox">
                   <input
@@ -300,7 +297,9 @@ export function App(): React.JSX.Element {
                 </label>
                 <button
                   type="button"
-                  disabled={!accountForm.id || !accountForm.name || !accountForm.appId}
+                  disabled={
+                    !accountForm.id || !accountForm.name || !accountForm.appId || !accountForm.appSecret
+                  }
                   onClick={() => void saveAccount()}
                 >
                   保存账号

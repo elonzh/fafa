@@ -1,22 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { dirname, relative } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { dataUrl, resolveAsset } from "@fafa/assets";
 import {
   discoverArticles,
-  getFafaHome,
+  getFaFaHome,
   type LoadedProject,
   loadPlatformVariant,
   loadProject,
-  resolveArticleDirectory,
+  resolveArticleSource,
   resolveInsideProject,
   resolveWechatCredential,
 } from "@fafa/config";
 import {
   type Diagnostic,
   type DraftReceipt,
-  FafaError,
+  FaFaError,
   hasErrors,
   type Platform,
   type PlatformVariant,
@@ -59,86 +58,125 @@ export interface OperationRecord {
   errorMessage?: string;
 }
 
-interface DraftDeliveryRow {
-  article_id: string;
-  platform: string;
-  account_id: string;
-  media_id: string;
-  build_hash: string;
-  delivered_at: string;
+interface StoredDraftDelivery {
+  articleId: string;
+  platform: Platform;
+  accountId: string;
+  mediaId: string;
+  buildHash: string;
+  deliveredAt: string;
 }
 
-interface AssetUploadRow {
-  account_id: string;
-  asset_hash: string;
-  purpose: string;
-  transform_key: string;
-  media_id: string;
-  url: string;
-  created_at: string;
+interface StateDocument {
+  version: 1;
+  operations: OperationRecord[];
+  draftDeliveries: StoredDraftDelivery[];
+  assetUploads: AssetUploadRecord[];
 }
 
-export class FafaDatabase {
-  readonly database: DatabaseSync;
+function emptyState(): StateDocument {
+  return { version: 1, operations: [], draftDeliveries: [], assetUploads: [] };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
+
+function isOperationRecord(value: unknown): value is OperationRecord {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.type === "string" &&
+    (value.status === "running" || value.status === "succeeded" || value.status === "failed") &&
+    typeof value.startedAt === "string" &&
+    isOptionalString(value.articleId) &&
+    isOptionalString(value.accountId) &&
+    isOptionalString(value.finishedAt) &&
+    isOptionalString(value.errorCode) &&
+    isOptionalString(value.errorMessage)
+  );
+}
+
+function isStoredDraftDelivery(value: unknown): value is StoredDraftDelivery {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.articleId === "string" &&
+    value.platform === "wechat" &&
+    typeof value.accountId === "string" &&
+    typeof value.mediaId === "string" &&
+    typeof value.buildHash === "string" &&
+    typeof value.deliveredAt === "string"
+  );
+}
+
+function isAssetUploadRecord(value: unknown): value is AssetUploadRecord {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.accountId === "string" &&
+    typeof value.hash === "string" &&
+    typeof value.purpose === "string" &&
+    typeof value.transformKey === "string" &&
+    typeof value.mediaId === "string" &&
+    typeof value.url === "string" &&
+    typeof value.createdAt === "string"
+  );
+}
+
+function isStateDocument(value: unknown): value is StateDocument {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<StateDocument>;
+  return (
+    candidate.version === 1 &&
+    Array.isArray(candidate.operations) &&
+    candidate.operations.every(isOperationRecord) &&
+    Array.isArray(candidate.draftDeliveries) &&
+    candidate.draftDeliveries.every(isStoredDraftDelivery) &&
+    Array.isArray(candidate.assetUploads) &&
+    candidate.assetUploads.every(isAssetUploadRecord)
+  );
+}
+
+export class FaFaStateStore {
+  readonly path: string;
+  private memory: StateDocument | undefined;
 
   constructor(path: string) {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    this.database = new DatabaseSync(path);
-    this.database.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
-    this.migrate();
+    this.path = path;
+    if (path === ":memory:") this.memory = emptyState();
+    else mkdirSync(dirname(path), { recursive: true });
   }
 
-  close(): void {
-    this.database.close();
-  }
+  close(): void {}
 
-  private migrate(): void {
-    this.database.exec(`
-      CREATE TABLE IF NOT EXISTS schema_migrations (
-        version INTEGER PRIMARY KEY,
-        applied_at TEXT NOT NULL
-      );
-    `);
-    const row = this.database.prepare("SELECT MAX(version) AS version FROM schema_migrations").get() as {
-      version: number | null;
-    };
-    if ((row.version ?? 0) < 1) {
-      this.database.exec(`
-        BEGIN;
-        CREATE TABLE operations (
-          id TEXT PRIMARY KEY,
-          type TEXT NOT NULL,
-          status TEXT NOT NULL,
-          article_id TEXT,
-          account_id TEXT,
-          started_at TEXT NOT NULL,
-          finished_at TEXT,
-          error_code TEXT,
-          error_message TEXT
-        );
-        CREATE TABLE draft_deliveries (
-          article_id TEXT NOT NULL,
-          platform TEXT NOT NULL,
-          account_id TEXT NOT NULL,
-          media_id TEXT NOT NULL,
-          build_hash TEXT NOT NULL,
-          delivered_at TEXT NOT NULL,
-          PRIMARY KEY (article_id, platform, account_id)
-        );
-        CREATE TABLE asset_uploads (
-          account_id TEXT NOT NULL,
-          asset_hash TEXT NOT NULL,
-          purpose TEXT NOT NULL,
-          transform_key TEXT NOT NULL,
-          media_id TEXT NOT NULL,
-          url TEXT NOT NULL,
-          created_at TEXT NOT NULL,
-          PRIMARY KEY (account_id, asset_hash, purpose, transform_key)
-        );
-        INSERT INTO schema_migrations(version, applied_at) VALUES (1, datetime('now'));
-        COMMIT;
-      `);
+  private read(): StateDocument {
+    if (this.memory) return structuredClone(this.memory);
+    if (!existsSync(this.path)) return emptyState();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(this.path, "utf8"));
+    } catch (error) {
+      throw new FaFaError("CONFIG_INVALID", `Could not read state file ${this.path}`, {
+        cause: error instanceof Error ? error.message : String(error),
+      });
     }
+    if (!isStateDocument(parsed)) {
+      throw new FaFaError("CONFIG_INVALID", `Invalid FaFa state file ${this.path}`);
+    }
+    return parsed;
+  }
+
+  private write(state: StateDocument): void {
+    if (this.memory) {
+      this.memory = structuredClone(state);
+      return;
+    }
+    const temporary = `${this.path}.${process.pid}.tmp`;
+    writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+    renameSync(temporary, this.path);
   }
 
   startOperation(record: Omit<OperationRecord, "status" | "startedAt">): OperationRecord {
@@ -147,96 +185,71 @@ export class FafaDatabase {
       status: "running",
       startedAt: new Date().toISOString(),
     };
-    this.database
-      .prepare(
-        `INSERT INTO operations(id, type, status, article_id, account_id, started_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        operation.id,
-        operation.type,
-        operation.status,
-        operation.articleId ?? null,
-        operation.accountId ?? null,
-        operation.startedAt,
-      );
+    const state = this.read();
+    if (state.operations.some((candidate) => candidate.id === operation.id)) {
+      throw new FaFaError("CONFIG_INVALID", `Duplicate operation id ${operation.id}`);
+    }
+    state.operations.push(operation);
+    if (state.operations.length > 1000) state.operations.splice(0, state.operations.length - 1000);
+    this.write(state);
     return operation;
   }
 
   finishOperation(id: string, error?: { code?: string; message: string }): void {
-    this.database
-      .prepare(
-        `UPDATE operations
-         SET status = ?, finished_at = ?, error_code = ?, error_message = ?
-         WHERE id = ?`,
-      )
-      .run(
-        error ? "failed" : "succeeded",
-        new Date().toISOString(),
-        error?.code ?? null,
-        error?.message ?? null,
-        id,
-      );
+    const state = this.read();
+    const index = state.operations.findIndex((operation) => operation.id === id);
+    if (index < 0) throw new FaFaError("CONFIG_INVALID", `Unknown operation id ${id}`);
+    const operation = state.operations[index] as OperationRecord;
+    state.operations[index] = {
+      ...operation,
+      status: error ? "failed" : "succeeded",
+      finishedAt: new Date().toISOString(),
+      ...(error?.code ? { errorCode: error.code } : {}),
+      ...(error ? { errorMessage: error.message } : {}),
+    };
+    this.write(state);
   }
 
   listOperations(limit = 50): OperationRecord[] {
-    const rows = this.database
-      .prepare(
-        `SELECT id, type, status, article_id, account_id, started_at, finished_at, error_code, error_message
-         FROM operations ORDER BY started_at DESC LIMIT ?`,
-      )
-      .all(limit) as Array<Record<string, string | null>>;
-    return rows.map((row) => ({
-      id: row.id as string,
-      type: row.type as string,
-      status: row.status as OperationRecord["status"],
-      startedAt: row.started_at as string,
-      ...(row.article_id ? { articleId: row.article_id } : {}),
-      ...(row.account_id ? { accountId: row.account_id } : {}),
-      ...(row.finished_at ? { finishedAt: row.finished_at } : {}),
-      ...(row.error_code ? { errorCode: row.error_code } : {}),
-      ...(row.error_message ? { errorMessage: row.error_message } : {}),
-    }));
+    return this.read()
+      .operations.sort((left, right) => right.startedAt.localeCompare(left.startedAt))
+      .slice(0, limit);
   }
 
   getDraftDelivery(articleId: string, platform: Platform, accountId: string): DraftReceipt | undefined {
-    const row = this.database
-      .prepare(
-        `SELECT article_id, platform, account_id, media_id, build_hash, delivered_at
-         FROM draft_deliveries WHERE article_id = ? AND platform = ? AND account_id = ?`,
-      )
-      .get(articleId, platform, accountId) as DraftDeliveryRow | undefined;
-    if (!row) return undefined;
+    const stored = this.read().draftDeliveries.find(
+      (candidate) =>
+        candidate.articleId === articleId &&
+        candidate.platform === platform &&
+        candidate.accountId === accountId,
+    );
+    if (!stored) return undefined;
     return {
+      ...stored,
       operationId: "stored",
-      articleId: row.article_id,
-      platform: row.platform as Platform,
-      accountId: row.account_id,
-      mediaId: row.media_id,
-      buildHash: row.build_hash,
-      deliveredAt: row.delivered_at,
       action: "updated",
     };
   }
 
   saveDraftDelivery(receipt: DraftReceipt): void {
-    this.database
-      .prepare(
-        `INSERT INTO draft_deliveries(article_id, platform, account_id, media_id, build_hash, delivered_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(article_id, platform, account_id) DO UPDATE SET
-           media_id = excluded.media_id,
-           build_hash = excluded.build_hash,
-           delivered_at = excluded.delivered_at`,
-      )
-      .run(
-        receipt.articleId,
-        receipt.platform,
-        receipt.accountId,
-        receipt.mediaId,
-        receipt.buildHash,
-        receipt.deliveredAt,
-      );
+    const state = this.read();
+    const stored: StoredDraftDelivery = {
+      articleId: receipt.articleId,
+      platform: receipt.platform,
+      accountId: receipt.accountId,
+      mediaId: receipt.mediaId,
+      buildHash: receipt.buildHash,
+      deliveredAt: receipt.deliveredAt,
+    };
+    const index = state.draftDeliveries.findIndex(
+      (candidate) =>
+        candidate.articleId === receipt.articleId &&
+        candidate.platform === receipt.platform &&
+        candidate.accountId === receipt.accountId,
+    );
+    if (index < 0) state.draftDeliveries.push(stored);
+    else state.draftDeliveries[index] = stored;
+    this.write(state);
   }
 
   getAssetUpload(
@@ -245,44 +258,27 @@ export class FafaDatabase {
     purpose: string,
     transformKey: string,
   ): AssetUploadRecord | undefined {
-    const row = this.database
-      .prepare(
-        `SELECT account_id, asset_hash, purpose, transform_key, media_id, url, created_at
-         FROM asset_uploads
-         WHERE account_id = ? AND asset_hash = ? AND purpose = ? AND transform_key = ?`,
-      )
-      .get(accountId, hash, purpose, transformKey) as AssetUploadRow | undefined;
-    if (!row) return undefined;
-    return {
-      accountId: row.account_id,
-      hash: row.asset_hash,
-      purpose: row.purpose,
-      transformKey: row.transform_key,
-      mediaId: row.media_id,
-      url: row.url,
-      createdAt: row.created_at,
-    };
+    return this.read().assetUploads.find(
+      (candidate) =>
+        candidate.accountId === accountId &&
+        candidate.hash === hash &&
+        candidate.purpose === purpose &&
+        candidate.transformKey === transformKey,
+    );
   }
 
   saveAssetUpload(record: AssetUploadRecord): void {
-    this.database
-      .prepare(
-        `INSERT INTO asset_uploads(account_id, asset_hash, purpose, transform_key, media_id, url, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(account_id, asset_hash, purpose, transform_key) DO UPDATE SET
-           media_id = excluded.media_id,
-           url = excluded.url,
-           created_at = excluded.created_at`,
-      )
-      .run(
-        record.accountId,
-        record.hash,
-        record.purpose,
-        record.transformKey,
-        record.mediaId,
-        record.url,
-        record.createdAt,
-      );
+    const state = this.read();
+    const index = state.assetUploads.findIndex(
+      (candidate) =>
+        candidate.accountId === record.accountId &&
+        candidate.hash === record.hash &&
+        candidate.purpose === record.purpose &&
+        candidate.transformKey === record.transformKey,
+    );
+    if (index < 0) state.assetUploads.push(record);
+    else state.assetUploads[index] = record;
+    this.write(state);
   }
 }
 
@@ -313,68 +309,67 @@ export interface DraftPushPlan {
   diagnostics: Diagnostic[];
 }
 
-export interface FafaServiceOptions {
+export interface FaFaServiceOptions {
   home?: string;
   environment?: NodeJS.ProcessEnv;
   wechat?: WechatDraftClient;
   assetFetcher?: typeof fetch;
 }
 
-export class FafaService {
+export class FaFaService {
   readonly project: LoadedProject;
-  readonly database: FafaDatabase;
+  readonly state: FaFaStateStore;
   private readonly home: string;
-  private readonly environment: NodeJS.ProcessEnv;
   private readonly wechat: WechatDraftClient;
   private readonly assetFetcher: typeof fetch | undefined;
 
-  private constructor(project: LoadedProject, database: FafaDatabase, options: FafaServiceOptions) {
+  private constructor(project: LoadedProject, state: FaFaStateStore, options: FaFaServiceOptions) {
     this.project = project;
-    this.database = database;
-    this.home = options.home ?? getFafaHome(options.environment);
-    this.environment = options.environment ?? process.env;
+    this.state = state;
+    this.home = options.home ?? getFaFaHome(options.environment);
     this.wechat = options.wechat ?? createDefaultWechatClient(this.home);
     this.assetFetcher = options.assetFetcher;
   }
 
-  static async open(startPath = process.cwd(), options: FafaServiceOptions = {}): Promise<FafaService> {
+  static async open(startPath = process.cwd(), options: FaFaServiceOptions = {}): Promise<FaFaService> {
     const project = await loadProject(startPath);
-    const databasePath = resolveInsideProject(project.root, project.config.database);
-    return new FafaService(project, new FafaDatabase(databasePath), options);
+    const statePath = resolveInsideProject(project.root, project.config.stateFile);
+    return new FaFaService(project, new FaFaStateStore(statePath), options);
   }
 
   close(): void {
-    this.database.close();
+    this.state.close();
   }
 
   async listArticles(): Promise<ArticleListItem[]> {
-    const directories = await discoverArticles(this.project);
+    const sources = await discoverArticles(this.project);
     return Promise.all(
-      directories.map(async (articleDir) => {
-        const parsed = await parseArticle(this.project.root, articleDir);
+      sources.map(async (source) => {
+        const parsed = await parseArticle(this.project.root, source.sourcePath);
         return {
           id: parsed.manuscript.id,
           name: manuscriptDisplayName(parsed),
-          path: relative(this.project.root, articleDir),
+          path: source.inputPath,
         };
       }),
     );
   }
 
   async build(articleInput: string, accountId?: string): Promise<BuildResult> {
-    const articleDir = await resolveArticleDirectory(this.project, articleInput);
+    const source = await resolveArticleSource(this.project, articleInput);
     const [parsed, loadedVariant] = await Promise.all([
-      parseArticle(this.project.root, articleDir),
-      loadPlatformVariant(articleDir, accountId),
+      parseArticle(this.project.root, source.sourcePath),
+      loadPlatformVariant(source, accountId),
     ]);
-    return this.buildParsed(articleDir, parsed, loadedVariant.variant);
+    return this.buildParsed(source.articleDir, parsed, loadedVariant.variant);
   }
 
   async buildSource(markdown: string, baseDir: string, accountId?: string): Promise<BuildResult> {
     const articleDir = resolveInsideProject(this.project.root, baseDir);
+    const source = { articleDir, sourcePath: join(articleDir, "index.md") };
     const [parsed, loadedVariant] = await Promise.all([
       parseArticleContent(this.project.root, articleDir, markdown),
-      loadPlatformVariant(articleDir, accountId),
+      loadPlatformVariant(source, accountId),
     ]);
     return this.buildParsed(articleDir, parsed, loadedVariant.variant);
   }
@@ -396,7 +391,7 @@ export class FafaService {
 
     const firstInline = parsed.assets[0];
     if (!variant.cover && !firstInline) {
-      throw new FafaError(
+      throw new FaFaError(
         "CHECK_FAILED",
         `Article ${parsed.manuscript.id} has no explicit cover or inline image`,
       );
@@ -415,7 +410,7 @@ export class FafaService {
       ),
     );
     const cover = assets.at(-1);
-    if (!cover) throw new FafaError("CHECK_FAILED", "Cover resolution produced no asset");
+    if (!cover) throw new FaFaError("CHECK_FAILED", "Cover resolution produced no asset");
 
     const hashes = new Map(assets.map((asset) => [asset.id, asset.hash]));
     const previewUrls = new Map(
@@ -436,7 +431,7 @@ export class FafaService {
 
   async planDraftPush(articleInput: string, accountId?: string): Promise<DraftPushPlan> {
     const build = await this.build(articleInput, accountId);
-    const previous = this.database.getDraftDelivery(
+    const previous = this.state.getDraftDelivery(
       build.parsed.manuscript.id,
       "wechat",
       build.variant.accountId,
@@ -444,7 +439,7 @@ export class FafaService {
     let uploads = 0;
     let reusedUploads = 0;
     for (const asset of build.assets) {
-      const cached = this.database.getAssetUpload(
+      const cached = this.state.getAssetUpload(
         build.variant.accountId,
         asset.hash,
         asset.purpose,
@@ -465,20 +460,20 @@ export class FafaService {
   }
 
   async probeAccount(accountId: string): Promise<WechatCapabilityProbe> {
-    const credential = await resolveWechatCredential(accountId, this.environment, this.home);
+    const credential = await resolveWechatCredential(accountId, this.home);
     return this.wechat.probe(credential);
   }
 
   async pushDraft(articleInput: string, accountId?: string): Promise<DraftReceipt> {
     const build = await this.build(articleInput, accountId);
     if (hasErrors(build.artifact.diagnostics)) {
-      throw new FafaError("CHECK_FAILED", "Article failed validation", {
+      throw new FaFaError("CHECK_FAILED", "Article failed validation", {
         diagnostics: build.artifact.diagnostics,
       });
     }
 
     const operationId = randomUUID();
-    this.database.startOperation({
+    this.state.startOperation({
       id: operationId,
       type: "wechat.draft.push",
       articleId: build.parsed.manuscript.id,
@@ -486,11 +481,11 @@ export class FafaService {
     });
 
     try {
-      const credential = await resolveWechatCredential(build.variant.accountId, this.environment, this.home);
+      const credential = await resolveWechatCredential(build.variant.accountId, this.home);
       const inlineUrls = new Map<string, string>();
       let coverMediaId: string | undefined;
       for (const asset of build.assets) {
-        const cached = this.database.getAssetUpload(
+        const cached = this.state.getAssetUpload(
           build.variant.accountId,
           asset.hash,
           asset.purpose,
@@ -504,7 +499,7 @@ export class FafaService {
             mimeType: asset.mimeType,
           }));
         if (!cached) {
-          this.database.saveAssetUpload({
+          this.state.saveAssetUpload({
             accountId: build.variant.accountId,
             hash: asset.hash,
             purpose: asset.purpose,
@@ -517,22 +512,22 @@ export class FafaService {
         if (asset.purpose === "inline") inlineUrls.set(asset.id, upload.url);
         if (asset.id === build.cover.id) coverMediaId = upload.mediaId;
       }
-      if (!coverMediaId) throw new FafaError("DELIVERY_FAILED", "Cover upload produced no media_id");
+      if (!coverMediaId) throw new FaFaError("DELIVERY_FAILED", "Cover upload produced no media_id");
 
       const hashes = new Map(build.assets.map((asset) => [asset.id, asset.hash]));
       const finalArtifact = renderWechatArticle(build.parsed, build.variant, inlineUrls, true, hashes);
       if (hasErrors(finalArtifact.diagnostics)) {
-        throw new FafaError("CHECK_FAILED", "Final WeChat HTML failed validation", {
+        throw new FaFaError("CHECK_FAILED", "Final WeChat HTML failed validation", {
           diagnostics: finalArtifact.diagnostics,
         });
       }
 
       const current = await this.build(articleInput, accountId);
       if (current.artifact.buildHash !== build.artifact.buildHash) {
-        throw new FafaError("STALE_BUILD", "Source content or assets changed while the draft was uploading");
+        throw new FaFaError("STALE_BUILD", "Source content or assets changed while the draft was uploading");
       }
 
-      const previous = this.database.getDraftDelivery(
+      const previous = this.state.getDraftDelivery(
         build.parsed.manuscript.id,
         "wechat",
         build.variant.accountId,
@@ -568,13 +563,13 @@ export class FafaService {
         action,
         deliveredAt: new Date().toISOString(),
       };
-      this.database.saveDraftDelivery(receipt);
-      this.database.finishOperation(operationId);
+      this.state.saveDraftDelivery(receipt);
+      this.state.finishOperation(operationId);
       return receipt;
     } catch (error) {
-      this.database.finishOperation(operationId, {
+      this.state.finishOperation(operationId, {
         message: error instanceof Error ? error.message : String(error),
-        ...(error instanceof FafaError ? { code: error.code } : {}),
+        ...(error instanceof FaFaError ? { code: error.code } : {}),
       });
       throw error;
     }
