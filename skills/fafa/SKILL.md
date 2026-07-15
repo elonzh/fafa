@@ -1,55 +1,55 @@
 ---
 name: fafa
-description: Use the fafa CLI to discover, validate, render, preview, and safely deliver local Markdown articles and images to a configured WeChat Official Account draft. Trigger for fafa projects, fafa.config.yaml, platform.wechat account variants, WeChat draft automation, or requests to turn a Markdown article into WeChat-compatible HTML. This skill never publishes publicly and does not reimplement renderer rules.
+description: 使用发发 CLI 发现、校验、渲染和预览本地 Markdown 文章，并将文章与图片安全投递到已配置的微信公众号草稿。适用于发发项目、fafa.config.yaml、platform.wechat 账号平台稿、微信公众号草稿自动化，以及把 Markdown 转换成微信兼容 HTML 的任务。本技能绝不正式发布，也不重复实现渲染规则。
 ---
 
-# Fafa
+# 发发
 
-Use the `fafa` CLI as the only execution layer. Keep Markdown and local assets authoritative; never edit platform HTML or remote drafts as a substitute for changing the source files.
+只把 `fafa` CLI 作为执行层。始终以 Markdown 和本地素材为权威来源；不得通过直接编辑平台 HTML 或远端草稿来代替修改源文件。
 
-## Workflow
+## 工作流程
 
-1. Locate the project by finding `fafa.config.yaml`. Run `fafa --version` and stop with an installation instruction if the command is unavailable.
-2. Discover articles with `fafa --json --project <root> articles` when the article path is not already clear.
-3. After creating or changing Markdown, its platform sidecar, or images, run:
+1. 查找 `fafa.config.yaml` 以定位项目。运行 `fafa --version`；如果命令不可用，停止操作并说明安装方式。
+2. 当文章路径不明确时，运行 `fafa --json --project <root> articles` 发现文章。
+3. 创建或修改 Markdown、平台稿 sidecar 或图片后，运行：
 
    ```sh
    fafa --json --project <root> check <article> --account <account-id>
    ```
 
-4. Fix source diagnostics and repeat `check` until it exits successfully. Treat JSON on stdout as the protocol result and stderr as human-readable diagnostics.
-5. Generate a local HTML preview when requested or before draft delivery:
+4. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
+5. 在用户要求预览时或投递草稿前生成本地 HTML 预览：
 
    ```sh
    fafa --json --project <root> render <article> --account <account-id>
    ```
 
-6. Before any remote action, produce a zero-side-effect plan:
+6. 在任何远端操作前，生成一份无远端副作用的计划：
 
    ```sh
    fafa --json --project <root> draft push <article> --account <account-id> --dry-run
    ```
 
-7. Run the real command only when the user explicitly asks to create or update a platform draft:
+7. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
 
    ```sh
    fafa --json --project <root> draft push <article> --account <account-id>
    ```
 
-8. Report the returned operation ID, action, account, draft media ID, and build hash. Do not claim that the article was published; the user must review and publish manually in WeChat.
+8. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
 
-## Source conventions
+## 源文件约定
 
-- Each article is a directory containing `index.md` and one or more `platform.wechat.<account-id>.yaml` files.
-- Put account-specific title, author, summary, cover, comments, source URL, and theme in the matching platform sidecar.
-- Use project-local relative image paths or HTTPS image sources. Do not replace them with temporary WeChat URLs in Markdown.
-- When checking or rendering Markdown from stdin, pass `-` as the article and always provide `--base-dir` so relative assets and the platform sidecar resolve deterministically.
-- Shared-fragment syntax is intentionally unavailable in the MVP. Inline the content and explain the limitation if a diagnostic reports it.
+- 每篇文章使用一个目录，其中包含 `index.md` 和一个或多个 `platform.wechat.<account-id>.yaml` 文件。
+- 把账号专属的标题、作者、摘要、封面、评论设置、原文链接和主题写入对应的平台稿 sidecar。
+- 图片使用项目内相对路径或 HTTPS 来源。不得在 Markdown 中将其替换为临时微信 URL。
+- 从 stdin 校验或渲染 Markdown 时，把 `-` 作为文章参数，并始终提供 `--base-dir`，使相对素材和平台稿 sidecar 能够确定性解析。
+- MVP 有意不支持共享片段语法。若诊断提示该限制，内联相关内容并向用户说明原因。
 
-## Safety and recovery
+## 安全与恢复
 
-- There is no `publish` command or public-publishing capability. Never search for a hidden flag or call WeChat publish endpoints directly.
-- `check` and `render` are offline. `draft push --dry-run` performs no remote call.
-- A repeated push updates only the draft previously recorded by fafa. Never work around an update failure by silently creating a second draft.
-- Exit `2` means usage or local configuration, `3` means validation or stale input, `4` means credentials, and `5` means WeChat delivery. Use the JSON error code and details for the actual remediation.
-- Configure accounts with `fafa account add`; secrets belong in macOS Keychain or `FAFA_WECHAT_APP_ID` and `FAFA_WECHAT_APP_SECRET`, never in the project or article files.
+- 不存在 `publish` 命令或公开发布能力。不得寻找隐藏参数，也不得直接调用微信正式发布接口。
+- `check` 和 `render` 完全离线；`draft push --dry-run` 不执行任何远端调用。
+- 重复投递时，只更新发发先前记录的草稿。不得在更新失败后静默创建第二份草稿来规避错误。
+- 退出码 `2` 表示用法或本地配置错误，`3` 表示校验失败或输入已过期，`4` 表示凭据问题，`5` 表示微信投递失败。根据 JSON 错误码和详细信息执行具体修复。
+- 使用 `fafa account add` 配置账号；Secret 只能存放在 macOS Keychain，或通过 `FAFA_WECHAT_APP_ID` 和 `FAFA_WECHAT_APP_SECRET` 提供，绝不能写入项目或文章文件。

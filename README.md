@@ -20,6 +20,15 @@
 
 共享 Markdown 片段是已确认但延期的领域能力；MVP 遇到 `![[...]]` 会明确报错，不对未来语法作兼容承诺。
 
+```mermaid
+flowchart LR
+  SOURCE["Markdown、sidecar 与素材"] --> CHECK["离线校验"]
+  CHECK --> RENDER["微信 HTML 与本地预览"]
+  RENDER --> PLAN["草稿投递预检"]
+  PLAN -->|"用户明确确认"| PUSH["创建或原位更新草稿"]
+  PUSH --> REVIEW["公众号后台人工审核与发布"]
+```
+
 ## 环境要求
 
 - macOS（桌面端与 Keychain 的首要支持平台）
@@ -120,16 +129,16 @@ theme: default
 
 所有命令都接受全局参数 `--project <path>`、`--home <path>` 和 `--json`。使用 `--json` 时，stdout 只输出一个稳定协议对象，诊断写入 stderr。
 
-| 命令 | 作用 | 网络/副作用 |
-| --- | --- | --- |
-| `fafa init [directory]` | 初始化项目 | 只写本地文件 |
-| `fafa articles` | 列出源文稿 | 离线，不调用平台 |
-| `fafa check <article>` | 校验并构建 | 完全离线 |
-| `fafa render <article>` | 写出本地 HTML 预览 | 完全离线 |
-| `fafa draft push <article> --dry-run` | 列出创建/更新与素材计划 | 无远端调用 |
-| `fafa draft push <article>` | 创建或更新平台草稿 | 写微信草稿与素材 |
-| `fafa operations` | 查看本地操作记录 | 离线只读 |
-| `fafa account add/list/remove/probe` | 管理账号和探测权限 | `probe` 调用微信 |
+| 命令                                  | 作用                    | 网络/副作用      |
+| ------------------------------------- | ----------------------- | ---------------- |
+| `fafa init [directory]`               | 初始化项目              | 只写本地文件     |
+| `fafa articles`                       | 列出源文稿              | 离线，不调用平台 |
+| `fafa check <article>`                | 校验并构建              | 完全离线         |
+| `fafa render <article>`               | 写出本地 HTML 预览      | 完全离线         |
+| `fafa draft push <article> --dry-run` | 列出创建/更新与素材计划 | 无远端调用       |
+| `fafa draft push <article>`           | 创建或更新平台草稿      | 写微信草稿与素材 |
+| `fafa operations`                     | 查看本地操作记录        | 离线只读         |
+| `fafa account add/list/remove/probe`  | 管理账号和探测权限      | `probe` 调用微信 |
 
 从 stdin 检查或渲染时，必须提供素材和 sidecar 的基准目录：
 
@@ -141,14 +150,14 @@ generate-article | fafa --project /path/to/project --json check - \
 
 稳定退出码：
 
-| 退出码 | 含义 |
-| --- | --- |
-| `0` | 成功 |
-| `2` | 命令用法、项目或配置错误 |
-| `3` | 内容校验、素材或过期构建错误 |
-| `4` | 账号或凭据缺失 |
-| `5` | 微信接口或草稿交付失败 |
-| `1` | 未分类的内部错误 |
+| 退出码 | 含义                         |
+| ------ | ---------------------------- |
+| `0`    | 成功                         |
+| `2`    | 命令用法、项目或配置错误     |
+| `3`    | 内容校验、素材或过期构建错误 |
+| `4`    | 账号或凭据缺失               |
+| `5`    | 微信接口或草稿交付失败       |
+| `1`    | 未分类的内部错误             |
 
 ## 微信账号与凭据
 
@@ -224,12 +233,19 @@ Skill 不复制核心规则，也不会寻找隐藏的正式发布入口。
 
 ## 架构
 
-```text
-apps/cli ───────────┐
-                    ├── packages/application ── SQLite / project files
-apps/desktop ───────┘             │
-                                  ├── markdown ── assets ── renderer-wechat
-                                  └── config ──── wechat-adapter ── WeChat drafts
+```mermaid
+flowchart LR
+  CLI["CLI"] --> APP["应用服务"]
+  DESKTOP["Electron 桌面端"] --> APP
+  APP --> FILES["Markdown、sidecar 与素材"]
+  APP --> DB[("SQLite 回执与映射")]
+  APP --> MARKDOWN["Markdown AST"]
+  MARKDOWN --> ASSETS["素材管线"]
+  ASSETS --> RENDERER["微信渲染器"]
+  APP --> CONFIG["配置与凭据"]
+  CONFIG --> ADAPTER["微信适配器"]
+  RENDERER --> ADAPTER
+  ADAPTER --> DRAFT["微信公众号草稿"]
 ```
 
 - `packages/domain`：平台中立类型、诊断和稳定错误码。
@@ -244,6 +260,8 @@ apps/desktop ───────┘             │
 ## 开发与验证
 
 ```sh
+pnpm format
+pnpm format:check
 pnpm lint
 pnpm typecheck
 pnpm test
@@ -251,6 +269,8 @@ pnpm build
 pnpm check
 pnpm peers check
 ```
+
+仓库统一使用 Oxc 工具链：Oxfmt 负责格式化，Oxlint 负责 JavaScript、TypeScript、React 与可访问性规则检查。
 
 Node 22 会对内置 `node:sqlite` 打印实验性警告，但测试和产物可正常运行。SQLite 仅保存运行数据；Markdown、sidecar 和素材仍是内容权威来源。
 

@@ -19,11 +19,11 @@ name: 认识发发
 
 ## 确定性的流水线
 
-| 阶段 | 结果 |
-| --- | --- |
-| Check | Markdown、元信息和素材诊断 |
-| Render | 全内联微信 HTML 与本地预览 |
-| Draft | 素材上传和草稿新增或原位更新 |
+| 阶段   | 结果                         |
+| ------ | ---------------------------- |
+| Check  | Markdown、元信息和素材诊断   |
+| Render | 全内联微信 HTML 与本地预览   |
+| Draft  | 素材上传和草稿新增或原位更新 |
 
 ```text
 source markdown -> asset pipeline -> wechat renderer -> platform draft

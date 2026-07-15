@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 110,
+  "tabWidth": 2,
+  "useTabs": false,
+  "singleQuote": false,
+  "semi": true,
+  "trailingComma": "all",
+  "proseWrap": "preserve",
+  "ignorePatterns": ["**/dist/**", "**/coverage/**", "**/release/**", "**/out/**", "**/.vite/**"]
+}

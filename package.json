@@ -4,26 +4,28 @@
   "private": true,
   "description": "Local-first media content toolbox",
   "type": "module",
-  "packageManager": "pnpm@11.12.0",
-  "engines": {
-    "node": ">=22.0.0"
-  },
   "scripts": {
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "biome check .",
-    "format": "biome check --write .",
+    "lint": "oxlint .",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
     "fafa": "tsx apps/cli/src/bin.ts",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.3.13",
     "@types/node": "^22.19.11",
+    "oxfmt": "^0.59.0",
+    "oxlint": "^1.74.0",
     "tsup": "^8.5.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vitest": "^4.0.18"
-  }
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "packageManager": "pnpm@11.12.0"
 }

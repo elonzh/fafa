@@ -1,4 +1,4 @@
 interface:
-  display_name: "Fafa Draft"
-  short_description: "Check, render, and push Markdown to platform drafts"
-  default_prompt: "Use $fafa to check, render, and safely push this Markdown article to a platform draft."
+  display_name: "发发草稿"
+  short_description: "校验、渲染并安全投递微信公众号 Markdown 文章草稿"
+  default_prompt: "使用 $fafa 校验、渲染并安全地将这篇 Markdown 文章投递到微信公众号草稿。"
