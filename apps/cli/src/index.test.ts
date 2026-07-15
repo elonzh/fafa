@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type CliIo, runCli } from "./index.js";
+import { type CliIo, createCli, runCli } from "./index.js";
 
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lPccvwAAAABJRU5ErkJggg==",
@@ -68,6 +68,30 @@ describe("fafa CLI", () => {
     expect(renderCode).toBe(0);
     expect(rendered).toMatchObject({ ok: true, command: "render", data: { articleId: "hello" } });
     expect(rendered.data.output).toContain(".fafa/previews/hello.main.html");
+
+    const dryRun = capture();
+    const dryRunCode = await runCli(
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--json",
+        "draft",
+        "push",
+        "content/hello",
+        "--account",
+        "main",
+        "--dry-run",
+      ],
+      dryRun.io,
+    );
+    expect(dryRunCode).toBe(0);
+    expect(JSON.parse(dryRun.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "draft.push.dry-run",
+      data: { action: "create" },
+    });
   });
 
   it("supports stdin only with an explicit asset base directory", async () => {
@@ -108,5 +132,11 @@ describe("fafa CLI", () => {
       ok: false,
       error: { code: "CLI_USAGE", exitCode: 2 },
     });
+  });
+
+  it("does not expose a public publish command", () => {
+    const command = capture();
+    const names = createCli(command.io).commands.map((item) => item.name());
+    expect(names).not.toContain("publish");
   });
 });

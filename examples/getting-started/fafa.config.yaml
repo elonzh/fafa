@@ -1,0 +1,6 @@
+version: 1
+contentDir: content
+defaults:
+  theme: default
+  author: 发发示例
+database: .fafa/fafa.db

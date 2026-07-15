@@ -1,11 +1,264 @@
-# fafa
+# 发发 Fafa
 
-发发自媒体工具箱
+发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 
-## 产品设计
+它同时提供 CLI、Codex Skill 和 Electron 桌面端。三者复用同一套 TypeScript 应用核心、配置、Keychain 凭据和 SQLite 回执，不会各自实现一套渲染规则。
 
-- [产品与架构问卷](./docs/discovery/QUESTIONNAIRE.md)
+> 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
+
+## 当前能力
+
+- 发现项目内的文章目录和账号级平台稿 sidecar。
+- 解析 Markdown/GFM，拒绝原始 HTML、越界素材路径和不安全图片地址。
+- 处理文章图片、共享图片和 HTTPS 远程图片；按需转码、压缩并以内容哈希缓存。
+- 使用全内联 CSS 渲染微信公众号 HTML，提供默认和极简主题。
+- 生成包含 data URL 图片的离线 HTML 预览。
+- 探测微信公众号 Token 与草稿接口能力。
+- 上传图片素材，首次创建草稿，后续原位更新由发发记录的同一草稿。
+- 用构建哈希阻止“构建后内容已经变化”时继续投递。
+- 通过 CLI JSON 协议、Codex Skill 或 Electron 桌面界面操作。
+
+共享 Markdown 片段是已确认但延期的领域能力；MVP 遇到 `![[...]]` 会明确报错，不对未来语法作兼容承诺。
+
+## 环境要求
+
+- macOS（桌面端与 Keychain 的首要支持平台）
+- Node.js 22.12 或更高版本
+- pnpm 11
+- 一个具备草稿与素材接口权限的微信公众号测试账号，用于远端能力
+
+离线 `check` 和 `render` 不需要微信账号或网络。
+
+## 快速开始
+
+安装依赖并检查仓库：
+
+```sh
+pnpm install
+pnpm check
+```
+
+仓库自带一个可离线构建的示例项目：
+
+```sh
+pnpm fafa --project examples/getting-started articles
+pnpm fafa --project examples/getting-started check content/hello-fafa --account demo
+pnpm fafa --project examples/getting-started render content/hello-fafa --account demo
+```
+
+预览将写入：
+
+```text
+examples/getting-started/.fafa/previews/hello-fafa.demo.html
+```
+
+初始化自己的项目：
+
+```sh
+pnpm fafa init /path/to/my-content
+```
+
+在项目目录中创建文章后，使用相同的 `check`、`render` 和 `draft push` 命令。安装为独立 CLI 后可把示例里的 `pnpm fafa` 直接替换成 `fafa`。
+
+## 内容结构
+
+```text
+my-content/
+├── fafa.config.yaml
+├── shared/                       # 可选的项目级共享图片
+└── content/
+    └── my-article/
+        ├── index.md              # 平台无关的源文稿
+        ├── cover.png
+        ├── diagram.svg
+        └── platform.wechat.main.yaml
+```
+
+项目配置：
+
+```yaml
+version: 1
+contentDir: content
+defaults:
+  theme: default
+  author: 作者名
+database: .fafa/fafa.db
+```
+
+源文稿 frontmatter 只保存平台无关信息：
+
+```markdown
+---
+id: my-article
+name: 我的文章
+---
+
+# 正文标题
+
+![示意图](./diagram.svg)
+```
+
+每个目标账号使用独立的平台稿 sidecar：
+
+```yaml
+platform: wechat
+account: main
+title: 微信文章标题
+author: 作者名
+cover: ./cover.png
+summary: 显示在分享卡片和草稿列表中的摘要
+sourceUrl: https://example.com/original
+comments:
+  open: false
+  fansOnly: false
+theme: default
+```
+
+同一源文稿可以增加 `platform.wechat.second.yaml`，从而针对另一个账号维护不同标题、封面和评论设置，而无需复制正文。
+
+## CLI
+
+所有命令都接受全局参数 `--project <path>`、`--home <path>` 和 `--json`。使用 `--json` 时，stdout 只输出一个稳定协议对象，诊断写入 stderr。
+
+| 命令 | 作用 | 网络/副作用 |
+| --- | --- | --- |
+| `fafa init [directory]` | 初始化项目 | 只写本地文件 |
+| `fafa articles` | 列出源文稿 | 离线，不调用平台 |
+| `fafa check <article>` | 校验并构建 | 完全离线 |
+| `fafa render <article>` | 写出本地 HTML 预览 | 完全离线 |
+| `fafa draft push <article> --dry-run` | 列出创建/更新与素材计划 | 无远端调用 |
+| `fafa draft push <article>` | 创建或更新平台草稿 | 写微信草稿与素材 |
+| `fafa operations` | 查看本地操作记录 | 离线只读 |
+| `fafa account add/list/remove/probe` | 管理账号和探测权限 | `probe` 调用微信 |
+
+从 stdin 检查或渲染时，必须提供素材和 sidecar 的基准目录：
+
+```sh
+generate-article | fafa --project /path/to/project --json check - \
+  --base-dir /path/to/project/content/my-article \
+  --account main
+```
+
+稳定退出码：
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 成功 |
+| `2` | 命令用法、项目或配置错误 |
+| `3` | 内容校验、素材或过期构建错误 |
+| `4` | 账号或凭据缺失 |
+| `5` | 微信接口或草稿交付失败 |
+| `1` | 未分类的内部错误 |
+
+## 微信账号与凭据
+
+普通用户配置不保存 AppSecret。账号元数据写入用户配置目录，Secret 使用以下优先级解析：
+
+1. `FAFA_WECHAT_APP_ID` + `FAFA_WECHAT_APP_SECRET`
+2. `FAFA_WECHAT_CREDENTIALS_FILE` 指向的 `0600` JSON 文件
+3. macOS Keychain 中对应账号的 Secret
+
+将账号写入用户配置，并把环境变量中的 Secret 安全写入 Keychain：
+
+```sh
+export WECHAT_SECRET='replace-me'
+fafa account add --id main --name 主账号 --app-id wx123 \
+  --store-secret-env WECHAT_SECRET
+unset WECHAT_SECRET
+```
+
+CI 或 Agent 可使用受限权限文件：
+
+```json
+{
+  "main": {
+    "appId": "wx123",
+    "appSecret": "replace-me"
+  }
+}
+```
+
+```sh
+chmod 600 /secure/fafa-credentials.json
+export FAFA_WECHAT_CREDENTIALS_FILE=/secure/fafa-credentials.json
+```
+
+先做只读探针，再做草稿预检和投递：
+
+```sh
+fafa --json account probe main
+fafa --json --project /path/to/project draft push content/my-article --account main --dry-run
+fafa --json --project /path/to/project draft push content/my-article --account main
+```
+
+微信账号类型、认证状态、接口权限和 IP 白名单会影响真实结果；请优先用测试账号验证。
+
+## Electron 桌面端
+
+开发模式：
+
+```sh
+pnpm --filter @fafa/desktop dev
+```
+
+生产构建并启动：
+
+```sh
+pnpm --filter @fafa/desktop build
+pnpm --filter @fafa/desktop start
+```
+
+桌面端提供文章列表、文件变化后的自动重建、手机/宽屏预览、问题面板、账号与 Keychain 设置、草稿两步确认和操作记录。它只读源文稿并调用外部编辑器，不内置 Markdown 编辑器。
+
+## Codex Skill
+
+Skill 位于 [`skills/fafa`](./skills/fafa)。将该目录安装到 Codex 的 skills 目录并确保 `fafa` CLI 在 PATH 中。Skill 会按以下顺序编排现有命令：
+
+1. 修改源文稿、sidecar 或素材。
+2. `check --json`，修复全部阻塞诊断。
+3. `render --json`，提供本地预览。
+4. `draft push --dry-run --json`，确认影响范围。
+5. 仅在用户明确要求时执行真实 `draft push`。
+
+Skill 不复制核心规则，也不会寻找隐藏的正式发布入口。
+
+## 架构
+
+```text
+apps/cli ───────────┐
+                    ├── packages/application ── SQLite / project files
+apps/desktop ───────┘             │
+                                  ├── markdown ── assets ── renderer-wechat
+                                  └── config ──── wechat-adapter ── WeChat drafts
+```
+
+- `packages/domain`：平台中立类型、诊断和稳定错误码。
+- `packages/config`：项目、平台稿、账号、环境变量、凭据文件和 Keychain。
+- `packages/markdown`：Markdown AST、素材发现和安全路径检查。
+- `packages/assets`：远程下载保护、格式识别、转码、压缩和内容哈希。
+- `packages/renderer-wechat`：主题、内联 HTML、硬规则校验和构建哈希。
+- `packages/wechat-adapter`：Token、素材、能力探针和草稿新增/更新；无正式发布 API。
+- `packages/application`：离线构建、幂等交付、SQLite 映射和操作记录。
+- `apps/cli`、`apps/desktop`：两个交互入口。
+
+## 开发与验证
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm check
+pnpm peers check
+```
+
+Node 22 会对内置 `node:sqlite` 打印实验性警告，但测试和产物可正常运行。SQLite 仅保存运行数据；Markdown、sidecar 和素材仍是内容权威来源。
+
+## 设计与实施文档
+
 - [设计决策摘要](./docs/discovery/DECISION-SUMMARY.md)
-- [第二轮关系与边界问卷](./docs/discovery/QUESTIONNAIRE-ROUND-2.md)
+- [产品与架构问卷](./docs/discovery/QUESTIONNAIRE.md)
+- [第二轮边界问卷](./docs/discovery/QUESTIONNAIRE-ROUND-2.md)
 - [领域语言](./CONTEXT.md)
 - [架构决策记录](./docs/adr/)
+- [分批实施记录](./docs/implementation/LOG.md)
