@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from "vitest";
+import { MemoryTokenStore, WechatClient } from "./index.js";
+
+const credential = { appId: "wx-test", appSecret: "secret" };
+
+function json(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+describe("WechatClient", () => {
+  it("probes the draft API and reuses the access token", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes("/cgi-bin/token")) return json({ access_token: "token", expires_in: 7200 });
+      if (url.includes("/cgi-bin/draft/batchget")) return json({ total_count: 0, item_count: 0 });
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const client = new WechatClient(new MemoryTokenStore(), fetcher);
+
+    await expect(client.probe(credential)).resolves.toMatchObject({ ok: true, draftApi: true });
+    await client.probe(credential);
+
+    expect(fetcher.mock.calls.filter(([input]) => String(input).includes("/cgi-bin/token"))).toHaveLength(1);
+  });
+
+  it("creates and updates a single-article draft", async () => {
+    const requestBodies: unknown[] = [];
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/cgi-bin/token")) return json({ access_token: "token", expires_in: 7200 });
+      if (init?.body && typeof init.body === "string") requestBodies.push(JSON.parse(init.body));
+      if (url.includes("/cgi-bin/draft/add")) return json({ media_id: "draft-1" });
+      if (url.includes("/cgi-bin/draft/update")) return json({ errcode: 0, errmsg: "ok" });
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const client = new WechatClient(new MemoryTokenStore(), fetcher);
+    const article = {
+      title: "Title",
+      content: "<section></section>",
+      thumbMediaId: "cover-1",
+      needOpenComment: false,
+      onlyFansCanComment: false,
+    };
+
+    await expect(client.createDraft(credential, article)).resolves.toBe("draft-1");
+    await expect(client.updateDraft(credential, "draft-1", article)).resolves.toBeUndefined();
+    expect(requestBodies).toEqual([
+      { articles: [{ ...articleToApi(article) }] },
+      { media_id: "draft-1", index: 0, articles: articleToApi(article) },
+    ]);
+  });
+
+  it("uploads images as permanent WeChat material", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/cgi-bin/token")) return json({ access_token: "token", expires_in: 7200 });
+      if (url.includes("/cgi-bin/material/add_material")) {
+        expect(url).toContain("type=image");
+        expect(init?.body).toBeInstanceOf(FormData);
+        return json({ media_id: "image-1", url: "https://mmbiz.qpic.cn/image-1" });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const client = new WechatClient(new MemoryTokenStore(), fetcher);
+
+    await expect(
+      client.uploadImage(credential, {
+        bytes: new Uint8Array([1, 2, 3]),
+        filename: "image.png",
+        mimeType: "image/png",
+      }),
+    ).resolves.toEqual({ mediaId: "image-1", url: "https://mmbiz.qpic.cn/image-1" });
+  });
+
+  it("maps platform errors to a stable product error", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      if (String(input).includes("/cgi-bin/token")) return json({ errcode: 40013, errmsg: "invalid appid" });
+      throw new Error("unexpected");
+    });
+    const client = new WechatClient(new MemoryTokenStore(), fetcher);
+
+    await expect(client.probe(credential)).rejects.toMatchObject({ code: "WECHAT_API_ERROR" });
+  });
+});
+
+function articleToApi(article: {
+  title: string;
+  content: string;
+  thumbMediaId: string;
+  needOpenComment: boolean;
+  onlyFansCanComment: boolean;
+}): Record<string, unknown> {
+  return {
+    title: article.title,
+    content: article.content,
+    thumb_media_id: article.thumbMediaId,
+    need_open_comment: 0,
+    only_fans_can_comment: 0,
+  };
+}

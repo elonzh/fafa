@@ -16,6 +16,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fafa/domain": "workspace:*"
+    "@fafa/assets": "workspace:*",
+    "@fafa/config": "workspace:*",
+    "@fafa/domain": "workspace:*",
+    "@fafa/markdown": "workspace:*",
+    "@fafa/renderer-wechat": "workspace:*",
+    "@fafa/wechat-adapter": "workspace:*"
   }
 }

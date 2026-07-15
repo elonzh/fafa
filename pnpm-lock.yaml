@@ -29,9 +29,24 @@ importers:
 
   packages/application:
     dependencies:
+      '@fafa/assets':
+        specifier: workspace:*
+        version: link:../assets
+      '@fafa/config':
+        specifier: workspace:*
+        version: link:../config
       '@fafa/domain':
         specifier: workspace:*
         version: link:../domain
+      '@fafa/markdown':
+        specifier: workspace:*
+        version: link:../markdown
+      '@fafa/renderer-wechat':
+        specifier: workspace:*
+        version: link:../renderer-wechat
+      '@fafa/wechat-adapter':
+        specifier: workspace:*
+        version: link:../wechat-adapter
 
   packages/assets:
     dependencies:
@@ -99,6 +114,12 @@ importers:
       unified:
         specifier: ^11.0.5
         version: 11.0.5
+
+  packages/wechat-adapter:
+    dependencies:
+      '@fafa/domain':
+        specifier: workspace:*
+        version: link:../domain
 
 packages:
 
