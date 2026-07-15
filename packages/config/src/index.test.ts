@@ -1,4 +1,4 @@
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import {
   loadProject,
   loadUserConfig,
   resolveInsideProject,
+  resolveWechatCredential,
   saveUserConfig,
 } from "./index";
 
@@ -34,5 +35,17 @@ describe("user configuration", () => {
 
   it("honors an explicit fafa home", () => {
     expect(getFafaHome({ FAFA_HOME: "/tmp/fafa-explicit" })).toBe("/tmp/fafa-explicit");
+  });
+
+  it("loads an account from a restricted credential file", async () => {
+    const home = await mkdtemp(join(tmpdir(), "fafa-credentials-"));
+    const path = join(home, "credentials.json");
+    await writeFile(path, JSON.stringify({ main: { appId: "wx-test", appSecret: "secret" } }), {
+      mode: 0o600,
+    });
+
+    await expect(
+      resolveWechatCredential("main", { FAFA_WECHAT_CREDENTIALS_FILE: path }, home),
+    ).resolves.toEqual({ appId: "wx-test", appSecret: "secret" });
   });
 });

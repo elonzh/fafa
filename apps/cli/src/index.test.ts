@@ -1,0 +1,112 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { type CliIo, runCli } from "./index.js";
+
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lPccvwAAAABJRU5ErkJggg==",
+  "base64",
+);
+const temporaryDirectories: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true })));
+});
+
+function capture(stdin = ""): { io: CliIo; stdout: string[]; stderr: string[] } {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  return {
+    stdout,
+    stderr,
+    io: {
+      stdout: (message) => stdout.push(message),
+      stderr: (message) => stderr.push(message),
+      readStdin: async () => stdin,
+    },
+  };
+}
+
+async function projectFixture(): Promise<{ root: string; articleDir: string }> {
+  const root = await mkdtemp(join(tmpdir(), "fafa-cli-"));
+  temporaryDirectories.push(root);
+  const init = capture();
+  expect(await runCli([process.execPath, "fafa", "--json", "init", root], init.io)).toBe(0);
+  expect(JSON.parse(init.stdout.join(""))).toMatchObject({ ok: true, command: "init" });
+
+  const articleDir = join(root, "content", "hello");
+  await mkdir(articleDir, { recursive: true });
+  await writeFile(join(articleDir, "cover.png"), TINY_PNG);
+  await writeFile(join(articleDir, "index.md"), "---\nid: hello\n---\n# Hello\n\n![cover](cover.png)\n");
+  await writeFile(
+    join(articleDir, "platform.wechat.main.yaml"),
+    "platform: wechat\naccount: main\ntitle: Hello\ncomments:\n  open: false\n  fansOnly: false\n",
+  );
+  return { root, articleDir };
+}
+
+describe("fafa CLI", () => {
+  it("checks and renders an article with stable JSON output", async () => {
+    const { root } = await projectFixture();
+    const check = capture();
+    const checkCode = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "check", "content/hello", "--account", "main"],
+      check.io,
+    );
+    const checked = JSON.parse(check.stdout.join(""));
+
+    const render = capture();
+    const renderCode = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "render", "content/hello", "--account", "main"],
+      render.io,
+    );
+    const rendered = JSON.parse(render.stdout.join(""));
+
+    expect(checkCode).toBe(0);
+    expect(checked).toMatchObject({ ok: true, command: "check", data: { articleId: "hello" } });
+    expect(renderCode).toBe(0);
+    expect(rendered).toMatchObject({ ok: true, command: "render", data: { articleId: "hello" } });
+    expect(rendered.data.output).toContain(".fafa/previews/hello.main.html");
+  });
+
+  it("supports stdin only with an explicit asset base directory", async () => {
+    const { root, articleDir } = await projectFixture();
+    const markdown = "---\nid: stdin-article\n---\n# From stdin\n\n![cover](cover.png)\n";
+    const command = capture(markdown);
+    const code = await runCli(
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--json",
+        "check",
+        "-",
+        "--base-dir",
+        articleDir,
+        "--account",
+        "main",
+      ],
+      command.io,
+    );
+
+    expect(code).toBe(0);
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "check",
+      data: { articleId: "stdin-article" },
+    });
+  });
+
+  it("returns a stable usage exit code and JSON error", async () => {
+    const command = capture();
+    const code = await runCli([process.execPath, "fafa", "--json", "check"], command.io);
+
+    expect(code).toBe(2);
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: false,
+      error: { code: "CLI_USAGE", exitCode: 2 },
+    });
+  });
+});

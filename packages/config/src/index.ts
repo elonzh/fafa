@@ -1,5 +1,5 @@
 import { execFile as execFileCallback } from "node:child_process";
-import { access, mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir, platform as operatingSystem } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
@@ -56,6 +56,14 @@ const userConfigSchema = z.object({
   defaultAccount: z.string().optional(),
   accounts: z.array(accountSchema).default([]),
 });
+
+const credentialFileSchema = z.record(
+  z.string(),
+  z.object({
+    appId: z.string().min(1),
+    appSecret: z.string().min(1),
+  }),
+);
 
 export type ProjectConfig = z.infer<typeof projectConfigSchema>;
 export type AccountConfig = z.infer<typeof accountSchema>;
@@ -317,6 +325,23 @@ export async function resolveWechatCredential(
       appId: environment.FAFA_WECHAT_APP_ID,
       appSecret: environment.FAFA_WECHAT_APP_SECRET,
     };
+  }
+
+  if (environment.FAFA_WECHAT_CREDENTIALS_FILE) {
+    const path = resolve(environment.FAFA_WECHAT_CREDENTIALS_FILE);
+    const metadata = await stat(path);
+    if ((metadata.mode & 0o077) !== 0) {
+      throw configError(`Credential file must not be readable by group or others: ${path}`);
+    }
+    const result = credentialFileSchema.safeParse(JSON.parse(await readFile(path, "utf8")));
+    if (!result.success) {
+      throw configError(`Invalid credential file ${path}`, { issues: result.error.issues });
+    }
+    const credential = result.data[accountId];
+    if (!credential) {
+      throw new FafaError("CREDENTIAL_MISSING", `No credential for account ${accountId} in ${path}`);
+    }
+    return credential;
   }
 
   const config = await loadUserConfig(home);

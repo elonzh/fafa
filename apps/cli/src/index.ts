@@ -1,0 +1,386 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import type { BuildResult, FafaService } from "@fafa/application";
+import {
+  createProject,
+  deleteWechatSecret,
+  getFafaHome,
+  loadUserConfig,
+  removeAccount,
+  resolveWechatCredential,
+  storeWechatSecret,
+  upsertAccount,
+} from "@fafa/config";
+import { type Diagnostic, FafaError, hasErrors } from "@fafa/domain";
+import { createDefaultWechatClient } from "@fafa/wechat-adapter";
+import { Command, CommanderError } from "commander";
+
+export interface CliIo {
+  stdout(message: string): void;
+  stderr(message: string): void;
+  readStdin(): Promise<string>;
+}
+
+interface GlobalOptions {
+  json?: boolean;
+  project?: string;
+  home?: string;
+}
+
+const defaultIo: CliIo = {
+  stdout: (message) => process.stdout.write(message),
+  stderr: (message) => process.stderr.write(message),
+  readStdin: async () => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    return Buffer.concat(chunks).toString("utf8");
+  },
+};
+
+function line(value: string): string {
+  return value.endsWith("\n") ? value : `${value}\n`;
+}
+
+function exitCode(error: unknown): number {
+  if (error instanceof CommanderError) return isDisplayExit(error) ? 0 : 2;
+  if (!(error instanceof FafaError)) return 1;
+  if (error.code === "CHECK_FAILED" || error.code === "ASSET_INVALID" || error.code === "STALE_BUILD") {
+    return 3;
+  }
+  if (error.code === "CREDENTIAL_MISSING") return 4;
+  if (error.code === "WECHAT_API_ERROR" || error.code === "DELIVERY_FAILED") return 5;
+  return 2;
+}
+
+function isDisplayExit(error: CommanderError): boolean {
+  return error.code === "commander.helpDisplayed" || error.code === "commander.version";
+}
+
+function errorCode(error: unknown): string {
+  if (error instanceof FafaError) return error.code;
+  if (error instanceof CommanderError) return "CLI_USAGE";
+  return "INTERNAL_ERROR";
+}
+
+function emitDiagnostics(io: CliIo, diagnostics: Diagnostic[]): void {
+  for (const diagnostic of diagnostics) {
+    const position = diagnostic.location
+      ? ` ${diagnostic.location.file}${diagnostic.location.line ? `:${diagnostic.location.line}` : ""}`
+      : "";
+    io.stderr(
+      line(`${diagnostic.severity.toUpperCase()} ${diagnostic.code}${position}: ${diagnostic.message}`),
+    );
+  }
+}
+
+function success(io: CliIo, json: boolean, command: string, data: unknown, human: string): void {
+  io.stdout(json ? line(JSON.stringify({ ok: true, command, data })) : line(human));
+}
+
+function failure(io: CliIo, json: boolean, error: unknown, code: number): void {
+  const message = error instanceof Error ? error.message : String(error);
+  if (json) {
+    io.stdout(
+      line(
+        JSON.stringify({
+          ok: false,
+          error: {
+            code: errorCode(error),
+            message,
+            exitCode: code,
+            ...(error instanceof FafaError && error.details ? { details: error.details } : {}),
+          },
+        }),
+      ),
+    );
+  }
+  if (!(error instanceof CommanderError && isDisplayExit(error))) {
+    io.stderr(line(`${errorCode(error)}: ${message}`));
+  }
+}
+
+async function withService<T>(
+  startPath: string,
+  home: string | undefined,
+  callback: (service: FafaService) => Promise<T>,
+): Promise<T> {
+  const { FafaService } = await import("@fafa/application");
+  const service = await FafaService.open(startPath, home ? { home } : {});
+  try {
+    return await callback(service);
+  } finally {
+    service.close();
+  }
+}
+
+async function buildInput(
+  service: FafaService,
+  article: string,
+  account: string | undefined,
+  baseDir: string | undefined,
+  io: CliIo,
+): Promise<BuildResult> {
+  if (article !== "-") return service.build(article, account);
+  if (!baseDir) {
+    throw new FafaError("CONFIG_INVALID", "Reading Markdown from stdin requires --base-dir");
+  }
+  return service.buildSource(await io.readStdin(), resolve(baseDir), account);
+}
+
+function assertValid(build: BuildResult): void {
+  if (hasErrors(build.artifact.diagnostics)) {
+    throw new FafaError("CHECK_FAILED", "Article failed validation", {
+      diagnostics: build.artifact.diagnostics,
+    });
+  }
+}
+
+function safeFilename(value: string): string {
+  return value.replaceAll(/[^a-zA-Z0-9._-]+/g, "-");
+}
+
+export function createCli(io: CliIo = defaultIo): Command {
+  const program = new Command();
+  program
+    .name("fafa")
+    .description("Local-first content rendering and platform draft delivery")
+    .version("0.1.0")
+    .option("--json", "write a stable JSON result to stdout")
+    .option("--project <path>", "project path (defaults to the current directory)")
+    .option("--home <path>", "user configuration directory (or use FAFA_HOME)")
+    .showHelpAfterError()
+    .exitOverride()
+    .configureOutput({
+      writeOut: (message) => io.stdout(message),
+      writeErr: (message) => io.stderr(message),
+    });
+
+  const globals = (): GlobalOptions => program.opts<GlobalOptions>();
+  const json = (): boolean => Boolean(globals().json);
+  const home = (): string => globals().home ?? getFafaHome();
+  const serviceStart = (input?: string): string => globals().project ?? input ?? process.cwd();
+
+  program
+    .command("init [directory]")
+    .description("create a fafa project")
+    .action(async (directory = ".") => {
+      const project = await createProject(resolve(directory));
+      success(
+        io,
+        json(),
+        "init",
+        { root: project.root, configPath: project.configPath },
+        `Created ${project.root}`,
+      );
+    });
+
+  program
+    .command("articles")
+    .description("list local source articles")
+    .action(async () => {
+      const articles = await withService(serviceStart(), globals().home, (service) => service.listArticles());
+      success(io, json(), "articles", { articles }, `${articles.length} article(s)`);
+      if (!json()) for (const article of articles) io.stdout(line(`- ${article.id}\t${article.path}`));
+    });
+
+  const check = program.command("check <article>").description("validate an article without network access");
+  check
+    .option("--account <id>", "platform account variant")
+    .option("--base-dir <path>", "asset base for stdin");
+  check.action(async (article: string) => {
+    const options = check.opts<{ account?: string; baseDir?: string }>();
+    const start = serviceStart(article === "-" ? options.baseDir : article);
+    await withService(start, globals().home, async (service) => {
+      const build = await buildInput(service, article, options.account, options.baseDir, io);
+      emitDiagnostics(io, build.artifact.diagnostics);
+      assertValid(build);
+      success(
+        io,
+        json(),
+        "check",
+        {
+          articleId: build.artifact.articleId,
+          accountId: build.artifact.accountId,
+          buildHash: build.artifact.buildHash,
+          diagnostics: build.artifact.diagnostics,
+        },
+        `Check passed: ${build.artifact.articleId}`,
+      );
+    });
+  });
+
+  const render = program.command("render <article>").description("render an offline WeChat preview");
+  render
+    .option("--account <id>", "platform account variant")
+    .option("--base-dir <path>", "asset base for stdin")
+    .option("--out <path>", "preview output path");
+  render.action(async (article: string) => {
+    const options = render.opts<{ account?: string; baseDir?: string; out?: string }>();
+    const start = serviceStart(article === "-" ? options.baseDir : article);
+    await withService(start, globals().home, async (service) => {
+      const build = await buildInput(service, article, options.account, options.baseDir, io);
+      emitDiagnostics(io, build.artifact.diagnostics);
+      assertValid(build);
+      const output = options.out
+        ? resolve(options.out)
+        : join(
+            build.project.root,
+            ".fafa",
+            "previews",
+            `${safeFilename(build.artifact.articleId)}.${safeFilename(build.artifact.accountId)}.html`,
+          );
+      await mkdir(dirname(output), { recursive: true });
+      await writeFile(output, build.previewHtml, "utf8");
+      success(
+        io,
+        json(),
+        "render",
+        {
+          articleId: build.artifact.articleId,
+          accountId: build.artifact.accountId,
+          buildHash: build.artifact.buildHash,
+          output,
+          diagnostics: build.artifact.diagnostics,
+        },
+        `Rendered ${output}`,
+      );
+    });
+  });
+
+  const draft = program.command("draft").description("manage platform drafts");
+  const push = draft.command("push <article>").description("create or update a WeChat draft");
+  push.option("--account <id>", "platform account variant").option("--dry-run", "plan without remote calls");
+  push.action(async (article: string) => {
+    const options = push.opts<{ account?: string; dryRun?: boolean }>();
+    await withService(serviceStart(article), globals().home, async (service) => {
+      if (options.dryRun) {
+        const plan = await service.planDraftPush(article, options.account);
+        emitDiagnostics(io, plan.diagnostics);
+        if (hasErrors(plan.diagnostics)) {
+          throw new FafaError("CHECK_FAILED", "Draft plan failed validation", {
+            diagnostics: plan.diagnostics,
+          });
+        }
+        success(
+          io,
+          json(),
+          "draft.push.dry-run",
+          plan,
+          `Dry run: ${plan.action} draft, upload ${plan.uploads}, reuse ${plan.reusedUploads}`,
+        );
+        return;
+      }
+      const receipt = await service.pushDraft(article, options.account);
+      success(
+        io,
+        json(),
+        "draft.push",
+        receipt,
+        `${receipt.action === "created" ? "Created" : "Updated"} WeChat draft ${receipt.mediaId}`,
+      );
+    });
+  });
+
+  const operations = program.command("operations").description("list recent local operations");
+  operations.option("--limit <number>", "maximum records", "50");
+  operations.action(async () => {
+    const options = operations.opts<{ limit: string }>();
+    const limit = Number.parseInt(options.limit, 10);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+      throw new FafaError("CONFIG_INVALID", "--limit must be an integer from 1 to 500");
+    }
+    const records = await withService(serviceStart(), globals().home, async (service) =>
+      service.database.listOperations(limit),
+    );
+    success(io, json(), "operations", { operations: records }, `${records.length} operation(s)`);
+    if (!json())
+      for (const record of records) io.stdout(line(`- ${record.status}\t${record.type}\t${record.id}`));
+  });
+
+  const account = program.command("account").description("manage WeChat accounts and credentials");
+  const accountAdd = account.command("add").description("add or update an account");
+  accountAdd
+    .requiredOption("--id <id>", "stable local account id")
+    .requiredOption("--name <name>", "display name")
+    .requiredOption("--app-id <id>", "WeChat AppID")
+    .option("--test", "mark as a test account")
+    .option("--store-secret-env <name>", "store the value of this environment variable in Keychain");
+  accountAdd.action(async () => {
+    const options = accountAdd.opts<{
+      id: string;
+      name: string;
+      appId: string;
+      test?: boolean;
+      storeSecretEnv?: string;
+    }>();
+    const secret = options.storeSecretEnv ? process.env[options.storeSecretEnv] : undefined;
+    if (options.storeSecretEnv && !secret) {
+      throw new FafaError("CREDENTIAL_MISSING", `Environment variable ${options.storeSecretEnv} is empty`);
+    }
+    const config = await upsertAccount(
+      {
+        id: options.id,
+        platform: "wechat",
+        name: options.name,
+        appId: options.appId,
+        test: Boolean(options.test),
+      },
+      home(),
+    );
+    if (secret) await storeWechatSecret(options.id, secret);
+    success(
+      io,
+      json(),
+      "account.add",
+      { account: config.accounts.find((candidate) => candidate.id === options.id) },
+      `Saved account ${options.id}`,
+    );
+  });
+
+  account
+    .command("list")
+    .description("list configured accounts (never prints secrets)")
+    .action(async () => {
+      const config = await loadUserConfig(home());
+      success(io, json(), "account.list", config, `${config.accounts.length} account(s)`);
+      if (!json())
+        for (const item of config.accounts) io.stdout(line(`- ${item.id}\t${item.name}\t${item.appId}`));
+    });
+
+  account
+    .command("remove <id>")
+    .description("remove an account and its Keychain secret")
+    .action(async (id: string) => {
+      await Promise.all([removeAccount(id, home()), deleteWechatSecret(id)]);
+      success(io, json(), "account.remove", { id }, `Removed account ${id}`);
+    });
+
+  account
+    .command("probe <id>")
+    .description("verify token and draft API capability without changing drafts")
+    .action(async (id: string) => {
+      const credential = await resolveWechatCredential(id, process.env, home());
+      const result = await createDefaultWechatClient(home()).probe(credential);
+      success(
+        io,
+        json(),
+        "account.probe",
+        { accountId: id, ...result },
+        `Account ${id} draft API is available`,
+      );
+    });
+
+  return program;
+}
+
+export async function runCli(argv = process.argv, io: CliIo = defaultIo): Promise<number> {
+  const json = argv.includes("--json");
+  try {
+    await createCli(io).parseAsync(argv, { from: "node" });
+    return 0;
+  } catch (error) {
+    const code = exitCode(error);
+    failure(io, json, error, code);
+    return code;
+  }
+}

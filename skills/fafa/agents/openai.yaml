@@ -1,0 +1,4 @@
+interface:
+  display_name: "Fafa Draft"
+  short_description: "Check, render, and push Markdown to platform drafts"
+  default_prompt: "Use $fafa to check, render, and safely push this Markdown article to a platform draft."

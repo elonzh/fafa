@@ -58,6 +58,15 @@ export async function parseArticle(
 ): Promise<ParsedArticle> {
   const sourcePath = join(articleDir, sourceFilename);
   const raw = await readFile(sourcePath, "utf8");
+  return parseArticleContent(projectRoot, articleDir, raw, sourcePath);
+}
+
+export async function parseArticleContent(
+  projectRoot: string,
+  articleDir: string,
+  raw: string,
+  sourcePath = join(articleDir, "<stdin>"),
+): Promise<ParsedArticle> {
   const parsedMatter = matter(raw);
   const frontmatter = parsedMatter.data as Record<string, unknown>;
   const tree = unified().use(remarkParse).use(remarkGfm).parse(parsedMatter.content) as Root;

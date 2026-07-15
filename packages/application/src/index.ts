@@ -28,6 +28,7 @@ import {
   manuscriptDisplayName,
   type ParsedArticle,
   parseArticle,
+  parseArticleContent,
 } from "@fafa/markdown";
 import { renderWechatArticle, wrapWechatPreview } from "@fafa/renderer-wechat";
 import {
@@ -366,10 +367,27 @@ export class FafaService {
       parseArticle(this.project.root, articleDir),
       loadPlatformVariant(articleDir, accountId),
     ]);
+    return this.buildParsed(articleDir, parsed, loadedVariant.variant);
+  }
+
+  async buildSource(markdown: string, baseDir: string, accountId?: string): Promise<BuildResult> {
+    const articleDir = resolveInsideProject(this.project.root, baseDir);
+    const [parsed, loadedVariant] = await Promise.all([
+      parseArticleContent(this.project.root, articleDir, markdown),
+      loadPlatformVariant(articleDir, accountId),
+    ]);
+    return this.buildParsed(articleDir, parsed, loadedVariant.variant);
+  }
+
+  private async buildParsed(
+    articleDir: string,
+    parsed: ParsedArticle,
+    loadedVariant: PlatformVariant,
+  ): Promise<BuildResult> {
     const variant: PlatformVariant = {
-      ...loadedVariant.variant,
-      theme: loadedVariant.variant.theme ?? this.project.config.defaults.theme,
-      ...(loadedVariant.variant.author
+      ...loadedVariant,
+      theme: loadedVariant.theme ?? this.project.config.defaults.theme,
+      ...(loadedVariant.author
         ? {}
         : this.project.config.defaults.author
           ? { author: this.project.config.defaults.author }
