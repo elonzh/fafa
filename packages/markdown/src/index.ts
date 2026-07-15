@@ -19,17 +19,9 @@ function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function articleId(
-  projectRoot: string,
-  articleDir: string,
-  sourcePath: string,
-  frontmatter: Record<string, unknown>,
-): string {
+function articleId(projectRoot: string, sourcePath: string, frontmatter: Record<string, unknown>): string {
   if (typeof frontmatter.id === "string" && frontmatter.id.trim()) return frontmatter.id.trim();
-  if (basename(sourcePath) !== "index.md") {
-    return relative(projectRoot, sourcePath).slice(0, -extname(sourcePath).length).split(sep).join("/");
-  }
-  return relative(projectRoot, articleDir).split(sep).join("/");
+  return relative(projectRoot, sourcePath).slice(0, -extname(sourcePath).length).split(sep).join("/");
 }
 
 function isInside(root: string, candidate: string): boolean {
@@ -276,17 +268,19 @@ async function expandObsidianEmbeds(
 }
 
 export async function parseArticle(projectRoot: string, source: string): Promise<ParsedArticle> {
-  const sourcePath = extname(source).toLocaleLowerCase() === ".md" ? source : join(source, "index.md");
-  const articleDir = dirname(sourcePath);
-  const raw = await readFile(sourcePath, "utf8");
-  return parseArticleContent(projectRoot, articleDir, raw, sourcePath);
+  if (extname(source).toLocaleLowerCase() !== ".md") {
+    throw new FaFaError("ARTICLE_NOT_FOUND", `Expected a Markdown note path: ${source}`);
+  }
+  const articleDir = dirname(source);
+  const raw = await readFile(source, "utf8");
+  return parseArticleContent(projectRoot, articleDir, raw, source);
 }
 
 export async function parseArticleContent(
   projectRoot: string,
   articleDir: string,
   raw: string,
-  sourcePath = join(articleDir, "<stdin>"),
+  sourcePath = join(articleDir, "stdin.md"),
 ): Promise<ParsedArticle> {
   const parsedMatter = matter(raw);
   const frontmatter = parsedMatter.data as Record<string, unknown>;
@@ -379,7 +373,7 @@ export async function parseArticleContent(
     image.url = `asset://${id}`;
   }
 
-  const id = articleId(projectRoot, articleDir, sourcePath, frontmatter);
+  const id = articleId(projectRoot, sourcePath, frontmatter);
   if (!id) throw new FaFaError("CONFIG_INVALID", `Could not derive article id for ${sourcePath}`);
 
   return {
@@ -425,7 +419,5 @@ export function createCoverReference(
 export function manuscriptDisplayName(article: ParsedArticle): string {
   return typeof article.manuscript.frontmatter.name === "string"
     ? article.manuscript.frontmatter.name
-    : basename(article.manuscript.sourcePath) === "index.md"
-      ? basename(article.manuscript.articleDir)
-      : basename(article.manuscript.sourcePath, extname(article.manuscript.sourcePath));
+    : basename(article.manuscript.sourcePath, extname(article.manuscript.sourcePath));
 }

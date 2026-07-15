@@ -3,4 +3,3 @@ contentDir: content
 defaults:
   theme: default
   author: 发发示例
-stateFile: .fafa/state.json

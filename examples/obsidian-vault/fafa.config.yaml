@@ -3,4 +3,3 @@ contentDir: .
 defaults:
   theme: default
   author: FaFa
-stateFile: .fafa/state.json

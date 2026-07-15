@@ -9,8 +9,8 @@ function article(markdown: string): ParsedArticle {
     manuscript: {
       id: "hello",
       projectRoot: "/project",
-      articleDir: "/project/content/hello",
-      sourcePath: "/project/content/hello/index.md",
+      articleDir: "/project/content",
+      sourcePath: "/project/content/hello.md",
       markdown,
       frontmatter: {},
     },

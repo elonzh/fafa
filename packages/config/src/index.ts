@@ -8,17 +8,18 @@ import { z } from "zod";
 const CONFIG_FILENAME = "fafa.config.yaml";
 const IGNORED_CONTENT_DIRECTORIES = new Set(["node_modules", "dist", "out", "release", "coverage"]);
 
-const projectConfigSchema = z.object({
-  version: z.literal(1),
-  contentDir: z.string().min(1).default("content"),
-  defaults: z
-    .object({
-      theme: z.string().min(1).default("default"),
-      author: z.string().min(1).optional(),
-    })
-    .default({ theme: "default" }),
-  stateFile: z.string().min(1).default(".fafa/state.json"),
-});
+const projectConfigSchema = z
+  .object({
+    version: z.literal(1),
+    contentDir: z.string().min(1).default("content"),
+    defaults: z
+      .object({
+        theme: z.string().min(1).default("default"),
+        author: z.string().min(1).optional(),
+      })
+      .default({ theme: "default" }),
+  })
+  .strict();
 
 const platformVariantSchema = z.object({
   platform: z.literal("wechat").default("wechat"),
@@ -123,11 +124,6 @@ export async function loadProject(startPath = process.cwd()): Promise<LoadedProj
   const root = await findProjectRoot(startPath);
   const configPath = join(root, CONFIG_FILENAME);
   const raw = parse(await readFile(configPath, "utf8"));
-  if (raw && typeof raw === "object" && "database" in raw) {
-    throw configError(
-      `The database option has been replaced by stateFile in ${CONFIG_FILENAME}; use stateFile: .fafa/state.json`,
-    );
-  }
   const result = projectConfigSchema.safeParse(raw);
   if (!result.success) {
     throw configError(`Invalid ${CONFIG_FILENAME}`, { issues: result.error.issues });
@@ -165,7 +161,6 @@ function escapeRegExp(value: string): string {
 }
 
 function variantPattern(sourcePath: string): RegExp {
-  if (basename(sourcePath) === "index.md") return /^platform\.wechat\.[a-z0-9-]+\.yaml$/;
   const stem = basename(sourcePath, extname(sourcePath));
   return new RegExp(`^${escapeRegExp(stem)}\\.wechat\\.[a-z0-9-]+\\.yaml$`);
 }
@@ -175,7 +170,7 @@ function articleSource(project: LoadedProject, sourcePath: string): ArticleSourc
   return {
     articleDir: dirname(sourcePath),
     sourcePath,
-    inputPath: basename(sourcePath) === "index.md" ? dirname(relativeSource) || "." : relativeSource,
+    inputPath: relativeSource,
   };
 }
 
@@ -213,28 +208,22 @@ export async function resolveArticleSource(project: LoadedProject, input: string
   const candidate = isAbsolute(input) ? resolve(input) : resolve(project.root, input);
   resolveInsideProject(project.root, candidate);
   const contentRoot = resolveInsideProject(project.root, project.config.contentDir);
-  let sourcePath = candidate;
-  if (await pathExists(candidate)) {
-    if ((await stat(candidate)).isDirectory()) sourcePath = join(candidate, "index.md");
-  } else if (!extname(candidate) && (await pathExists(`${candidate}.md`))) {
-    sourcePath = `${candidate}.md`;
-  }
+  const sourcePath = candidate;
   const normalizedContentRoot = `${resolve(contentRoot)}${sep}`;
   if (sourcePath !== contentRoot && !resolve(sourcePath).startsWith(normalizedContentRoot)) {
     throw configError(`Article is outside contentDir: ${input}`);
   }
-  if (!(await pathExists(sourcePath)) || extname(sourcePath).toLowerCase() !== ".md") {
+  if (
+    !(await pathExists(sourcePath)) ||
+    extname(sourcePath).toLowerCase() !== ".md" ||
+    !(await stat(sourcePath)).isFile()
+  ) {
     throw new FaFaError("ARTICLE_NOT_FOUND", `No Markdown article found for ${input}`);
   }
   return articleSource(project, sourcePath);
 }
 
-export async function resolveArticleDirectory(project: LoadedProject, input: string): Promise<string> {
-  return (await resolveArticleSource(project, input)).articleDir;
-}
-
-export function platformVariantFilename(accountId: string, sourcePath = "index.md"): string {
-  if (basename(sourcePath) === "index.md") return `platform.wechat.${accountId}.yaml`;
+export function platformVariantFilename(accountId: string, sourcePath: string): string {
   return `${basename(sourcePath, extname(sourcePath))}.wechat.${accountId}.yaml`;
 }
 
@@ -264,10 +253,7 @@ export async function loadPlatformVariant(
       `Multiple platform variants found in ${articleDir}; select an account`,
       {
         accounts: entries.map((entry) => {
-          const prefix =
-            basename(sourcePath) === "index.md"
-              ? "platform.wechat."
-              : `${basename(sourcePath, extname(sourcePath))}.wechat.`;
+          const prefix = `${basename(sourcePath, extname(sourcePath))}.wechat.`;
           return entry.slice(prefix.length, -".yaml".length);
         }),
       },

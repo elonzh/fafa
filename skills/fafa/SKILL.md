@@ -1,6 +1,6 @@
 ---
 name: fafa
-description: 使用 FaFa CLI 发现、校验、渲染和预览本地 Markdown 或 Obsidian vault 文章，并将文章与图片安全投递到已配置的微信公众号草稿。适用于 FaFa 项目、fafa.config.yaml、platform.wechat 账号平台稿、Obsidian 笔记与块嵌入、微信公众号草稿自动化，以及把 Markdown 转换成微信兼容 HTML 的任务。本技能绝不正式发布，也不重复实现渲染规则。
+description: 使用 FaFa CLI 发现、校验、渲染和预览本地 Markdown 或 Obsidian vault 文章，并将文章与图片安全投递到已配置的微信公众号草稿。适用于 FaFa 项目、fafa.config.yaml、同名微信平台稿 sidecar、Obsidian 笔记与块嵌入、微信公众号草稿自动化，以及把 Markdown 转换成微信兼容 HTML 的任务。本技能绝不正式发布，也不重复实现渲染规则。
 ---
 
 # 发发
@@ -40,10 +40,10 @@ description: 使用 FaFa CLI 发现、校验、渲染和预览本地 Markdown �
 
 ## 源文件约定
 
-- 允许使用文章目录中的 `index.md` 与 `platform.wechat.<account-id>.yaml`，也允许使用 Obsidian 普通笔记 `<name>.md` 与同目录的 `<name>.wechat.<account-id>.yaml`。
+- 每篇源文稿都是普通笔记 `<name>.md`；每个目标账号使用同目录的 `<name>.wechat.<account-id>.yaml`，不要创建其它文章结构。
 - 把账号专属的标题、作者、摘要、封面、评论设置、原文链接和主题写入对应的平台稿 sidecar。
 - 图片使用项目内相对路径或 HTTPS 来源。不得在 Markdown 中将其替换为临时微信 URL。
-- 从 stdin 校验或渲染 Markdown 时，把 `-` 作为文章参数，并始终提供 `--base-dir`，使相对素材和平台稿 sidecar 能够确定性解析。
+- 从 stdin 校验或渲染 Markdown 时，把 `-` 作为文章参数，并用 `--source-path` 指向已有源文稿，使相对素材、同名 sidecar 和文章身份能够确定性解析。
 - 使用 `![[note]]`、`![[note#heading]]` 或 `![[note#^block-id]]` 引用共享片段。让 FaFa 负责展开、路径校验和循环检测，不要预先复制片段内容。
 - Obsidian 普通内部链接在微信中不能跳转到本地笔记；保留有意义的别名文字，并在需要外部跳转时改用标准 HTTPS 链接。
 

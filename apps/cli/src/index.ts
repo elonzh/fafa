@@ -116,14 +116,14 @@ async function buildInput(
   service: FaFaService,
   article: string,
   account: string | undefined,
-  baseDir: string | undefined,
+  sourcePath: string | undefined,
   io: CliIo,
 ): Promise<BuildResult> {
   if (article !== "-") return service.build(article, account);
-  if (!baseDir) {
-    throw new FaFaError("CONFIG_INVALID", "Reading Markdown from stdin requires --base-dir");
+  if (!sourcePath) {
+    throw new FaFaError("CONFIG_INVALID", "Reading Markdown from stdin requires --source-path");
   }
-  return service.buildSource(await io.readStdin(), resolve(baseDir), account);
+  return service.buildSource(await io.readStdin(), sourcePath, account);
 }
 
 function assertValid(build: BuildResult): void {
@@ -185,12 +185,12 @@ export function createCli(io: CliIo = defaultIo): Command {
   const check = program.command("check <article>").description("validate an article without network access");
   check
     .option("--account <id>", "platform account variant")
-    .option("--base-dir <path>", "asset base for stdin");
+    .option("--source-path <path>", "existing note identity and asset base for stdin");
   check.action(async (article: string) => {
-    const options = check.opts<{ account?: string; baseDir?: string }>();
-    const start = serviceStart(article === "-" ? options.baseDir : article);
+    const options = check.opts<{ account?: string; sourcePath?: string }>();
+    const start = serviceStart(article === "-" ? options.sourcePath : article);
     await withService(start, globals().home, async (service) => {
-      const build = await buildInput(service, article, options.account, options.baseDir, io);
+      const build = await buildInput(service, article, options.account, options.sourcePath, io);
       emitDiagnostics(io, build.artifact.diagnostics);
       assertValid(build);
       success(
@@ -211,13 +211,13 @@ export function createCli(io: CliIo = defaultIo): Command {
   const render = program.command("render <article>").description("render an offline WeChat preview");
   render
     .option("--account <id>", "platform account variant")
-    .option("--base-dir <path>", "asset base for stdin")
+    .option("--source-path <path>", "existing note identity and asset base for stdin")
     .option("--out <path>", "preview output path");
   render.action(async (article: string) => {
-    const options = render.opts<{ account?: string; baseDir?: string; out?: string }>();
-    const start = serviceStart(article === "-" ? options.baseDir : article);
+    const options = render.opts<{ account?: string; sourcePath?: string; out?: string }>();
+    const start = serviceStart(article === "-" ? options.sourcePath : article);
     await withService(start, globals().home, async (service) => {
-      const build = await buildInput(service, article, options.account, options.baseDir, io);
+      const build = await buildInput(service, article, options.account, options.sourcePath, io);
       emitDiagnostics(io, build.artifact.diagnostics);
       assertValid(build);
       const output = options.out

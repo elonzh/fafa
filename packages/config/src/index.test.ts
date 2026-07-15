@@ -21,8 +21,19 @@ describe("project configuration", () => {
     const created = await createProject(root);
     const loaded = await loadProject(root);
     expect(loaded.config).toEqual(created.config);
-    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("contentDir: content");
-    expect(loaded.config.stateFile).toBe(".fafa/state.json");
+    const projectConfig = await readFile(join(root, "fafa.config.yaml"), "utf8");
+    expect(projectConfig).toContain("contentDir: content");
+    expect(projectConfig).not.toContain("state");
+  });
+
+  it("does not expose internal state storage as project configuration", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-config-state-"));
+    await writeFile(
+      join(root, "fafa.config.yaml"),
+      "version: 1\ncontentDir: content\ndefaults:\n  theme: default\nstateFile: custom.json\n",
+    );
+
+    await expect(loadProject(root)).rejects.toThrow("Invalid fafa.config.yaml");
   });
 
   it("uses an existing Obsidian vault as the content root and discovers publishable notes", async () => {
@@ -35,7 +46,6 @@ describe("project configuration", () => {
       join(root, "公众号文章.wechat.main.yaml"),
       "platform: wechat\naccount: main\ntitle: 公众号文章\n",
     );
-
     expect(project.config.contentDir).toBe(".");
     await expect(discoverArticles(project)).resolves.toMatchObject([
       { inputPath: "公众号文章.md", sourcePath: join(root, "公众号文章.md") },

@@ -9,7 +9,6 @@ import {
   loadPlatformVariant,
   loadProject,
   resolveArticleSource,
-  resolveInsideProject,
   resolveWechatCredential,
 } from "@fafa/config";
 import {
@@ -333,7 +332,7 @@ export class FaFaService {
 
   static async open(startPath = process.cwd(), options: FaFaServiceOptions = {}): Promise<FaFaService> {
     const project = await loadProject(startPath);
-    const statePath = resolveInsideProject(project.root, project.config.stateFile);
+    const statePath = join(project.root, ".fafa", "state.json");
     return new FaFaService(project, new FaFaStateStore(statePath), options);
   }
 
@@ -364,14 +363,13 @@ export class FaFaService {
     return this.buildParsed(source.articleDir, parsed, loadedVariant.variant);
   }
 
-  async buildSource(markdown: string, baseDir: string, accountId?: string): Promise<BuildResult> {
-    const articleDir = resolveInsideProject(this.project.root, baseDir);
-    const source = { articleDir, sourcePath: join(articleDir, "index.md") };
+  async buildSource(markdown: string, sourceInput: string, accountId?: string): Promise<BuildResult> {
+    const source = await resolveArticleSource(this.project, sourceInput);
     const [parsed, loadedVariant] = await Promise.all([
-      parseArticleContent(this.project.root, articleDir, markdown),
+      parseArticleContent(this.project.root, source.articleDir, markdown, source.sourcePath),
       loadPlatformVariant(source, accountId),
     ]);
-    return this.buildParsed(articleDir, parsed, loadedVariant.variant);
+    return this.buildParsed(source.articleDir, parsed, loadedVariant.variant);
   }
 
   private async buildParsed(

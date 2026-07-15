@@ -28,22 +28,23 @@ function capture(stdin = ""): { io: CliIo; stdout: string[]; stderr: string[] } 
   };
 }
 
-async function projectFixture(): Promise<{ root: string; articleDir: string }> {
+async function projectFixture(): Promise<{ root: string }> {
   const root = await mkdtemp(join(tmpdir(), "fafa-cli-"));
   temporaryDirectories.push(root);
   const init = capture();
   expect(await runCli([process.execPath, "fafa", "--json", "init", root], init.io)).toBe(0);
   expect(JSON.parse(init.stdout.join(""))).toMatchObject({ ok: true, command: "init" });
 
-  const articleDir = join(root, "content", "hello");
-  await mkdir(articleDir, { recursive: true });
-  await writeFile(join(articleDir, "cover.png"), TINY_PNG);
-  await writeFile(join(articleDir, "index.md"), "---\nid: hello\n---\n# Hello\n\n![cover](cover.png)\n");
+  const contentDir = join(root, "content");
+  const sourcePath = join(contentDir, "hello.md");
+  await mkdir(join(contentDir, "hello"), { recursive: true });
+  await writeFile(join(contentDir, "hello", "cover.png"), TINY_PNG);
+  await writeFile(sourcePath, "---\nid: hello\n---\n# Hello\n\n![cover](hello/cover.png)\n");
   await writeFile(
-    join(articleDir, "platform.wechat.main.yaml"),
+    join(contentDir, "hello.wechat.main.yaml"),
     "platform: wechat\naccount: main\ntitle: Hello\ncomments:\n  open: false\n  fansOnly: false\n",
   );
-  return { root, articleDir };
+  return { root };
 }
 
 describe("fafa CLI", () => {
@@ -51,14 +52,34 @@ describe("fafa CLI", () => {
     const { root } = await projectFixture();
     const check = capture();
     const checkCode = await runCli(
-      [process.execPath, "fafa", "--project", root, "--json", "check", "content/hello", "--account", "main"],
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--json",
+        "check",
+        "content/hello.md",
+        "--account",
+        "main",
+      ],
       check.io,
     );
     const checked = JSON.parse(check.stdout.join(""));
 
     const render = capture();
     const renderCode = await runCli(
-      [process.execPath, "fafa", "--project", root, "--json", "render", "content/hello", "--account", "main"],
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--json",
+        "render",
+        "content/hello.md",
+        "--account",
+        "main",
+      ],
       render.io,
     );
     const rendered = JSON.parse(render.stdout.join(""));
@@ -79,7 +100,7 @@ describe("fafa CLI", () => {
         "--json",
         "draft",
         "push",
-        "content/hello",
+        "content/hello.md",
         "--account",
         "main",
         "--dry-run",
@@ -94,9 +115,9 @@ describe("fafa CLI", () => {
     });
   });
 
-  it("supports stdin only with an explicit asset base directory", async () => {
-    const { root, articleDir } = await projectFixture();
-    const markdown = "---\nid: stdin-article\n---\n# From stdin\n\n![cover](cover.png)\n";
+  it("supports stdin only with an explicit source note identity", async () => {
+    const { root } = await projectFixture();
+    const markdown = "---\nid: stdin-article\n---\n# From stdin\n\n![cover](hello/cover.png)\n";
     const command = capture(markdown);
     const code = await runCli(
       [
@@ -107,8 +128,8 @@ describe("fafa CLI", () => {
         "--json",
         "check",
         "-",
-        "--base-dir",
-        articleDir,
+        "--source-path",
+        "content/hello.md",
         "--account",
         "main",
       ],

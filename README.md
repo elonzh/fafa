@@ -8,7 +8,7 @@
 
 ## 当前能力
 
-- 发现传统文章目录或 Obsidian vault 中带平台稿 sidecar 的普通 Markdown 笔记。
+- 发现内容库中带同名平台稿 sidecar 的普通 Markdown 笔记。
 - 解析 Markdown/GFM，拒绝原始 HTML、越界素材路径和不安全图片地址。
 - 展开 Obsidian 整篇、标题、块和图片嵌入，并把内部链接安全降级为可读文字。
 - 处理文章图片、共享图片和 HTTPS 远程图片；按需转码、压缩并以内容哈希缓存。
@@ -52,8 +52,8 @@ pnpm check
 
 ```sh
 pnpm fafa --project examples/getting-started articles
-pnpm fafa --project examples/getting-started check content/hello-fafa --account demo
-pnpm fafa --project examples/getting-started render content/hello-fafa --account demo
+pnpm fafa --project examples/getting-started check content/hello-fafa.md --account demo
+pnpm fafa --project examples/getting-started render content/hello-fafa.md --account demo
 ```
 
 另一个示例目录本身就是 Obsidian vault，覆盖普通笔记、共享块和图片嵌入：
@@ -85,11 +85,11 @@ my-content/
 ├── fafa.config.yaml
 ├── shared/                       # 可选的项目级共享图片
 └── content/
+    ├── my-article.md             # 平台无关的源文稿
+    ├── my-article.wechat.main.yaml
     └── my-article/
-        ├── index.md              # 平台无关的源文稿
         ├── cover.png
-        ├── diagram.svg
-        └── platform.wechat.main.yaml
+        └── diagram.svg
 ```
 
 项目配置：
@@ -100,7 +100,6 @@ contentDir: content
 defaults:
   theme: default
   author: 作者名
-stateFile: .fafa/state.json
 ```
 
 源文稿 frontmatter 只保存平台无关信息：
@@ -113,7 +112,7 @@ name: 我的文章
 
 # 正文标题
 
-![示意图](./diagram.svg)
+![示意图](./my-article/diagram.svg)
 ```
 
 每个目标账号使用独立的平台稿 sidecar：
@@ -123,7 +122,7 @@ platform: wechat
 account: main
 title: 微信文章标题
 author: 作者名
-cover: ./cover.png
+cover: ./my-article/cover.png
 summary: 显示在分享卡片和草稿列表中的摘要
 sourceUrl: https://example.com/original
 comments:
@@ -132,7 +131,7 @@ comments:
 theme: default
 ```
 
-同一源文稿可以增加 `platform.wechat.second.yaml`，从而针对另一个账号维护不同标题、封面和评论设置，而无需复制正文。
+同一源文稿可以增加 `my-article.wechat.second.yaml`，从而针对另一个账号维护不同标题、封面和评论设置，而无需复制正文。
 
 ## Obsidian vault
 
@@ -167,7 +166,6 @@ my-vault/
 - 整篇、标题和块嵌入会在渲染前递归展开，并检测缺失、歧义和循环引用。
 - 图片嵌入会转为 FaFa 素材，路径仍限制在 vault 根目录内。
 - 普通内部链接无法在微信中跳转到本地笔记，因此保留别名或标题文字，不生成失效链接。
-- 继续兼容 `index.md` + `platform.wechat.<account>.yaml` 的文章目录结构。
 
 ## CLI
 
@@ -184,11 +182,11 @@ my-vault/
 | `fafa operations`                     | 查看本地操作记录        | 离线只读         |
 | `fafa account add/list/remove/probe`  | 管理账号和探测权限      | `probe` 调用微信 |
 
-从 stdin 检查或渲染时，必须提供素材和 sidecar 的基准目录：
+从 stdin 检查或渲染时，必须用 `--source-path` 指向内容库中已有的源文稿；FaFa 使用它确定同名 sidecar、素材基准和文章身份，但正文取自 stdin：
 
 ```sh
 generate-article | fafa --project /path/to/project --json check - \
-  --base-dir /path/to/project/content/my-article \
+  --source-path /path/to/project/content/my-article.md \
   --account main
 ```
 
@@ -241,8 +239,8 @@ unset WECHAT_SECRET
 
 ```sh
 fafa --json account probe main
-fafa --json --project /path/to/project draft push content/my-article --account main --dry-run
-fafa --json --project /path/to/project draft push content/my-article --account main
+fafa --json --project /path/to/project draft push content/my-article.md --account main --dry-run
+fafa --json --project /path/to/project draft push content/my-article.md --account main
 ```
 
 微信账号类型、认证状态、接口权限和 IP 白名单会影响真实结果；请优先用测试账号验证。
@@ -283,7 +281,7 @@ flowchart LR
   CLI["CLI"] --> APP["应用服务"]
   DESKTOP["Electron 桌面端"] --> APP
   APP --> FILES["Markdown、sidecar 与素材"]
-  APP --> STATE["原子 JSON 状态"]
+  APP --> STATE["FaFa 内部状态"]
   APP --> MARKDOWN["Markdown AST"]
   MARKDOWN --> ASSETS["素材管线"]
   ASSETS --> RENDERER["微信渲染器"]
@@ -317,7 +315,7 @@ pnpm peers check
 
 仓库统一使用 Oxc 工具链：Oxfmt 负责格式化，Oxlint 负责 JavaScript、TypeScript、React 与可访问性规则检查。
 
-`.fafa/state.json` 只保存操作记录、草稿回执和素材上传缓存，并通过临时文件加原子替换写入。Markdown、sidecar、共享片段和素材始终是内容权威来源。
+FaFa 在固定的内部位置原子保存操作记录、草稿回执和素材上传缓存；该位置不属于项目配置。Markdown、sidecar、共享片段和素材始终是内容权威来源。
 
 ## 设计与实施文档
 

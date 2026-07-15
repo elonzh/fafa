@@ -35,23 +35,22 @@ afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true })));
 });
 
-async function fixture(): Promise<{ root: string; articleDir: string }> {
+async function fixture(): Promise<{ root: string }> {
   const root = await mkdtemp(join(tmpdir(), "fafa-application-"));
   temporaryDirectories.push(root);
   await createProject(root);
-  const articleDir = join(root, "content", "hello");
-  await writeFile(join(root, "content", ".keep"), "");
-  await mkdir(articleDir, { recursive: true });
-  await writeFile(join(articleDir, "cover.png"), TINY_PNG);
+  const contentDir = join(root, "content");
+  await mkdir(join(contentDir, "hello"), { recursive: true });
+  await writeFile(join(contentDir, "hello", "cover.png"), TINY_PNG);
   await writeFile(
-    join(articleDir, "index.md"),
-    "---\nid: hello\nname: Hello\n---\n# Hello\n\n![cover](./cover.png)\n",
+    join(contentDir, "hello.md"),
+    "---\nid: hello\nname: Hello\n---\n# Hello\n\n![cover](./hello/cover.png)\n",
   );
   await writeFile(
-    join(articleDir, "platform.wechat.main.yaml"),
+    join(contentDir, "hello.wechat.main.yaml"),
     "platform: wechat\naccount: main\ntitle: Hello WeChat\ncomments:\n  open: false\n  fansOnly: false\n",
   );
-  return { root, articleDir };
+  return { root };
 }
 
 describe("FaFaService", () => {
@@ -60,9 +59,10 @@ describe("FaFaService", () => {
     const wechat = new FakeWechatClient();
     const service = await FaFaService.open(root, { wechat, home: join(root, ".home") });
 
-    const build = await service.build("content/hello", "main");
-    const plan = await service.planDraftPush("content/hello", "main");
+    const build = await service.build("content/hello.md", "main");
+    const plan = await service.planDraftPush("content/hello.md", "main");
 
+    expect(service.state.path).toBe(join(root, ".fafa", "state.json"));
     expect(build.previewHtml).toContain("data:image/png;base64,");
     expect(plan).toMatchObject({ articleId: "hello", accountId: "main", action: "create", uploads: 2 });
     service.close();
@@ -119,8 +119,8 @@ describe("FaFaService", () => {
       home,
     });
 
-    const first = await service.pushDraft("content/hello", "main");
-    const second = await service.pushDraft("content/hello", "main");
+    const first = await service.pushDraft("content/hello.md", "main");
+    const second = await service.pushDraft("content/hello.md", "main");
 
     expect(first.action).toBe("created");
     expect(second.action).toBe("updated");
