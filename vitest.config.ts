@@ -10,6 +10,7 @@ export default defineConfig({
       "@fafa/markdown": new URL("./packages/markdown/src/index.ts", import.meta.url).pathname,
       "@fafa/renderer-wechat": new URL("./packages/renderer-wechat/src/index.ts", import.meta.url).pathname,
       "@fafa/wechat-adapter": new URL("./packages/wechat-adapter/src/index.ts", import.meta.url).pathname,
+      "@fafa/wechat-client": new URL("./packages/wechat-client/src/index.ts", import.meta.url).pathname,
     },
   },
   test: {

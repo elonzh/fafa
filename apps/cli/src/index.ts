@@ -365,7 +365,7 @@ export function createCli(io: CliIo = defaultIo): Command {
     .description("verify token and draft API capability without changing drafts")
     .action(async (id: string) => {
       const credential = await resolveWechatCredential(id, home());
-      const result = await createDefaultWechatClient(home()).probe(credential);
+      const result = await createDefaultWechatClient(home()).probeDraftCapability(credential);
       success(
         io,
         json(),

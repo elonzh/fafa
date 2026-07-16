@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { resolveAsset } from "@fafa/assets";
 import { resolveWechatCredential } from "@fafa/config";
-import { MemoryTokenStore, WechatClient } from "@fafa/wechat-adapter";
+import { MemoryTokenStore, WechatOfficialAccountClient } from "@fafa/wechat-client";
 import { describe, expect, it } from "vitest";
 
 const integrationEnabled = process.env.FAFA_WECHAT_INTEGRATION === "1";
@@ -11,13 +11,16 @@ const integrationAccount = process.env.FAFA_WECHAT_INTEGRATION_ACCOUNT ?? "wecha
 describe.runIf(integrationEnabled)("WeChat live integration", () => {
   it("probes, uploads material, creates and updates a draft, then removes remote fixtures", async () => {
     const credential = await resolveWechatCredential(integrationAccount, integrationHome);
-    const client = new WechatClient(new MemoryTokenStore());
+    const client = new WechatOfficialAccountClient(new MemoryTokenStore());
     let draftMediaId: string | undefined;
     let imageMediaId: string | undefined;
     let operationError: unknown;
 
     try {
-      await expect(client.probe(credential)).resolves.toMatchObject({ ok: true, draftApi: true });
+      await expect(client.probeDraftCapability(credential)).resolves.toMatchObject({
+        ok: true,
+        draftApi: true,
+      });
 
       const coverPath = resolve("examples/getting-started/content/hello-fafa/cover.svg");
       const cover = await resolveAsset({
@@ -27,7 +30,7 @@ describe.runIf(integrationEnabled)("WeChat live integration", () => {
         purpose: "cover",
         resolvedPath: coverPath,
       });
-      const upload = await client.uploadImage(credential, {
+      const upload = await client.uploadPermanentImage(credential, {
         bytes: cover.bytes,
         filename: cover.filename,
         mimeType: cover.mimeType,
@@ -68,7 +71,7 @@ describe.runIf(integrationEnabled)("WeChat live integration", () => {
     }
     if (imageMediaId) {
       try {
-        await client.deleteMaterial(credential, imageMediaId);
+        await client.deletePermanentMaterial(credential, imageMediaId);
       } catch (error) {
         errors.push(error);
       }

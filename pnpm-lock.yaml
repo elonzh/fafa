@@ -108,6 +108,9 @@ importers:
       '@fafa/wechat-adapter':
         specifier: workspace:*
         version: link:../wechat-adapter
+      '@fafa/wechat-client':
+        specifier: workspace:*
+        version: link:../wechat-client
 
   packages/assets:
     dependencies:
@@ -181,6 +184,11 @@ importers:
       '@fafa/domain':
         specifier: workspace:*
         version: link:../domain
+      '@fafa/wechat-client':
+        specifier: workspace:*
+        version: link:../wechat-client
+
+  packages/wechat-client: {}
 
 packages:
 

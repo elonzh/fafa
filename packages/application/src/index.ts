@@ -29,11 +29,8 @@ import {
   parseArticleContent,
 } from "@fafa/markdown";
 import { renderWechatArticle, wrapWechatPreview } from "@fafa/renderer-wechat";
-import {
-  createDefaultWechatClient,
-  type WechatCapabilityProbe,
-  type WechatDraftClient,
-} from "@fafa/wechat-adapter";
+import { createDefaultWechatClient } from "@fafa/wechat-adapter";
+import type { WechatCapabilityProbe, WechatDraftClient } from "@fafa/wechat-client";
 
 export interface AssetUploadRecord {
   accountId: string;
@@ -459,7 +456,7 @@ export class FaFaService {
 
   async probeAccount(accountId: string): Promise<WechatCapabilityProbe> {
     const credential = await resolveWechatCredential(accountId, this.home);
-    return this.wechat.probe(credential);
+    return this.wechat.probeDraftCapability(credential);
   }
 
   async pushDraft(articleInput: string, accountId?: string): Promise<DraftReceipt> {
@@ -491,7 +488,7 @@ export class FaFaService {
         );
         const upload =
           cached ??
-          (await this.wechat.uploadImage(credential, {
+          (await this.wechat.uploadPermanentImage(credential, {
             bytes: asset.bytes,
             filename: asset.filename,
             mimeType: asset.mimeType,

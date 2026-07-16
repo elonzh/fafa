@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProject, upsertAccount } from "@fafa/config";
-import type { WechatCapabilityProbe, WechatDraftClient, WechatUploadResult } from "@fafa/wechat-adapter";
+import type { WechatCapabilityProbe, WechatDraftClient, WechatUploadResult } from "@fafa/wechat-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FaFaService, FaFaStateStore } from "./index.js";
 
@@ -12,15 +12,15 @@ const TINY_PNG = Buffer.from(
 );
 
 class FakeWechatClient implements WechatDraftClient {
-  readonly uploadImage = vi.fn(
+  readonly uploadPermanentImage = vi.fn(
     async (): Promise<WechatUploadResult> => ({
-      mediaId: `asset-${this.uploadImage.mock.calls.length}`,
-      url: `https://mmbiz.qpic.cn/asset-${this.uploadImage.mock.calls.length}`,
+      mediaId: `asset-${this.uploadPermanentImage.mock.calls.length}`,
+      url: `https://mmbiz.qpic.cn/asset-${this.uploadPermanentImage.mock.calls.length}`,
     }),
   );
   readonly createDraft = vi.fn(async (): Promise<string> => "draft-1");
   readonly updateDraft = vi.fn(async (): Promise<void> => undefined);
-  readonly probe = vi.fn(
+  readonly probeDraftCapability = vi.fn(
     async (): Promise<WechatCapabilityProbe> => ({
       ok: true,
       draftApi: true,
@@ -124,7 +124,7 @@ describe("FaFaService", () => {
 
     expect(first.action).toBe("created");
     expect(second.action).toBe("updated");
-    expect(wechat.uploadImage).toHaveBeenCalledTimes(2);
+    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(2);
     expect(wechat.createDraft).toHaveBeenCalledTimes(1);
     expect(wechat.updateDraft).toHaveBeenCalledTimes(1);
     expect(service.state.listOperations()).toHaveLength(2);

@@ -159,7 +159,7 @@ function registerIpc(): void {
   });
   handle("accounts:probe", async (id: string) => {
     const credential = await resolveWechatCredential(id, home);
-    return createDefaultWechatClient(home).probe(credential);
+    return createDefaultWechatClient(home).probeDraftCapability(credential);
   });
 }
 

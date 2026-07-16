@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fafa/domain": "workspace:*"
+    "@fafa/domain": "workspace:*",
+    "@fafa/wechat-client": "workspace:*"
   }
 }

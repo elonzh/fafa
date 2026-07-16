@@ -298,9 +298,9 @@ flowchart LR
   MARKDOWN --> ASSETS["素材管线"]
   ASSETS --> RENDERER["微信渲染器"]
   APP --> CONFIG["配置与凭据"]
-  CONFIG --> ADAPTER["微信适配器"]
-  RENDERER --> ADAPTER
-  ADAPTER --> DRAFT["微信公众号草稿"]
+  APP --> ADAPTER["FaFa 微信适配器"]
+  ADAPTER --> CLIENT["公众号请求客户端"]
+  CLIENT --> DRAFT["微信公众号草稿"]
 ```
 
 - `packages/domain`：平台中立类型、诊断和稳定错误码。
@@ -308,7 +308,8 @@ flowchart LR
 - `packages/markdown`：Markdown AST、Obsidian 嵌入展开、素材发现和安全检查。
 - `packages/assets`：远程下载保护、格式识别、转码、压缩和内容哈希。
 - `packages/renderer-wechat`：主题、内联 HTML、硬规则校验和构建哈希。
-- `packages/wechat-adapter`：Token、素材、能力探针和草稿新增/更新；无正式发布 API。
+- `packages/wechat-client`：项目无关的公众号请求、Token 抽象、素材和草稿 API；不依赖其他 FaFa 包。
+- `packages/wechat-adapter`：文件 Token 缓存、FaFa 错误转换和默认客户端装配；无正式发布 API。
 - `packages/application`：离线构建、幂等交付、JSON 状态映射和操作记录。
 - `apps/cli`、`apps/desktop`：两个交互入口。
 

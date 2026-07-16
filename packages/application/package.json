@@ -21,6 +21,7 @@
     "@fafa/domain": "workspace:*",
     "@fafa/markdown": "workspace:*",
     "@fafa/renderer-wechat": "workspace:*",
-    "@fafa/wechat-adapter": "workspace:*"
+    "@fafa/wechat-adapter": "workspace:*",
+    "@fafa/wechat-client": "workspace:*"
   }
 }
