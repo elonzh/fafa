@@ -1,4 +1,4 @@
 interface:
   display_name: "FaFa 草稿"
-  short_description: "校验、渲染并投递 Markdown 或 Obsidian 微信草稿"
+  short_description: "管理主题，校验、渲染并投递 Markdown 或 Obsidian 微信草稿"
   default_prompt: "使用 $fafa 校验、渲染并安全投递这篇 Markdown 或 Obsidian 文章到微信公众号草稿。"

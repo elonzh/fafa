@@ -1,6 +1,6 @@
 ---
 name: fafa
-description: 使用 FaFa CLI 发现、校验、渲染和预览本地 Markdown 或 Obsidian vault 文章，并将文章与图片安全投递到已配置的微信公众号草稿。适用于 FaFa 项目、fafa.config.yaml、同名微信平台稿 sidecar、Obsidian 笔记与块嵌入、微信公众号草稿自动化，以及把 Markdown 转换成微信兼容 HTML 的任务。本技能绝不正式发布，也不重复实现渲染规则。
+description: 使用 FaFa CLI 管理预置或项目 CSS 主题，发现、校验、渲染和预览本地 Markdown 或 Obsidian vault 文章，并将文章与图片安全投递到已配置的微信公众号草稿。适用于 FaFa 项目、fafa.config.yaml、主题 CSS、同名微信平台稿 sidecar、Obsidian 笔记与块嵌入、微信公众号草稿自动化，以及把 Markdown 转换成微信兼容 HTML 的任务。本技能绝不正式发布，也不重复实现 CSS 内联或渲染规则。
 ---
 
 # 发发
@@ -11,37 +11,46 @@ description: 使用 FaFa CLI 发现、校验、渲染和预览本地 Markdown �
 
 1. 查找 `fafa.config.yaml` 以定位项目。运行 `fafa --version`；如果命令不可用，停止操作并说明安装方式。
 2. 当文章路径不明确时，运行 `fafa --json --project <root> articles` 发现文章。
-3. 创建或修改 Markdown、平台稿 sidecar 或图片后，运行：
+3. 当用户需要选择或自定义主题时，先查看预置主题，再设置预置 ID 或项目内 CSS 文件：
+
+   ```sh
+   fafa --json theme list
+   fafa --json --project <root> theme set --preset <theme-id>
+   fafa --json --project <root> theme set --file <project-theme.css>
+   ```
+
+4. 创建或修改 Markdown、平台稿 sidecar、图片或主题 CSS 后，运行：
 
    ```sh
    fafa --json --project <root> check <article> --account <account-id>
    ```
 
-4. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
-5. 在用户要求预览时或投递草稿前生成本地 HTML 预览：
+5. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
+6. 在用户要求预览时或投递草稿前生成本地 HTML 预览：
 
    ```sh
    fafa --json --project <root> render <article> --account <account-id>
    ```
 
-6. 在任何远端操作前，生成一份无远端副作用的计划：
+7. 在任何远端操作前，生成一份无远端副作用的计划：
 
    ```sh
    fafa --json --project <root> draft push <article> --account <account-id> --dry-run
    ```
 
-7. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
+8. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
 
    ```sh
    fafa --json --project <root> draft push <article> --account <account-id>
    ```
 
-8. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
+9. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
 
 ## 源文件约定
 
 - 每篇源文稿都是普通笔记 `<name>.md`；每个目标账号使用同目录的 `<name>.wechat.<account-id>.yaml`，不要创建其它文章结构。
 - 把账号专属的标题、作者、摘要、封面、评论设置、原文链接和主题写入对应的平台稿 sidecar。
+- 项目默认主题由 `theme set` 写入 `fafa.config.yaml`。自定义主题必须是项目内 CSS 文件；让 FaFa 负责级联、变量解析、全内联和微信兼容校验，不要把临时 class 或 `<style>` 手工写入 Markdown。
 - 图片使用项目内相对路径或 HTTPS 来源。不得在 Markdown 中将其替换为临时微信 URL。
 - 从 stdin 校验或渲染 Markdown 时，把 `-` 作为文章参数，并用 `--source-path` 指向已有源文稿，使相对素材、同名 sidecar 和文章身份能够确定性解析。
 - 使用 `![[note]]`、`![[note#heading]]` 或 `![[note#^block-id]]` 引用共享片段。让 FaFa 负责展开、路径校验和循环检测，不要预先复制片段内容。
