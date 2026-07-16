@@ -8,6 +8,7 @@
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
+    "test:integration:wechat": "FAFA_WECHAT_INTEGRATION=1 vitest run packages/application/src/wechat.integration.test.ts --reporter=verbose",
     "test:watch": "vitest",
     "lint": "oxlint .",
     "format": "oxfmt --write .",

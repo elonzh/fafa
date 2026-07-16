@@ -75,6 +75,20 @@ function assertWechatSuccess(action: string, response: WechatErrorResponse): voi
   if (response.errcode !== undefined && response.errcode !== 0) throw apiError(action, response);
 }
 
+function normalizeWechatImageUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new FaFaError("WECHAT_API_ERROR", "WeChat image upload returned an invalid URL");
+  }
+  if (url.protocol === "http:") url.protocol = "https:";
+  if (url.protocol !== "https:") {
+    throw new FaFaError("WECHAT_API_ERROR", "WeChat image upload returned an unsafe URL");
+  }
+  return url.toString();
+}
+
 async function readJson(response: Response, action: string): Promise<Record<string, unknown>> {
   let result: unknown;
   try {
@@ -209,7 +223,7 @@ export class WechatClient implements WechatDraftClient {
     if (!response.media_id || !response.url) {
       throw new FaFaError("WECHAT_API_ERROR", "WeChat image upload response is incomplete");
     }
-    return { mediaId: response.media_id, url: response.url };
+    return { mediaId: response.media_id, url: normalizeWechatImageUrl(response.url) };
   }
 
   async createDraft(credential: WechatCredential, article: WechatDraftArticle): Promise<string> {
@@ -243,6 +257,32 @@ export class WechatClient implements WechatDraftClient {
       "draft update",
     )) as WechatErrorResponse;
     assertWechatSuccess("draft update", result);
+  }
+
+  async deleteDraft(credential: WechatCredential, mediaId: string): Promise<void> {
+    const url = await this.endpoint("/cgi-bin/draft/delete", credential);
+    const result = (await readJson(
+      await this.fetcher(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ media_id: mediaId }),
+      }),
+      "draft delete",
+    )) as WechatErrorResponse;
+    assertWechatSuccess("draft delete", result);
+  }
+
+  async deleteMaterial(credential: WechatCredential, mediaId: string): Promise<void> {
+    const url = await this.endpoint("/cgi-bin/material/del_material", credential);
+    const result = (await readJson(
+      await this.fetcher(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ media_id: mediaId }),
+      }),
+      "material delete",
+    )) as WechatErrorResponse;
+    assertWechatSuccess("material delete", result);
   }
 }
 

@@ -245,6 +245,18 @@ fafa --json --project /path/to/project draft push content/my-article.md --accoun
 
 微信账号类型、认证状态、接口权限和 IP 白名单会影响真实结果；请优先用测试账号验证。
 
+### 真实微信集成测试
+
+真实集成测试默认不进入 `pnpm test`，必须显式运行：
+
+```sh
+pnpm test:integration:wechat
+```
+
+测试默认从 Git 忽略的 `.fafa/integration-home/config.json` 读取 `wechat-test` 账号，也可用 `FAFA_WECHAT_INTEGRATION_HOME` 和 `FAFA_WECHAT_INTEGRATION_ACCOUNT` 指定其它本地用户配置与账号。配置文件必须保持 `0600`，AppSecret 不得写入源码、环境示例或测试输出。
+
+测试会探测 Token 与草稿权限，把示例 SVG 经 FaFa 素材管线转换后上传为永久图片，创建并更新一篇草稿，最后删除草稿和永久素材。任一清理步骤失败都会使测试失败，避免把测试数据静默留在公众号后台。
+
 ## Electron 桌面端
 
 开发模式：

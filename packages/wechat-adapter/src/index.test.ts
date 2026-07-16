@@ -26,7 +26,7 @@ describe("WechatClient", () => {
     expect(fetcher.mock.calls.filter(([input]) => String(input).includes("/cgi-bin/token"))).toHaveLength(1);
   });
 
-  it("creates and updates a single-article draft", async () => {
+  it("creates, updates, and deletes a single-article draft", async () => {
     const requestBodies: unknown[] = [];
     const fetcher = vi.fn<typeof fetch>(async (input, init) => {
       const url = String(input);
@@ -34,6 +34,7 @@ describe("WechatClient", () => {
       if (init?.body && typeof init.body === "string") requestBodies.push(JSON.parse(init.body));
       if (url.includes("/cgi-bin/draft/add")) return json({ media_id: "draft-1" });
       if (url.includes("/cgi-bin/draft/update")) return json({ errcode: 0, errmsg: "ok" });
+      if (url.includes("/cgi-bin/draft/delete")) return json({ errcode: 0, errmsg: "ok" });
       throw new Error(`Unexpected URL: ${url}`);
     });
     const client = new WechatClient(new MemoryTokenStore(), fetcher);
@@ -47,20 +48,27 @@ describe("WechatClient", () => {
 
     await expect(client.createDraft(credential, article)).resolves.toBe("draft-1");
     await expect(client.updateDraft(credential, "draft-1", article)).resolves.toBeUndefined();
+    await expect(client.deleteDraft(credential, "draft-1")).resolves.toBeUndefined();
     expect(requestBodies).toEqual([
       { articles: [{ ...articleToApi(article) }] },
       { media_id: "draft-1", index: 0, articles: articleToApi(article) },
+      { media_id: "draft-1" },
     ]);
   });
 
   it("uploads images as permanent WeChat material", async () => {
+    const requestBodies: unknown[] = [];
     const fetcher = vi.fn<typeof fetch>(async (input, init) => {
       const url = String(input);
       if (url.includes("/cgi-bin/token")) return json({ access_token: "token", expires_in: 7200 });
       if (url.includes("/cgi-bin/material/add_material")) {
         expect(url).toContain("type=image");
         expect(init?.body).toBeInstanceOf(FormData);
-        return json({ media_id: "image-1", url: "https://mmbiz.qpic.cn/image-1" });
+        return json({ media_id: "image-1", url: "http://mmbiz.qpic.cn/image-1" });
+      }
+      if (url.includes("/cgi-bin/material/del_material")) {
+        if (init?.body && typeof init.body === "string") requestBodies.push(JSON.parse(init.body));
+        return json({ errcode: 0, errmsg: "ok" });
       }
       throw new Error(`Unexpected URL: ${url}`);
     });
@@ -73,6 +81,8 @@ describe("WechatClient", () => {
         mimeType: "image/png",
       }),
     ).resolves.toEqual({ mediaId: "image-1", url: "https://mmbiz.qpic.cn/image-1" });
+    await expect(client.deleteMaterial(credential, "image-1")).resolves.toBeUndefined();
+    expect(requestBodies).toEqual([{ media_id: "image-1" }]);
   });
 
   it("maps platform errors to a stable product error", async () => {
