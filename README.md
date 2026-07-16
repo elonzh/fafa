@@ -80,7 +80,7 @@ pnpm fafa init /path/to/my-content
 
 ### 安装开发版本
 
-安装 [Task](https://taskfile.dev/) 后，可将当前仓库的 CLI 和 Skill 以符号链接方式安装到用户目录：
+完成 `pnpm install` 并安装 [Task](https://taskfile.dev/) 后，可将当前仓库的 CLI 和 Skill 以符号链接方式安装到用户目录：
 
 ```sh
 task dev:install

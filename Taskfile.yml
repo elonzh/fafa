@@ -11,7 +11,11 @@ tasks:
   cli:build:
     desc: 构建 FaFa CLI 及其 workspace 依赖
     cmds:
-      - pnpm --filter @fafa/cli... build
+      - |
+        env \
+          pnpm_config_pm_on_fail=ignore \
+          pnpm_config_verify_deps_before_run=warn \
+          pnpm --filter @fafa/cli... build
 
   dev:install:
     desc: 安装开发版 CLI 和 Skill
