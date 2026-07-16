@@ -11,6 +11,7 @@ import {
   resolveInsideProject,
   resolveWechatCredential,
   saveUserConfig,
+  setProjectDefaultTheme,
   toPublicUserConfig,
   upsertAccount,
 } from "./index";
@@ -34,6 +35,16 @@ describe("project configuration", () => {
     );
 
     await expect(loadProject(root)).rejects.toThrow("Invalid fafa.config.yaml");
+  });
+
+  it("updates the project default theme without exposing runtime state", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-config-theme-"));
+    await createProject(root);
+
+    const updated = await setProjectDefaultTheme(root, "themes/brand.css");
+
+    expect(updated.config.defaults.theme).toBe("themes/brand.css");
+    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("theme: themes/brand.css");
   });
 
   it("uses an existing Obsidian vault as the content root and discovers publishable notes", async () => {

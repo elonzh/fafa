@@ -1,8 +1,16 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ParsedArticle } from "@fafa/markdown";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { describe, expect, it } from "vitest";
-import { renderWechatArticle, validateWechatHtml } from "./index";
+import {
+  listWechatThemePresets,
+  renderWechatArticle,
+  resolveWechatTheme,
+  validateWechatHtml,
+} from "./index.js";
 
 function article(markdown: string): ParsedArticle {
   return {
@@ -28,11 +36,66 @@ const variant = {
 };
 
 describe("wechat renderer", () => {
-  it("renders deterministic inline HTML", () => {
-    const result = renderWechatArticle(article("## Hello\n\nA **strong** paragraph."), variant);
+  it("renders preset CSS as deterministic inline HTML", async () => {
+    const theme = await resolveWechatTheme("/project", "default");
+    const result = renderWechatArticle(article("## Hello\n\nA **strong** paragraph."), variant, {
+      theme,
+    });
+
     expect(result.html).toContain('<span leaf="">Hello</span>');
-    expect(result.html).toContain("border-left:4px solid #2563eb");
+    expect(result.html).toContain("border-left: 4px solid #2563eb");
+    expect(result.html).not.toContain("class=");
     expect(result.diagnostics).toEqual([]);
+  });
+
+  it("provides a set of named preset themes", () => {
+    expect(listWechatThemePresets()).toMatchObject([
+      { id: "default", name: "经典蓝" },
+      { id: "minimal", name: "极简黑白" },
+      { id: "warm", name: "暖橙人文" },
+      { id: "tech", name: "科技青" },
+      { id: "elegant", name: "雅致金棕" },
+      { id: "green", name: "自然绿" },
+    ]);
+  });
+
+  it("resolves every preset to valid inline HTML", async () => {
+    for (const preset of listWechatThemePresets()) {
+      const theme = await resolveWechatTheme("/project", preset.id);
+      const result = renderWechatArticle(article("## Theme\n\nParagraph."), variant, { theme });
+      expect(result.diagnostics, preset.id).toEqual([]);
+      expect(result.html, preset.id).toContain('style="');
+      expect(result.html, preset.id).not.toContain("class=");
+    }
+  });
+
+  it("inlines custom CSS selectors and variables", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-theme-"));
+    await writeFile(
+      join(root, "brand.css"),
+      [
+        ".fafa-article { --brand: #123456; }",
+        ".fafa-heading-2 + .fafa-paragraph { color: var(--brand); padding-left: 17px; }",
+        ".fafa-paragraph span[leaf] { text-decoration: underline; }",
+      ].join("\n"),
+    );
+    const theme = await resolveWechatTheme(root, "brand.css");
+    const result = renderWechatArticle(article("## Hello\n\nParagraph."), variant, { theme });
+
+    expect(result.html).toContain("color: #123456");
+    expect(result.html).toContain("padding-left: 17px");
+    expect(result.html).toContain("text-decoration: underline");
+    expect(result.html).not.toContain("var(");
+    expect(result.html).not.toContain("class=");
+  });
+
+  it("rejects unsafe or non-inlineable custom CSS", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-theme-unsafe-"));
+    await writeFile(join(root, "unsafe.css"), ".fafa-article { background: url(https://example.com/x); }");
+
+    await expect(resolveWechatTheme(root, "unsafe.css")).rejects.toMatchObject({
+      code: "CONFIG_INVALID",
+    });
   });
 
   it("detects final unresolved assets", () => {
@@ -41,10 +104,21 @@ describe("wechat renderer", () => {
     ]);
   });
 
-  it("includes resolved asset hashes in the build identity", () => {
+  it("includes resolved asset hashes and theme CSS in the build identity", async () => {
     const parsed = article("Hello");
-    const first = renderWechatArticle(parsed, variant, new Map(), false, new Map([["cover", "hash-a"]]));
-    const second = renderWechatArticle(parsed, variant, new Map(), false, new Map([["cover", "hash-b"]]));
+    const defaultTheme = await resolveWechatTheme("/project", "default");
+    const minimalTheme = await resolveWechatTheme("/project", "minimal");
+    const first = renderWechatArticle(parsed, variant, {
+      theme: defaultTheme,
+      assetHashes: new Map([["cover", "hash-a"]]),
+    });
+    const second = renderWechatArticle(parsed, variant, {
+      theme: defaultTheme,
+      assetHashes: new Map([["cover", "hash-b"]]),
+    });
+    const themed = renderWechatArticle(parsed, variant, { theme: minimalTheme });
+
     expect(first.buildHash).not.toBe(second.buildHash);
+    expect(first.buildHash).not.toBe(themed.buildHash);
   });
 });

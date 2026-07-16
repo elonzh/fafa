@@ -48,6 +48,92 @@ async function projectFixture(): Promise<{ root: string }> {
 }
 
 describe("fafa CLI", () => {
+  it("lists preset themes and sets a project preset", async () => {
+    const { root } = await projectFixture();
+    const list = capture();
+    const listCode = await runCli([process.execPath, "fafa", "--json", "theme", "list"], list.io);
+    const set = capture();
+    const setCode = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "theme", "set", "--preset", "tech"],
+      set.io,
+    );
+
+    expect(listCode).toBe(0);
+    const listed = JSON.parse(list.stdout.join(""));
+    expect(listed).toMatchObject({ ok: true, command: "theme.list" });
+    expect(listed.data.presets.map(({ id }: { id: string }) => id)).toEqual([
+      "default",
+      "minimal",
+      "warm",
+      "tech",
+      "elegant",
+      "green",
+    ]);
+    expect(setCode).toBe(0);
+    expect(JSON.parse(set.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "theme.set",
+      data: { reference: "tech", source: "preset" },
+    });
+    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("theme: tech");
+  });
+
+  it("sets and renders a project-local CSS theme file", async () => {
+    const { root } = await projectFixture();
+    await mkdir(join(root, "themes"));
+    await writeFile(
+      join(root, "themes", "brand.css"),
+      ".fafa-heading-1 { color: #7c3aed; border-bottom: 3px solid #7c3aed; }\n",
+    );
+    const set = capture();
+    const setCode = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "theme", "set", "--file", "themes/brand.css"],
+      set.io,
+    );
+    const render = capture();
+    const output = join(root, "preview.html");
+    const renderCode = await runCli(
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "render",
+        "content/hello.md",
+        "--account",
+        "main",
+        "--out",
+        output,
+      ],
+      render.io,
+    );
+
+    expect(setCode).toBe(0);
+    expect(JSON.parse(set.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "theme.set",
+      data: { reference: "themes/brand.css", source: "file" },
+    });
+    expect(renderCode).toBe(0);
+    expect(await readFile(output, "utf8")).toContain("border-bottom: 3px solid #7c3aed");
+    expect(await readFile(output, "utf8")).not.toContain("fafa-heading-1");
+  });
+
+  it("requires exactly one theme source when setting a theme", async () => {
+    const { root } = await projectFixture();
+    const command = capture();
+    const code = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "theme", "set"],
+      command.io,
+    );
+
+    expect(code).toBe(2);
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: false,
+      error: { code: "CONFIG_INVALID", exitCode: 2 },
+    });
+  });
+
   it("checks and renders an article with stable JSON output", async () => {
     const { root } = await projectFixture();
     const check = capture();

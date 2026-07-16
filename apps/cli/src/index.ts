@@ -4,13 +4,16 @@ import type { BuildResult, FaFaService } from "@fafa/application";
 import {
   createProject,
   getFaFaHome,
+  loadProject,
   loadUserConfig,
   removeAccount,
   resolveWechatCredential,
+  setProjectDefaultTheme,
   toPublicUserConfig,
   upsertAccount,
 } from "@fafa/config";
 import { type Diagnostic, FaFaError, hasErrors } from "@fafa/domain";
+import { listWechatThemePresets, resolveWechatTheme } from "@fafa/renderer-wechat";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import { Command, CommanderError } from "commander";
 
@@ -181,6 +184,49 @@ export function createCli(io: CliIo = defaultIo): Command {
       success(io, json(), "articles", { articles }, `${articles.length} article(s)`);
       if (!json()) for (const article of articles) io.stdout(line(`- ${article.id}\t${article.path}`));
     });
+
+  const theme = program.command("theme").description("manage WeChat CSS themes");
+  theme
+    .command("list")
+    .description("list built-in themes")
+    .action(() => {
+      const presets = listWechatThemePresets();
+      success(io, json(), "theme.list", { presets }, `${presets.length} built-in theme(s)`);
+      if (!json()) {
+        for (const preset of presets) {
+          io.stdout(line(`- ${preset.id}\t${preset.name}\t${preset.description}`));
+        }
+      }
+    });
+
+  const themeSet = theme.command("set").description("set the project default theme");
+  themeSet
+    .option("--preset <id>", "built-in theme id")
+    .option("--file <path>", "project-local CSS theme file");
+  themeSet.action(async () => {
+    const options = themeSet.opts<{ preset?: string; file?: string }>();
+    if (Boolean(options.preset) === Boolean(options.file)) {
+      throw new FaFaError("CONFIG_INVALID", "Specify exactly one of --preset or --file");
+    }
+    const project = await loadProject(serviceStart());
+    if (options.preset && !listWechatThemePresets().some(({ id }) => id === options.preset)) {
+      throw new FaFaError("CONFIG_INVALID", `Unknown built-in WeChat theme: ${options.preset}`);
+    }
+    const selected = await resolveWechatTheme(project.root, options.preset ?? (options.file as string));
+    const updated = await setProjectDefaultTheme(project.root, selected.reference);
+    success(
+      io,
+      json(),
+      "theme.set",
+      {
+        reference: selected.reference,
+        source: selected.source,
+        name: selected.name,
+        configPath: updated.configPath,
+      },
+      `Set project theme to ${selected.reference}`,
+    );
+  });
 
   const check = program.command("check <article>").description("validate an article without network access");
   check

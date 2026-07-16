@@ -147,6 +147,18 @@ export async function createProject(rootPath: string): Promise<LoadedProject> {
   return { root, configPath, config };
 }
 
+export async function setProjectDefaultTheme(startPath: string, theme: string): Promise<LoadedProject> {
+  const project = await loadProject(startPath);
+  const config = projectConfigSchema.parse({
+    ...project.config,
+    defaults: { ...project.config.defaults, theme },
+  });
+  const temporaryPath = `${project.configPath}.${process.pid}.tmp`;
+  await writeFile(temporaryPath, stringify(config), "utf8");
+  await rename(temporaryPath, project.configPath);
+  return { ...project, config };
+}
+
 export function resolveInsideProject(projectRoot: string, candidate: string): string {
   const resolved = resolve(projectRoot, candidate);
   const normalizedRoot = `${resolve(projectRoot)}${sep}`;

@@ -28,7 +28,12 @@ import {
   parseArticle,
   parseArticleContent,
 } from "@fafa/markdown";
-import { renderWechatArticle, wrapWechatPreview } from "@fafa/renderer-wechat";
+import {
+  renderWechatArticle,
+  resolveWechatTheme,
+  type WechatTheme,
+  wrapWechatPreview,
+} from "@fafa/renderer-wechat";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import type { WechatCapabilityProbe, WechatDraftClient } from "@fafa/wechat-client";
 
@@ -289,6 +294,7 @@ export interface BuildResult {
   articleDir: string;
   parsed: ParsedArticle;
   variant: PlatformVariant;
+  theme: WechatTheme;
   assets: ResolvedAsset[];
   cover: ResolvedAsset;
   artifact: RenderArtifact;
@@ -399,11 +405,14 @@ export class FaFaService {
           purpose: "cover" as const,
         };
     const references = [...parsed.assets, coverReference];
-    const assets = await Promise.all(
-      references.map((reference) =>
-        resolveAsset(reference, this.assetFetcher ? { fetcher: this.assetFetcher } : {}),
+    const [assets, theme] = await Promise.all([
+      Promise.all(
+        references.map((reference) =>
+          resolveAsset(reference, this.assetFetcher ? { fetcher: this.assetFetcher } : {}),
+        ),
       ),
-    );
+      resolveWechatTheme(this.project.root, variant.theme ?? "default"),
+    ]);
     const cover = assets.at(-1);
     if (!cover) throw new FaFaError("CHECK_FAILED", "Cover resolution produced no asset");
 
@@ -411,12 +420,17 @@ export class FaFaService {
     const previewUrls = new Map(
       assets.filter((asset) => asset.purpose === "inline").map((asset) => [asset.id, dataUrl(asset)]),
     );
-    const artifact = renderWechatArticle(parsed, variant, previewUrls, false, hashes);
+    const artifact = renderWechatArticle(parsed, variant, {
+      theme,
+      assetUrls: previewUrls,
+      assetHashes: hashes,
+    });
     return {
       project: this.project,
       articleDir,
       parsed,
       variant,
+      theme,
       assets,
       cover,
       artifact,
@@ -510,7 +524,12 @@ export class FaFaService {
       if (!coverMediaId) throw new FaFaError("DELIVERY_FAILED", "Cover upload produced no media_id");
 
       const hashes = new Map(build.assets.map((asset) => [asset.id, asset.hash]));
-      const finalArtifact = renderWechatArticle(build.parsed, build.variant, inlineUrls, true, hashes);
+      const finalArtifact = renderWechatArticle(build.parsed, build.variant, {
+        theme: build.theme,
+        assetUrls: inlineUrls,
+        final: true,
+        assetHashes: hashes,
+      });
       if (hasErrors(finalArtifact.diagnostics)) {
         throw new FaFaError("CHECK_FAILED", "Final WeChat HTML failed validation", {
           diagnostics: finalArtifact.diagnostics,

@@ -12,7 +12,7 @@
 - 解析 Markdown/GFM，拒绝原始 HTML、越界素材路径和不安全图片地址。
 - 展开 Obsidian 整篇、标题、块和图片嵌入，并把内部链接安全降级为可读文字。
 - 处理文章图片、共享图片和 HTTPS 远程图片；按需转码、压缩并以内容哈希缓存。
-- 使用全内联 CSS 渲染微信公众号 HTML，提供默认和极简主题。
+- 使用 CSS 主题渲染并在构建期转为全内联微信公众号 HTML，提供 6 个预置主题和项目自定义 CSS。
 - 生成包含 data URL 图片的离线 HTML 预览。
 - 探测微信公众号 Token 与草稿接口能力。
 - 上传图片素材，首次创建草稿，后续原位更新由发发记录的同一草稿。
@@ -83,6 +83,8 @@ pnpm fafa init /path/to/my-content
 ```text
 my-content/
 ├── fafa.config.yaml
+├── themes/
+│   └── brand.css                 # 可选的项目主题
 ├── shared/                       # 可选的项目级共享图片
 └── content/
     ├── my-article.md             # 平台无关的源文稿
@@ -133,6 +135,47 @@ theme: default
 
 同一源文稿可以增加 `my-article.wechat.second.yaml`，从而针对另一个账号维护不同标题、封面和评论设置，而无需复制正文。
 
+## CSS 主题
+
+FaFa 内置 6 个主题：`default`（经典蓝）、`minimal`（极简黑白）、`warm`（暖橙人文）、`tech`（科技青）、`elegant`（雅致金棕）和 `green`（自然绿）。通过 CLI 查看并设置项目默认主题：
+
+```sh
+fafa theme list
+fafa --project /path/to/project theme set --preset tech
+```
+
+自定义主题是项目内的普通 CSS 文件。设置后，`fafa.config.yaml` 的 `defaults.theme` 保存项目相对路径；平台稿 sidecar 中的 `theme` 仍可覆盖项目默认值：
+
+```sh
+fafa --project /path/to/project theme set --file themes/brand.css
+```
+
+CSS 直接面向渲染阶段的稳定语义 class，可使用层级、相邻元素、属性选择器和 CSS 自定义属性：
+
+```css
+.fafa-article {
+  --brand: #7c3aed;
+  color: #29213a;
+}
+
+.fafa-heading-2 {
+  border-left: 4px solid var(--brand);
+  color: #5b21b6;
+}
+
+.fafa-heading-2 + .fafa-paragraph {
+  margin-top: 0.75em;
+}
+
+.fafa-paragraph span[leaf] {
+  text-decoration-color: var(--brand);
+}
+```
+
+主要选择器包括 `.fafa-article`、`.fafa-paragraph`、`.fafa-heading-1` 至 `.fafa-heading-6`、`.fafa-quote`、`.fafa-code-block`、`.fafa-inline-code`、`.fafa-list`、`.fafa-link`、`.fafa-image`、`.fafa-table` 和 `.fafa-table-cell`。完整示例见 [`examples/getting-started/themes/brand.css`](./examples/getting-started/themes/brand.css)。
+
+构建时会应用 CSS 级联、解析自定义属性、把结果写入每个元素的 `style`，再移除临时 class 并运行微信硬规则校验。主题文件必须位于项目内；由于最终结果必须完全内联，`@import`、媒体查询、字体与动画 at-rule、外部 `url()`、固定定位和 Grid 会作为配置错误拒绝。
+
 ## Obsidian vault
 
 Obsidian vault 是本地 Markdown 文件夹，FaFa 内容库可以直接使用同一个目录。在已有 `.obsidian/` 的目录运行 `fafa init` 时，FaFa 自动把 `contentDir` 设为 `.`，不会修改已有笔记或 Obsidian 配置。
@@ -175,6 +218,7 @@ my-vault/
 | ------------------------------------- | ----------------------- | ---------------- |
 | `fafa init [directory]`               | 初始化项目              | 只写本地文件     |
 | `fafa articles`                       | 列出源文稿              | 离线，不调用平台 |
+| `fafa theme list/set`                 | 查看或设置 CSS 主题     | 离线，写项目配置 |
 | `fafa check <article>`                | 校验并构建              | 完全离线         |
 | `fafa render <article>`               | 写出本地 HTML 预览      | 完全离线         |
 | `fafa draft push <article> --dry-run` | 列出创建/更新与素材计划 | 无远端调用       |
@@ -307,7 +351,7 @@ flowchart LR
 - `packages/config`：项目、平台稿、账号凭据、Obsidian 笔记发现和安全路径。
 - `packages/markdown`：Markdown AST、Obsidian 嵌入展开、素材发现和安全检查。
 - `packages/assets`：远程下载保护、格式识别、转码、压缩和内容哈希。
-- `packages/renderer-wechat`：主题、内联 HTML、硬规则校验和构建哈希。
+- `packages/renderer-wechat`：预置与项目 CSS 主题、级联内联、硬规则校验和构建哈希。
 - `packages/wechat-client`：项目无关的公众号请求、Token 抽象、素材和草稿 API；不依赖其他 FaFa 包。
 - `packages/wechat-adapter`：文件 Token 缓存、FaFa 错误转换和默认客户端装配；无正式发布 API。
 - `packages/application`：离线构建、幂等交付、JSON 状态映射和操作记录。

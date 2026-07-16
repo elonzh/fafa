@@ -2,70 +2,9 @@ import { createHash } from "node:crypto";
 import type { AssetReference, Diagnostic, PlatformVariant, RenderArtifact } from "@fafa/domain";
 import type { ParsedArticle } from "@fafa/markdown";
 import type { Nodes, Parent, Root } from "mdast";
+import { inlineWechatTheme, type WechatTheme } from "./theme.js";
 
-const RENDERER_VERSION = "wechat-v1";
-
-interface Theme {
-  id: string;
-  root: string;
-  paragraph: string;
-  heading: Record<number, string>;
-  link: string;
-  quote: string;
-  code: string;
-  inlineCode: string;
-  list: string;
-  table: string;
-  cell: string;
-  image: string;
-}
-
-const themes: Record<string, Theme> = {
-  default: {
-    id: "default",
-    root: "font-size:16px;line-height:1.75;color:#1f2937;letter-spacing:0.02em;word-break:break-word",
-    paragraph: "margin:1em 0;text-align:justify",
-    heading: {
-      1: "margin:1.8em 0 1em;font-size:1.5em;line-height:1.35;color:#111827;text-align:center;font-weight:700",
-      2: "margin:1.8em 0 0.9em;padding:0.15em 0 0.15em 0.65em;border-left:4px solid #2563eb;font-size:1.25em;line-height:1.4;color:#111827;font-weight:700",
-      3: "margin:1.5em 0 0.75em;font-size:1.1em;line-height:1.45;color:#1d4ed8;font-weight:700",
-      4: "margin:1.3em 0 0.65em;font-size:1em;color:#111827;font-weight:700",
-      5: "margin:1.2em 0 0.6em;font-size:1em;color:#374151;font-weight:700",
-      6: "margin:1.2em 0 0.6em;font-size:0.95em;color:#4b5563;font-weight:700",
-    },
-    link: "color:#2563eb;text-decoration:none;border-bottom:1px solid #93c5fd",
-    quote: "margin:1.2em 0;padding:0.8em 1em;border-left:3px solid #93c5fd;background:#eff6ff;color:#374151",
-    code: "margin:1.2em 0;padding:0.9em 1em;border-radius:8px;background:#111827;color:#e5e7eb;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.65;overflow-x:auto",
-    inlineCode:
-      "padding:0.12em 0.35em;border-radius:4px;background:#f3f4f6;color:#be123c;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.88em",
-    list: "margin:0.8em 0;padding-left:1.5em",
-    table: "width:100%;margin:1.2em 0;border-collapse:collapse;table-layout:fixed",
-    cell: "padding:0.55em 0.65em;border:1px solid #d1d5db;font-size:0.88em;vertical-align:top;word-break:break-word",
-    image: "max-width:100%;height:auto;display:block;margin:1.2em auto",
-  },
-  minimal: {
-    id: "minimal",
-    root: "font-size:16px;line-height:1.8;color:#222;letter-spacing:0;word-break:break-word",
-    paragraph: "margin:1em 0;text-align:left",
-    heading: {
-      1: "margin:1.6em 0 1em;font-size:1.45em;text-align:center;color:#111;font-weight:700",
-      2: "margin:1.6em 0 0.8em;font-size:1.22em;color:#111;font-weight:700",
-      3: "margin:1.4em 0 0.7em;font-size:1.08em;color:#222;font-weight:700",
-      4: "margin:1.2em 0 0.6em;font-size:1em;color:#222;font-weight:700",
-      5: "margin:1.2em 0 0.6em;font-size:1em;color:#333;font-weight:700",
-      6: "margin:1.2em 0 0.6em;font-size:0.95em;color:#444;font-weight:700",
-    },
-    link: "color:#333;text-decoration:underline",
-    quote: "margin:1.2em 0;padding-left:1em;border-left:2px solid #aaa;color:#555",
-    code: "margin:1.2em 0;padding:0.9em;border:1px solid #ddd;background:#fafafa;color:#222;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.6;overflow-x:auto",
-    inlineCode:
-      "padding:0.1em 0.3em;background:#f5f5f5;color:#222;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.88em",
-    list: "margin:0.8em 0;padding-left:1.5em",
-    table: "width:100%;margin:1.2em 0;border-collapse:collapse;table-layout:fixed",
-    cell: "padding:0.5em;border:1px solid #bbb;font-size:0.88em;vertical-align:top;word-break:break-word",
-    image: "max-width:100%;height:auto;display:block;margin:1.2em auto",
-  },
-};
+const RENDERER_VERSION = "wechat-v2";
 
 function escapeHtml(value: string): string {
   return value
@@ -80,9 +19,9 @@ function leaf(value: string): string {
   return `<span leaf="">${escapeHtml(value)}</span>`;
 }
 
-function children(node: Nodes, theme: Theme, assetUrls: Map<string, string>): string {
+function children(node: Nodes, assetUrls: Map<string, string>): string {
   if (!("children" in node)) return "";
-  return (node as Parent).children.map((child) => renderNode(child as Nodes, theme, assetUrls)).join("");
+  return (node as Parent).children.map((child) => renderNode(child as Nodes, assetUrls)).join("");
 }
 
 function safeLink(url: string): string | undefined {
@@ -94,69 +33,69 @@ function safeLink(url: string): string | undefined {
   }
 }
 
-function renderNode(node: Nodes, theme: Theme, assetUrls: Map<string, string>): string {
+function renderNode(node: Nodes, assetUrls: Map<string, string>): string {
   switch (node.type) {
     case "root":
-      return children(node, theme, assetUrls);
+      return children(node, assetUrls);
     case "text":
       return leaf(node.value);
     case "paragraph":
-      return `<p style="${theme.paragraph}">${children(node, theme, assetUrls)}</p>`;
+      return `<p class="fafa-paragraph">${children(node, assetUrls)}</p>`;
     case "heading": {
       const depth = node.depth;
-      return `<h${depth} style="${theme.heading[depth] ?? theme.heading[6]}">${children(node, theme, assetUrls)}</h${depth}>`;
+      return `<h${depth} class="fafa-heading fafa-heading-${depth}">${children(node, assetUrls)}</h${depth}>`;
     }
     case "strong":
-      return `<strong style="font-weight:700;color:inherit">${children(node, theme, assetUrls)}</strong>`;
+      return `<strong class="fafa-strong">${children(node, assetUrls)}</strong>`;
     case "emphasis":
-      return `<em style="font-style:italic">${children(node, theme, assetUrls)}</em>`;
+      return `<em class="fafa-emphasis">${children(node, assetUrls)}</em>`;
     case "delete":
-      return `<span style="text-decoration:line-through">${children(node, theme, assetUrls)}</span>`;
+      return `<span class="fafa-delete">${children(node, assetUrls)}</span>`;
     case "inlineCode":
-      return `<code style="${theme.inlineCode}">${leaf(node.value)}</code>`;
+      return `<code class="fafa-inline-code">${leaf(node.value)}</code>`;
     case "code": {
       const code = node;
-      const language = code.lang ? `<p style="margin:0 0 0.5em;color:#9ca3af">${leaf(code.lang)}</p>` : "";
+      const language = code.lang ? `<p class="fafa-code-language">${leaf(code.lang)}</p>` : "";
       const lines = code.value
         .split("\n")
-        .map((line) => `<p style="margin:0;white-space:normal">${leaf(line || " ")}</p>`);
-      return `<section style="${theme.code}">${language}${lines.join("")}</section>`;
+        .map((line) => `<p class="fafa-code-line">${leaf(line || " ")}</p>`);
+      return `<section class="fafa-code-block">${language}${lines.join("")}</section>`;
     }
     case "blockquote":
-      return `<section style="${theme.quote}">${children(node, theme, assetUrls)}</section>`;
+      return `<section class="fafa-quote">${children(node, assetUrls)}</section>`;
     case "list": {
       const ordered = Boolean(node.ordered);
       const tag = ordered ? "ol" : "ul";
-      return `<${tag} style="${theme.list}">${children(node, theme, assetUrls)}</${tag}>`;
+      return `<${tag} class="fafa-list">${children(node, assetUrls)}</${tag}>`;
     }
     case "listItem":
-      return `<li style="margin:0.35em 0">${children(node, theme, assetUrls)}</li>`;
+      return `<li class="fafa-list-item">${children(node, assetUrls)}</li>`;
     case "link": {
       const url = safeLink(node.url);
       return url
-        ? `<a href="${escapeHtml(url)}" style="${theme.link}">${children(node, theme, assetUrls)}</a>`
-        : children(node, theme, assetUrls);
+        ? `<a class="fafa-link" href="${escapeHtml(url)}">${children(node, assetUrls)}</a>`
+        : children(node, assetUrls);
     }
     case "image": {
       const image = node;
       const id = image.url.startsWith("asset://") ? image.url.slice("asset://".length) : image.url;
       const url = assetUrls.get(id) ?? `asset://${id}`;
-      return `<img src="${escapeHtml(url)}" alt="${escapeHtml(image.alt ?? "")}" style="${theme.image}">`;
+      return `<img class="fafa-image" src="${escapeHtml(url)}" alt="${escapeHtml(image.alt ?? "")}">`;
     }
     case "thematicBreak":
-      return '<hr style="margin:2em 0;border:0;border-top:1px solid #e5e7eb">';
+      return '<hr class="fafa-divider">';
     case "break":
       return "<br>";
     case "table":
-      return `<table style="${theme.table}"><tbody>${children(node, theme, assetUrls)}</tbody></table>`;
+      return `<table class="fafa-table"><tbody>${children(node, assetUrls)}</tbody></table>`;
     case "tableRow":
-      return `<tr>${children(node, theme, assetUrls)}</tr>`;
+      return `<tr>${children(node, assetUrls)}</tr>`;
     case "tableCell":
-      return `<td style="${theme.cell}">${children(node, theme, assetUrls)}</td>`;
+      return `<td class="fafa-table-cell">${children(node, assetUrls)}</td>`;
     case "html":
       return leaf(node.value);
     default:
-      return children(node, theme, assetUrls);
+      return children(node, assetUrls);
   }
 }
 
@@ -203,7 +142,7 @@ function stableHash(
   article: ParsedArticle,
   variant: PlatformVariant,
   assets: AssetReference[],
-  theme: Theme,
+  theme: WechatTheme,
   assetHashes: Map<string, string>,
 ): string {
   return createHash("sha256")
@@ -213,7 +152,7 @@ function stableHash(
         markdown: article.manuscript.markdown,
         frontmatter: article.manuscript.frontmatter,
         variant,
-        theme: theme.id,
+        theme: { id: theme.id, css: theme.css },
         assets: assets.map((asset) => ({
           id: asset.id,
           source: asset.source,
@@ -225,17 +164,21 @@ function stableHash(
     .digest("hex");
 }
 
+export interface RenderWechatOptions {
+  theme: WechatTheme;
+  assetUrls?: Map<string, string>;
+  final?: boolean;
+  assetHashes?: Map<string, string>;
+}
+
 export function renderWechatArticle(
   article: ParsedArticle,
   variant: PlatformVariant,
-  assetUrls: Map<string, string> = new Map(),
-  final = false,
-  assetHashes: Map<string, string> = new Map(),
+  options: RenderWechatOptions,
 ): RenderArtifact {
-  const theme = themes[variant.theme ?? "default"] ?? themes.default;
-  if (!theme) throw new Error("The built-in default WeChat theme is missing.");
-  const body = renderNode(article.tree as Root, theme, assetUrls);
-  const html = `<section style="${theme.root}">${body}</section>`;
+  const { theme, assetUrls = new Map(), final = false, assetHashes = new Map() } = options;
+  const body = renderNode(article.tree as Root, assetUrls);
+  const html = inlineWechatTheme(`<section class="fafa-article">${body}</section>`, theme);
   const diagnostics = [...article.diagnostics, ...validateWechatHtml(html, final)];
   for (const asset of article.assets) {
     if (!assetUrls.has(asset.id)) {
@@ -271,8 +214,11 @@ export function wrapWechatPreview(title: string, body: string): string {
 </html>`;
 }
 
-export function listWechatThemes(): string[] {
-  return Object.keys(themes).sort();
-}
-
 export { RENDERER_VERSION };
+export {
+  inlineWechatTheme,
+  listWechatThemePresets,
+  resolveWechatTheme,
+  type WechatTheme,
+  type WechatThemePresetSummary,
+} from "./theme.js";

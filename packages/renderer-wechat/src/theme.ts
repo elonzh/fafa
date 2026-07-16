@@ -1,0 +1,154 @@
+import { readFile, stat } from "node:fs/promises";
+import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { FaFaError } from "@fafa/domain";
+import juice from "juice";
+
+export interface WechatTheme {
+  id: string;
+  name: string;
+  description: string;
+  source: "preset" | "file";
+  reference: string;
+  css: string;
+}
+
+export interface WechatThemePresetSummary {
+  id: string;
+  name: string;
+  description: string;
+}
+
+const MAX_THEME_CSS_BYTES = 256 * 1024;
+const presetMetadata: WechatThemePresetSummary[] = [
+  { id: "default", name: "经典蓝", description: "清晰稳重，适合通用文章和长文阅读。" },
+  { id: "minimal", name: "极简黑白", description: "弱化装饰，适合观点、随笔和诊断排版。" },
+  { id: "warm", name: "暖橙人文", description: "温暖亲和，适合生活、成长和人物故事。" },
+  { id: "tech", name: "科技青", description: "高对比的青蓝色调，适合技术文章和产品解析。" },
+  { id: "elegant", name: "雅致金棕", description: "克制典雅，适合文化、读书和品牌内容。" },
+  { id: "green", name: "自然绿", description: "清爽平和，适合健康、自然和可持续主题。" },
+];
+
+const presetIds = new Set(presetMetadata.map(({ id }) => id));
+const inlineOptions: juice.Options = {
+  applyAttributesTableElements: false,
+  applyHeightAttributes: false,
+  applyStyleTags: false,
+  applyWidthAttributes: false,
+  preserveFontFaces: false,
+  preserveImportant: false,
+  preserveKeyFrames: false,
+  preserveMediaQueries: false,
+  preservePseudos: false,
+  removeStyleTags: true,
+  resolveCSSVariables: true,
+  xmlMode: false,
+};
+
+function themeError(message: string, details?: Record<string, unknown>): FaFaError {
+  return new FaFaError("CONFIG_INVALID", message, details);
+}
+
+function themeAssetPath(filename: string): string {
+  return fileURLToPath(new URL(`../themes/${filename}`, import.meta.url));
+}
+
+async function readCss(path: string, reference: string): Promise<string> {
+  let css: string;
+  try {
+    if (!(await stat(path)).isFile()) throw themeError(`Theme path is not a file: ${reference}`);
+    css = await readFile(path, "utf8");
+  } catch (error) {
+    if (error instanceof FaFaError) throw error;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw themeError(`Theme file does not exist: ${reference}`);
+    }
+    throw error;
+  }
+  if (Buffer.byteLength(css, "utf8") > MAX_THEME_CSS_BYTES) {
+    throw themeError(`Theme file exceeds ${MAX_THEME_CSS_BYTES} bytes: ${reference}`);
+  }
+  return css;
+}
+
+function validateThemeCss(css: string, reference: string): void {
+  const forbidden: Array<[RegExp, string]> = [
+    [/@import\b/i, "@import is not allowed"],
+    [/@(?:font-face|keyframes|media|supports|container|layer)\b/i, "CSS at-rules cannot be inlined"],
+    [/url\s*\(/i, "url() is not allowed"],
+    [/expression\s*\(/i, "CSS expressions are not allowed"],
+    [/(?:javascript|data)\s*:/i, "executable or embedded URLs are not allowed"],
+    [/(?:behavior|-moz-binding)\s*:/i, "browser behavior bindings are not allowed"],
+    [/position\s*:\s*(?:fixed|absolute|sticky)/i, "unsupported positioning is not allowed"],
+    [/display\s*:\s*grid/i, "CSS grid is not supported by the WeChat target"],
+  ];
+  for (const [pattern, message] of forbidden) {
+    if (pattern.test(css)) throw themeError(`Invalid theme CSS ${reference}: ${message}`);
+  }
+  try {
+    juice.inlineContent(
+      '<section class="fafa-article"><p class="fafa-paragraph"><span leaf="">test</span></p></section>',
+      css,
+      inlineOptions,
+    );
+  } catch (error) {
+    throw themeError(`Unable to parse theme CSS: ${reference}`, {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+async function baseCss(): Promise<string> {
+  return readCss(themeAssetPath("base.css"), "base.css");
+}
+
+export function listWechatThemePresets(): WechatThemePresetSummary[] {
+  return presetMetadata.map((theme) => ({ ...theme }));
+}
+
+export async function resolveWechatTheme(projectRoot: string, reference: string): Promise<WechatTheme> {
+  const base = await baseCss();
+  if (presetIds.has(reference)) {
+    const metadata = presetMetadata.find(({ id }) => id === reference);
+    if (!metadata) throw themeError(`Unknown built-in WeChat theme: ${reference}`);
+    const preset = await readCss(themeAssetPath(`${reference}.css`), reference);
+    const css = `${base}\n${preset}`;
+    validateThemeCss(css, reference);
+    return { ...metadata, source: "preset", reference, css };
+  }
+
+  const root = resolve(projectRoot);
+  const path = isAbsolute(reference) ? resolve(reference) : resolve(root, reference);
+  const normalizedRoot = `${root}${sep}`;
+  if (path !== root && !path.startsWith(normalizedRoot)) {
+    throw themeError(`Theme file escapes project root: ${reference}`);
+  }
+  if (extname(path).toLowerCase() !== ".css") {
+    throw themeError(`Theme file must use .css: ${reference}`);
+  }
+  const custom = await readCss(path, reference);
+  validateThemeCss(custom, reference);
+  const relativePath = relative(root, path).split(sep).join("/");
+  return {
+    id: `file:${relativePath}`,
+    name: basename(relativePath, extname(relativePath)),
+    description: `项目主题文件 ${relativePath}`,
+    source: "file",
+    reference: relativePath,
+    css: `${base}\n${custom}`,
+  };
+}
+
+export function inlineWechatTheme(html: string, theme: WechatTheme): string {
+  let inlined: string;
+  try {
+    inlined = juice.inlineContent(html, theme.css, inlineOptions);
+  } catch (error) {
+    throw themeError(`Unable to inline theme CSS: ${theme.reference}`, {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return inlined
+    .replaceAll(/\sclass=(?:"[^"]*"|'[^']*')/g, "")
+    .replaceAll(/<span\s+leaf(?=[\s>])/g, '<span leaf=""');
+}
