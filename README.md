@@ -78,6 +78,38 @@ pnpm fafa init /path/to/my-content
 
 在项目目录中创建文章后，使用相同的 `check`、`render` 和 `draft push` 命令。安装为独立 CLI 后可把示例里的 `pnpm fafa` 直接替换成 `fafa`。
 
+### 安装开发版本
+
+安装 [Task](https://taskfile.dev/) 后，可将当前仓库的 CLI 和 Skill 以符号链接方式安装到用户目录：
+
+```sh
+task dev:install
+```
+
+该任务会构建 CLI，并创建以下链接：
+
+```text
+~/.local/bin/fafa       -> apps/cli/dist/bin.js
+~/.agents/skills/fafa   -> skills/fafa
+```
+
+确保 `~/.local/bin` 已加入 `PATH`。源码更新后，运行 `task cli:build` 即可更新 CLI；Skill 直接指向仓库，无需重新安装。卸载时运行：
+
+```sh
+task dev:uninstall
+```
+
+也可以单独管理两部分：
+
+```sh
+task dev:install:cli
+task dev:uninstall:cli
+task dev:install:skill
+task dev:uninstall:skill
+```
+
+安装和卸载任务不会覆盖或删除同名的普通文件，也不会删除指向其它位置的符号链接。
+
 ## 内容结构
 
 ```text

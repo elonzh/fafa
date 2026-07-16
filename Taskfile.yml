@@ -1,0 +1,106 @@
+version: "3"
+
+silent: true
+
+tasks:
+  default:
+    desc: 显示可用任务
+    cmds:
+      - task --list
+
+  cli:build:
+    desc: 构建 FaFa CLI 及其 workspace 依赖
+    cmds:
+      - pnpm --filter @fafa/cli... build
+
+  dev:install:
+    desc: 安装开发版 CLI 和 Skill
+    cmds:
+      - task: dev:install:cli
+      - task: dev:install:skill
+
+  dev:uninstall:
+    desc: 卸载开发版 CLI 和 Skill
+    cmds:
+      - task: dev:uninstall:cli
+      - task: dev:uninstall:skill
+
+  dev:install:cli:
+    desc: 构建并链接开发版 CLI 到 ~/.local/bin/fafa
+    deps:
+      - cli:build
+    cmds:
+      - |
+        set -eu
+        bin_dir="${FAFA_DEV_BIN_DIR:-$HOME/.local/bin}"
+        link="$bin_dir/fafa"
+        target="{{.ROOT_DIR}}/apps/cli/dist/bin.js"
+
+        if [ -e "$link" ] && [ ! -L "$link" ]; then
+          echo "拒绝覆盖非符号链接：$link" >&2
+          exit 1
+        fi
+
+        mkdir -p "$bin_dir"
+        ln -sfn "$target" "$link"
+        echo "已安装开发版 CLI：$link -> $target"
+
+  dev:uninstall:cli:
+    desc: 从 ~/.local/bin/fafa 卸载本仓库开发版 CLI
+    cmds:
+      - |
+        set -eu
+        bin_dir="${FAFA_DEV_BIN_DIR:-$HOME/.local/bin}"
+        link="$bin_dir/fafa"
+        target="{{.ROOT_DIR}}/apps/cli/dist/bin.js"
+
+        if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+          echo "开发版 CLI 未安装：$link"
+          exit 0
+        fi
+        if [ ! -L "$link" ] || [ "$(readlink "$link")" != "$target" ]; then
+          echo "拒绝删除非本仓库链接：$link" >&2
+          exit 1
+        fi
+
+        rm "$link"
+        echo "已卸载开发版 CLI：$link"
+
+  dev:install:skill:
+    desc: 链接开发版 Skill 到 ~/.agents/skills/fafa
+    cmds:
+      - |
+        set -eu
+        skills_dir="${FAFA_DEV_SKILLS_DIR:-$HOME/.agents/skills}"
+        link="$skills_dir/fafa"
+        target="{{.ROOT_DIR}}/skills/fafa"
+
+        if [ -e "$link" ] && [ ! -L "$link" ]; then
+          echo "拒绝覆盖非符号链接：$link" >&2
+          exit 1
+        fi
+
+        mkdir -p "$skills_dir"
+        ln -sfn "$target" "$link"
+        echo "已安装开发版 Skill：$link -> $target"
+
+  dev:uninstall:skill:
+    desc: 从 ~/.agents/skills/fafa 卸载本仓库开发版 Skill
+    cmds:
+      - |
+        set -eu
+        skills_dir="${FAFA_DEV_SKILLS_DIR:-$HOME/.agents/skills}"
+        link="$skills_dir/fafa"
+        target="{{.ROOT_DIR}}/skills/fafa"
+
+        if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+          echo "开发版 Skill 未安装：$link"
+          exit 0
+        fi
+        if [ ! -L "$link" ] || [ "$(readlink "$link")" != "$target" ]; then
+          echo "拒绝删除非本仓库链接：$link" >&2
+          exit 1
+        fi
+
+        rm "$link"
+        echo "已卸载开发版 Skill：$link"
