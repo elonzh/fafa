@@ -464,4 +464,3 @@ FaFa 在固定的内部位置原子保存操作记录、草稿回执和素材上
 - [第二轮边界问卷](./docs/discovery/QUESTIONNAIRE-ROUND-2.md)
 - [领域语言](./CONTEXT.md)
 - [架构决策记录](./docs/adr/)
-- [分批实施记录](./docs/implementation/LOG.md)
