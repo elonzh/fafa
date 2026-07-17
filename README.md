@@ -453,6 +453,8 @@ pnpm peers check
 
 仓库统一使用 Oxc 工具链：Oxfmt 负责格式化，Oxlint 负责 JavaScript、TypeScript、React 与可访问性规则检查。
 
+仓库支持任意 pnpm 11.x，不绑定具体小版本。所有第三方依赖版本统一声明在 `pnpm-workspace.yaml` 的默认 catalog 中，各 `package.json` 只使用 `catalog:`；FaFa workspace 内部依赖继续使用 `workspace:*`。`catalogMode: strict` 会阻止 `pnpm add` 绕过 catalog，`pnpm catalog:check` 和 `pnpm check` 还会检查手工修改的 manifest。
+
 FaFa 在固定的内部位置原子保存操作记录、草稿回执和素材上传缓存；该位置不属于项目配置。Markdown、sidecar、共享片段和素材始终是内容权威来源。
 
 ## 设计与实施文档
