@@ -2,15 +2,15 @@ packages:
   - apps/*
   - packages/*
 
+enableGlobalVirtualStore: false
+pmOnFail: ignore
+verifyDepsBeforeRun: warn
+
 overrides:
   app-builder-lib>@electron/get: 5.0.0
 
 allowBuilds:
+  electron: true
   electron-winstaller: false
   esbuild: true
   sharp: true
-
-onlyBuiltDependencies:
-  - electron
-  - esbuild
-  - sharp

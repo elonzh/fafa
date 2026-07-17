@@ -7,7 +7,9 @@
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
+    "predev": "install-electron --no",
     "dev": "electron-vite dev",
+    "prestart": "install-electron --no",
     "start": "electron-vite preview",
     "build": "electron-vite build",
     "package:mac": "electron-builder --config electron-builder.yml --mac --dir -c.mac.identity=- -c.mac.hardenedRuntime=false",
