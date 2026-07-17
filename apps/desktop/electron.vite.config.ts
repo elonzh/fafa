@@ -1,20 +1,40 @@
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig, externalizeDepsPlugin } from "electron-vite";
+import { defineConfig } from "electron-vite";
+
+const bundledWorkspaceDependencies = [
+  "@fafa/application",
+  "@fafa/assets",
+  "@fafa/cli",
+  "@fafa/config",
+  "@fafa/domain",
+  "@fafa/markdown",
+  "@fafa/renderer-wechat",
+  "@fafa/wechat-adapter",
+  "@fafa/wechat-client",
+];
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
     build: {
+      externalizeDeps: {
+        exclude: bundledWorkspaceDependencies,
+      },
       rollupOptions: {
-        input: resolve(import.meta.dirname, "src/main/index.ts"),
-        external: ["electron", "@fafa/application", "@fafa/config", "@fafa/domain", "@fafa/wechat-adapter"],
+        input: {
+          index: resolve(import.meta.dirname, "src/main/index.ts"),
+          cli: resolve(import.meta.dirname, "src/cli/index.ts"),
+        },
+        external: ["electron"],
+        output: {
+          entryFileNames: "[name].js",
+        },
       },
     },
   },
   preload: {
-    plugins: [externalizeDepsPlugin()],
     build: {
+      externalizeDeps: true,
       rollupOptions: {
         input: resolve(import.meta.dirname, "src/preload/index.ts"),
         external: ["electron"],

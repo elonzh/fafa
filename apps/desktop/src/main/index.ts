@@ -21,6 +21,10 @@ let service: FaFaService | undefined;
 let projectWatcher: FSWatcher | undefined;
 const home = getFaFaHome();
 
+if (app.isPackaged) {
+  process.env.FAFA_INTERNAL_THEMES_DIR = join(process.resourcesPath, "themes");
+}
+
 function requireService(): FaFaService {
   if (!service) throw new FaFaError("PROJECT_NOT_FOUND", "Choose a FaFa project first");
   return service;

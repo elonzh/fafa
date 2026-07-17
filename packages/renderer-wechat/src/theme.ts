@@ -50,6 +50,13 @@ function themeError(message: string, details?: Record<string, unknown>): FaFaErr
 }
 
 function themeAssetPath(filename: string): string {
+  const packagedThemesDirectory = process.env.FAFA_INTERNAL_THEMES_DIR;
+  if (packagedThemesDirectory) {
+    if (!isAbsolute(packagedThemesDirectory)) {
+      throw themeError("FAFA_INTERNAL_THEMES_DIR must be an absolute path");
+    }
+    return resolve(packagedThemesDirectory, filename);
+  }
   return fileURLToPath(new URL(`../themes/${filename}`, import.meta.url));
 }
 

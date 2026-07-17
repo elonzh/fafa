@@ -69,6 +69,38 @@ describe("wechat renderer", () => {
     }
   });
 
+  it("loads preset CSS from the packaged application resource directory", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-packaged-themes-"));
+    await writeFile(join(root, "base.css"), ".fafa-article { color: #112233; }");
+    await writeFile(join(root, "default.css"), ".fafa-paragraph { padding-left: 23px; }");
+    const previousDirectory = process.env.FAFA_INTERNAL_THEMES_DIR;
+
+    try {
+      process.env.FAFA_INTERNAL_THEMES_DIR = root;
+      const theme = await resolveWechatTheme("/project", "default");
+      const result = renderWechatArticle(article("Paragraph."), variant, { theme });
+
+      expect(result.html).toContain("color: #112233");
+      expect(result.html).toContain("padding-left: 23px");
+    } finally {
+      if (previousDirectory === undefined) delete process.env.FAFA_INTERNAL_THEMES_DIR;
+      else process.env.FAFA_INTERNAL_THEMES_DIR = previousDirectory;
+    }
+  });
+
+  it("rejects a relative packaged theme resource directory", async () => {
+    const previousDirectory = process.env.FAFA_INTERNAL_THEMES_DIR;
+    try {
+      process.env.FAFA_INTERNAL_THEMES_DIR = "themes";
+      await expect(resolveWechatTheme("/project", "default")).rejects.toMatchObject({
+        code: "CONFIG_INVALID",
+      });
+    } finally {
+      if (previousDirectory === undefined) delete process.env.FAFA_INTERNAL_THEMES_DIR;
+      else process.env.FAFA_INTERNAL_THEMES_DIR = previousDirectory;
+    }
+  });
+
   it("inlines custom CSS selectors and variables", async () => {
     const root = await mkdtemp(join(tmpdir(), "fafa-theme-"));
     await writeFile(

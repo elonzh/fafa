@@ -2,7 +2,11 @@ packages:
   - apps/*
   - packages/*
 
+overrides:
+  app-builder-lib>@electron/get: 5.0.0
+
 allowBuilds:
+  electron-winstaller: false
   esbuild: true
   sharp: true
 
