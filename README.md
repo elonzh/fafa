@@ -2,7 +2,7 @@
 
 发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 
-它同时提供 CLI、Codex Skill 和 Electron 桌面端。三者复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。
+它同时提供 CLI、Codex Skill 和 Electron 桌面端。三者复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。macOS 发行版把 GUI 和 CLI 放在同一个 `FaFa.app` 中；终端命令与桌面窗口使用同一个 Electron 可执行文件。
 
 > 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
 
@@ -109,6 +109,8 @@ task dev:uninstall:skill
 ```
 
 安装和卸载任务不会覆盖或删除同名的普通文件，也不会删除指向其它位置的符号链接。
+
+`task dev:install` 面向源码开发的快速循环，只构建独立 CLI。要验证用户最终拿到的 GUI/CLI 统一包，使用下文的 `task desktop:verify`。
 
 ## 内容结构
 
@@ -350,6 +352,43 @@ pnpm --filter @fafa/desktop start
 
 桌面端提供文章列表、文件变化后的自动重建、手机/宽屏预览、问题面板、账号配置、草稿两步确认和操作记录。它只读源文稿并调用外部编辑器，不内置 Markdown 编辑器。
 
+### GUI/CLI 统一打包
+
+生成本地开发用、临时签名的应用包，并对 GUI 资源、内置 CLI、预置主题和完整素材渲染管线做端到端验证：
+
+```sh
+task desktop:verify
+```
+
+产物位于 `release/mac-arm64/FaFa.app`。双击应用进入桌面界面；CLI 启动器位于 `FaFa.app/Contents/Resources/bin/fafa`，它通过 `ELECTRON_RUN_AS_NODE` 使用同一个 `FaFa.app/Contents/MacOS/FaFa` 可执行文件运行 CLI 入口，不再要求用户另装 Node.js 或独立 CLI 运行时。
+
+应用安装到 `/Applications/FaFa.app` 后，将内置 CLI 链接到 `~/.local/bin`：
+
+```sh
+task app:install:cli
+fafa --version
+```
+
+验证尚未移入 `/Applications` 的本地产物时，可显式指定应用位置：
+
+```sh
+FAFA_APP_PATH="$PWD/release/mac-arm64/FaFa.app" task app:install:cli
+```
+
+卸载命令行链接不会删除应用本身，也不会删除不属于该应用的同名文件或链接：
+
+```sh
+task app:uninstall:cli
+```
+
+生成 DMG 和 ZIP：
+
+```sh
+task desktop:dist
+```
+
+发行物写入 `release/`。`desktop:package` 只用于本地开发验证；对外分发前仍须配置 Apple Developer ID 签名和公证。`desktop:dist` 会让 electron-builder 使用当前环境中可用的发行证书，但仓库不保存证书或公证凭据。
+
 ## Codex Skill
 
 Skill 位于 [`skills/fafa`](./skills/fafa)。将该目录安装到 Codex 的 skills 目录并确保 `fafa` CLI 在 PATH 中。Skill 会按以下顺序编排现有命令：
@@ -366,8 +405,18 @@ Skill 不复制核心规则，也不会寻找隐藏的正式发布入口。
 
 ```mermaid
 flowchart LR
-  CLI["CLI"] --> APP["应用服务"]
-  DESKTOP["Electron 桌面端"] --> APP
+  FINDER["双击 FaFa.app"] --> EXEC
+  TERMINAL["终端 fafa"] --> LAUNCHER["App 内 CLI 启动器"]
+  LAUNCHER -->|"Electron Node 模式"| EXEC
+  subgraph BUNDLE["FaFa.app 唯一发行包"]
+    EXEC["同一个 Electron 可执行文件"]
+    EXEC -->|"按启动方式选择"| DESKTOP["Electron 桌面入口"]
+    EXEC -->|"按启动方式选择"| CLI["CLI 入口"]
+    THEMES["预置 CSS 主题"]
+  end
+  CLI --> APP["应用服务"]
+  DESKTOP --> APP
+  THEMES --> RENDERER
   APP --> FILES["Markdown、sidecar 与素材"]
   APP --> STATE["FaFa 内部状态"]
   APP --> MARKDOWN["Markdown AST"]
