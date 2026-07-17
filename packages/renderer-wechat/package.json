@@ -18,11 +18,11 @@
   "dependencies": {
     "@fafa/domain": "workspace:*",
     "@fafa/markdown": "workspace:*",
-    "juice": "^12.1.1"
+    "juice": "catalog:"
   },
   "devDependencies": {
-    "@types/mdast": "^4.0.4",
-    "remark-parse": "^11.0.0",
-    "unified": "^11.0.5"
+    "@types/mdast": "catalog:",
+    "remark-parse": "catalog:",
+    "unified": "catalog:"
   }
 }

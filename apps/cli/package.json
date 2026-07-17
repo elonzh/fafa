@@ -25,6 +25,6 @@
     "@fafa/domain": "workspace:*",
     "@fafa/renderer-wechat": "workspace:*",
     "@fafa/wechat-adapter": "workspace:*",
-    "commander": "^15.0.0"
+    "commander": "catalog:"
   }
 }

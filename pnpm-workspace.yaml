@@ -2,12 +2,40 @@ packages:
   - apps/*
   - packages/*
 
-enableGlobalVirtualStore: false
-pmOnFail: ignore
-verifyDepsBeforeRun: warn
+catalog:
+  "@electron/get": 5.0.0
+  "@types/mdast": ^4.0.4
+  "@types/node": ^22.19.11
+  "@types/react": ^19.2.14
+  "@types/react-dom": ^19.2.3
+  "@vitejs/plugin-react": ^5.2.0
+  commander: ^15.0.0
+  electron: 43.1.0
+  electron-builder: ^26.15.3
+  electron-vite: ^5.0.0
+  file-type: ^21.3.0
+  gray-matter: ^4.0.3
+  juice: ^12.1.1
+  oxfmt: ^0.59.0
+  oxlint: ^1.74.0
+  react: ^19.2.7
+  react-dom: ^19.2.7
+  remark-gfm: ^4.0.1
+  remark-parse: ^11.0.0
+  sharp: ^0.34.5
+  tsup: ^8.5.1
+  tsx: ^4.21.0
+  typescript: ^5.9.3
+  unified: ^11.0.5
+  vite: ^7.3.6
+  vitest: ^4.0.18
+  yaml: ^2.8.2
+  zod: ^4.3.6
+
+catalogMode: strict
 
 overrides:
-  app-builder-lib>@electron/get: 5.0.0
+  app-builder-lib>@electron/get: "catalog:"
 
 allowBuilds:
   electron: true
