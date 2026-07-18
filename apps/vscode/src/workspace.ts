@@ -8,13 +8,19 @@ import {
   loadUserConfig,
   removeAccount,
   resolveInsideProject,
+  setProjectDefaultCodeTheme,
   setProjectDefaultTheme,
   toPublicUserConfig,
   type PublicUserConfig,
   upsertAccount,
 } from "@fafa/config";
 import { type Diagnostic as FaFaDiagnostic, type DraftReceipt, FaFaError } from "@fafa/domain";
-import { listWechatThemePresets, resolveWechatTheme } from "@fafa/renderer-wechat";
+import {
+  listCodeHighlightThemes,
+  listWechatThemePresets,
+  resolveCodeHighlightTheme,
+  resolveWechatTheme,
+} from "@fafa/renderer-wechat";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import * as vscode from "vscode";
 import {
@@ -24,6 +30,7 @@ import {
   isPathInside,
   type ProjectSnapshot,
   type ProjectTarget,
+  setFrontmatterCodeTheme,
   setFrontmatterTheme,
 } from "./model.js";
 const SELECTED_ACCOUNTS_KEY = "fafa.selectedAccounts";
@@ -162,6 +169,7 @@ export class FaFaWorkspace implements vscode.Disposable {
           name: workspaceFolderName(root),
           contentDir: service.project.config.contentDir,
           theme: service.project.config.defaults.theme,
+          codeTheme: service.project.config.defaults.codeTheme,
           articles: await service.listArticles(),
         })),
       ),
@@ -543,6 +551,50 @@ export class FaFaWorkspace implements vscode.Disposable {
     return build;
   }
 
+  async selectCodeTheme(argument?: ProjectArgument): Promise<void> {
+    const root = await this.chooseProject(argument);
+    if (!root) return;
+    const selected = await this.chooseCodeTheme(`设置工作区默认代码高亮主题`);
+    if (!selected) return;
+    await setProjectDefaultCodeTheme(root, selected.id);
+    this.emitter.fire();
+    void vscode.window.showInformationMessage(`工作区默认代码主题已设为 ${selected.name}`);
+  }
+
+  async selectArticleCodeTheme(argument?: ArticleArgument): Promise<BuildResult | undefined> {
+    const target = await this.resolveArticle(argument);
+    if (!target) return undefined;
+    const selected = await this.chooseCodeTheme(`设置“${target.name}”的代码高亮主题`);
+    if (!selected) return undefined;
+    return this.setArticleCodeTheme(target, selected.id);
+  }
+
+  async setArticleCodeTheme(target: ArticleTarget, reference: string): Promise<BuildResult> {
+    const codeTheme = resolveCodeHighlightTheme(reference);
+    const uri = vscode.Uri.file(join(target.root, target.articlePath));
+    const document = await vscode.workspace.openTextDocument(uri);
+    const current = document.getText();
+    const updated = setFrontmatterCodeTheme(current, codeTheme.id);
+    if (updated !== current) {
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(
+        uri,
+        new vscode.Range(document.positionAt(0), document.positionAt(current.length)),
+        updated,
+      );
+      if (!(await vscode.workspace.applyEdit(edit))) {
+        throw new FaFaError("CONFIG_INVALID", `无法更新代码高亮主题：${target.articlePath}`);
+      }
+      if (!(await document.save())) {
+        throw new FaFaError("CONFIG_INVALID", `无法保存代码高亮主题：${target.articlePath}`);
+      }
+    }
+    const build = await this.build(target);
+    this.emitter.fire();
+    void vscode.window.setStatusBarMessage(`$(code) 代码主题已设为 ${codeTheme.name}`, 4000);
+    return build;
+  }
+
   async initializeLibrary(): Promise<void> {
     const folders = (vscode.workspace.workspaceFolders ?? []).filter(
       (folder) => folder.uri.scheme === "file",
@@ -652,6 +704,19 @@ export class FaFaWorkspace implements vscode.Disposable {
       throw new FaFaError("CONFIG_INVALID", "主题文件必须位于当前工作区目录内");
     }
     return relative(root, themePath);
+  }
+
+  private async chooseCodeTheme(placeHolder: string) {
+    return vscode.window.showQuickPick(
+      listCodeHighlightThemes().map((theme) => ({
+        label: theme.name,
+        description: theme.id,
+        detail: theme.description,
+        id: theme.id,
+        name: theme.name,
+      })),
+      { placeHolder },
+    );
   }
 
   private async withService<T>(root: string, action: (service: FaFaService) => Promise<T> | T): Promise<T> {

@@ -8,12 +8,18 @@ import {
   loadUserConfig,
   removeAccount,
   resolveWechatCredential,
+  setProjectDefaultCodeTheme,
   setProjectDefaultTheme,
   toPublicUserConfig,
   upsertAccount,
 } from "@fafa/config";
 import { type Diagnostic, FaFaError, hasErrors } from "@fafa/domain";
-import { listWechatThemePresets, resolveWechatTheme } from "@fafa/renderer-wechat";
+import {
+  listCodeHighlightThemes,
+  listWechatThemePresets,
+  resolveCodeHighlightTheme,
+  resolveWechatTheme,
+} from "@fafa/renderer-wechat";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import { Command, CommanderError } from "commander";
 
@@ -224,6 +230,42 @@ export function createCli(io: CliIo = defaultIo): Command {
         configPath: updated.configPath,
       },
       `Set project theme to ${selected.reference}`,
+    );
+  });
+
+  const codeTheme = program.command("code-theme").description("manage Shiki code themes");
+  codeTheme
+    .command("list")
+    .description("list built-in Shiki code themes")
+    .action(() => {
+      const presets = listCodeHighlightThemes();
+      success(io, json(), "code-theme.list", { presets }, `${presets.length} Shiki code theme(s)`);
+      if (!json()) {
+        for (const preset of presets) {
+          io.stdout(line(`- ${preset.id}\t${preset.name}\t${preset.description}`));
+        }
+      }
+    });
+
+  const codeThemeSet = codeTheme
+    .command("set")
+    .description("set the project default Shiki code theme")
+    .requiredOption("--preset <id>", "built-in Shiki code theme id");
+  codeThemeSet.action(async () => {
+    const { preset } = codeThemeSet.opts<{ preset: string }>();
+    const selected = resolveCodeHighlightTheme(preset);
+    const project = await loadProject(serviceStart());
+    const updated = await setProjectDefaultCodeTheme(project.root, selected.id);
+    success(
+      io,
+      json(),
+      "code-theme.set",
+      {
+        reference: selected.id,
+        name: selected.name,
+        configPath: updated.configPath,
+      },
+      `Set project code theme to ${selected.id}`,
     );
   });
 

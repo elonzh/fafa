@@ -91,6 +91,65 @@ describe("FaFaService", () => {
     service.close();
   });
 
+  it("uses generated Mermaid images in previews, covers, and draft uploads", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-mermaid-service-"));
+    temporaryDirectories.push(root);
+    await createProject(root);
+    await writeFile(
+      join(root, "content", "diagram.md"),
+      [
+        "---",
+        "id: diagram",
+        "title: Diagram",
+        "codeTheme: github-dark",
+        "---",
+        "# Architecture",
+        "",
+        "```mermaid FaFa architecture",
+        "flowchart LR",
+        "  A[Markdown] --> B[FaFa] --> C[Draft]",
+        "```",
+        "",
+        "```typescript",
+        "const ready: boolean = true",
+        "```",
+        "",
+      ].join("\n"),
+    );
+    const home = join(root, ".home");
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "Main",
+        appId: "wx-test",
+        appSecret: "secret",
+        test: true,
+      },
+      home,
+    );
+    const wechat = new FakeWechatClient();
+    const service = await FaFaService.open(root, { wechat, home });
+
+    const build = await service.build("content/diagram.md");
+    expect(build.codeTheme.id).toBe("github-dark");
+    expect(build.assets).toHaveLength(2);
+    expect(build.cover.id).toContain("cover-fallback-diagram-");
+    expect(build.previewHtml).toContain("data:image/png;base64,");
+    expect(build.previewHtml).toContain("background-color: #24292e");
+
+    const receipt = await service.pushDraft("content/diagram.md", "main");
+    expect(receipt.action).toBe("created");
+    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(2);
+    expect(wechat.createDraft).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        content: expect.stringContaining("https://mmbiz.qpic.cn/asset-"),
+      }),
+    );
+    service.close();
+  });
+
   it("reuses account-independent metadata while tracking deliveries per account", async () => {
     const { root } = await fixture();
     const wechat = new FakeWechatClient();

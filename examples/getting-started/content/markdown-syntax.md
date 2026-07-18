@@ -3,11 +3,12 @@ id: markdown-syntax
 title: FaFa 支持的 Markdown 语法总览
 author: 发发示例
 cover: ./hello-fafa/cover.svg
-summary: 一篇离线可构建的语法示例，集中展示 FaFa 当前支持的 Markdown 和 GFM 排版元素。
+summary: 一篇离线可构建的语法示例，展示 Markdown、GFM、Shiki 代码高亮和 Mermaid 图表。
 comments:
   open: true
   fansOnly: false
-theme: themes/brand.css
+theme: "tech"
+codeTheme: "rose-pine-dawn"
 ---
 
 # Markdown 语法总览
@@ -63,7 +64,7 @@ theme: themes/brand.css
 
 ## 代码
 
-行内命令适合写成 `pnpm fafa check`。多行代码使用围栏代码块：
+行内命令适合写成 `pnpm fafa check`。多行代码使用带语言标识的围栏代码块，FaFa 会使用文章 `codeTheme` 指定的 Shiki 主题完成语法高亮：
 
 ```ts
 const workflow = ["check", "render", "draft push --dry-run"];
@@ -77,6 +78,17 @@ for (const step of workflow) {
 
 ```html
 <section>这段内容只作为代码展示，不会被当作原始 HTML 执行。</section>
+```
+
+## Mermaid 图表
+
+语言标识为 `mermaid` 的围栏代码块会在离线构建阶段转换为静态图片，并和普通图片一起进入预览、素材哈希与草稿上传流程：
+
+```mermaid FaFa 离线构建流程
+flowchart LR
+  SOURCE[Markdown] --> CHECK[离线校验]
+  CHECK --> RENDER[Shiki 与 Mermaid 渲染]
+  RENDER --> DRAFT[公众号草稿]
 ```
 
 ---

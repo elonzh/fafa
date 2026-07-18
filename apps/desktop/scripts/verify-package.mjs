@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
+import sharp from "sharp";
 
 const execFileAsync = promisify(execFile);
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -21,6 +22,16 @@ const executable = join(appDirectory, "Contents", "MacOS", "FaFa");
 const launcher = join(resourcesDirectory, "bin", "fafa");
 const exampleProject = join(repositoryRoot, "examples", "getting-started");
 const presetThemes = ["base", "default", "minimal", "warm", "tech", "elegant", "green"];
+const codeThemes = [
+  "github-light",
+  "min-light",
+  "light-plus",
+  "rose-pine-dawn",
+  "github-dark",
+  "nord",
+  "one-dark-pro",
+  "dracula",
+];
 
 async function requirePath(path, mode = constants.F_OK) {
   try {
@@ -66,16 +77,42 @@ try {
     if (!themes.stdout.includes(theme)) throw new Error(`内置 CLI 未列出预置主题：${theme}`);
   }
 
-  const commonArguments = ["--home", temporaryHome, "--project", exampleProject];
-  await runCli([...commonArguments, "check", "content/hello-fafa.md"]);
-  await runCli([...commonArguments, "render", "content/hello-fafa.md", "--out", preview]);
-
-  const html = await readFile(preview, "utf8");
-  if (!html.includes("data:image/png") || !html.includes('style="')) {
-    throw new Error("内置 CLI 生成的预览缺少内联素材或主题样式");
+  const highlightedThemes = await runCli(["code-theme", "list"]);
+  for (const theme of codeThemes) {
+    if (!highlightedThemes.stdout.includes(theme)) {
+      throw new Error(`内置 CLI 未列出 Shiki 主题：${theme}`);
+    }
   }
 
-  process.stdout.write(`FaFa.app GUI/CLI 统一包验证通过：${appDirectory}\n`);
+  const commonArguments = ["--home", temporaryHome, "--project", exampleProject];
+  await runCli([...commonArguments, "check", "content/markdown-syntax.md"]);
+  await runCli([...commonArguments, "render", "content/markdown-syntax.md", "--out", preview]);
+
+  const html = await readFile(preview, "utf8");
+  const inlinePngs = [...html.matchAll(/data:image\/png;base64,([^"']+)/g)].map((match) =>
+    Buffer.from(match[1], "base64"),
+  );
+  const diagramStats = inlinePngs.length > 1 ? await sharp(inlinePngs.at(-1)).stats() : undefined;
+  if (inlinePngs.length < 2) {
+    throw new Error("内置 CLI 生成的预览缺少封面或静态 Mermaid 素材");
+  }
+  if (
+    !diagramStats?.channels.slice(0, 3).every((channel) => channel.max > channel.min) ||
+    (diagramStats.channels[3] !== undefined && diagramStats.channels[3].min !== 255)
+  ) {
+    throw new Error("内置 CLI 生成的 Mermaid PNG 是纯色或包含透明像素");
+  }
+  if (
+    !/background-color:\s*#[\da-f]{6}/i.test(html) ||
+    !/<span leaf="" style="color:\s*#[\da-f]{6}/i.test(html)
+  ) {
+    throw new Error("内置 CLI 生成的预览缺少 Shiki 主题背景或语法着色");
+  }
+  if (html.includes("flowchart LR") || html.includes("<script")) {
+    throw new Error("内置 CLI 生成的预览泄漏了 Mermaid 源码或运行时脚本");
+  }
+
+  process.stdout.write(`FaFa.app GUI/CLI、Shiki 与 Mermaid 统一包验证通过：${appDirectory}\n`);
 } finally {
   await rm(temporaryHome, { recursive: true, force: true });
 }

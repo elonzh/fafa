@@ -8,6 +8,7 @@ comments:
   open: false
   fansOnly: false
 theme: default
+codeTheme: github-light
 ---
 
 # 从 Markdown 到公众号草稿

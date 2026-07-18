@@ -2,4 +2,5 @@ version: 1
 contentDir: content
 defaults:
   theme: default
+  codeTheme: github-light
   author: 发发示例

@@ -92,10 +92,22 @@
         "icon": "$(symbol-color)"
       },
       {
+        "command": "fafa.selectArticleCodeTheme",
+        "title": "FaFa: 设置文章代码高亮主题",
+        "category": "FaFa",
+        "icon": "$(code)"
+      },
+      {
         "command": "fafa.selectTheme",
         "title": "FaFa: 设置工作区主题",
         "category": "FaFa",
         "icon": "$(symbol-color)"
+      },
+      {
+        "command": "fafa.selectCodeTheme",
+        "title": "FaFa: 设置工作区代码高亮主题",
+        "category": "FaFa",
+        "icon": "$(code)"
       },
       {
         "command": "fafa.selectAccount",
@@ -209,6 +221,11 @@
           "group": "fafa@1"
         },
         {
+          "command": "fafa.selectCodeTheme",
+          "when": "view == fafa.articles && viewItem == fafa.project",
+          "group": "fafa@2"
+        },
+        {
           "command": "fafa.previewArticle",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "inline@1"
@@ -219,19 +236,24 @@
           "group": "fafa@1"
         },
         {
-          "command": "fafa.checkArticle",
+          "command": "fafa.selectArticleCodeTheme",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@2"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.checkArticle",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@3"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@4"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "view == fafa.articles && viewItem == fafa.article",
+          "group": "fafa@5"
         },
         {
           "command": "fafa.editAccount",
@@ -261,19 +283,24 @@
           "group": "fafa@2"
         },
         {
-          "command": "fafa.checkArticle",
+          "command": "fafa.selectArticleCodeTheme",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@3"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.checkArticle",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@4"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@5"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@6"
         }
       ],
       "editor/context": [
@@ -288,19 +315,24 @@
           "group": "fafa@2"
         },
         {
-          "command": "fafa.checkArticle",
+          "command": "fafa.selectArticleCodeTheme",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@3"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.checkArticle",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@4"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@5"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@6"
         }
       ],
       "webview/context": [
@@ -310,14 +342,19 @@
           "group": "fafa@1"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.selectArticleCodeTheme",
           "when": "webviewId == fafa.preview",
           "group": "fafa@2"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "webviewId == fafa.preview",
           "group": "fafa@3"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "webviewId == fafa.preview",
+          "group": "fafa@4"
         }
       ],
       "editor/title": [

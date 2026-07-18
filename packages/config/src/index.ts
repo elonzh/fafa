@@ -16,9 +16,10 @@ const projectConfigSchema = z
     defaults: z
       .object({
         theme: z.string().min(1).default("default"),
+        codeTheme: z.string().min(1).default("github-light"),
         author: z.string().min(1).optional(),
       })
-      .default({ theme: "default" }),
+      .default({ theme: "default", codeTheme: "github-light" }),
   })
   .strict();
 
@@ -35,6 +36,7 @@ const articleMetadataSchema = z.object({
     })
     .default({ open: false, fansOnly: false }),
   theme: z.string().min(1).optional(),
+  codeTheme: z.string().min(1).optional(),
 });
 
 const storedAccountSchema = z.object({
@@ -158,6 +160,21 @@ export async function setProjectDefaultTheme(startPath: string, theme: string): 
   return { ...project, config };
 }
 
+export async function setProjectDefaultCodeTheme(
+  startPath: string,
+  codeTheme: string,
+): Promise<LoadedProject> {
+  const project = await loadProject(startPath);
+  const config = projectConfigSchema.parse({
+    ...project.config,
+    defaults: { ...project.config.defaults, codeTheme },
+  });
+  const temporaryPath = `${project.configPath}.${process.pid}.tmp`;
+  await writeFile(temporaryPath, stringify(config), "utf8");
+  await rename(temporaryPath, project.configPath);
+  return { ...project, config };
+}
+
 export function resolveInsideProject(projectRoot: string, candidate: string): string {
   const resolved = resolve(projectRoot, candidate);
   const normalizedRoot = `${resolve(projectRoot)}${sep}`;
@@ -248,6 +265,7 @@ export function parseArticleMetadata(
     ...(result.data.summary ? { summary: result.data.summary } : {}),
     ...(result.data.sourceUrl ? { sourceUrl: result.data.sourceUrl } : {}),
     ...(result.data.theme ? { theme: result.data.theme } : {}),
+    ...(result.data.codeTheme ? { codeTheme: result.data.codeTheme } : {}),
   };
 }
 

@@ -13,6 +13,8 @@
 - 展开 Obsidian 整篇、标题、块和图片嵌入，并把内部链接安全降级为可读文字。
 - 处理文章图片、共享图片和 HTTPS 远程图片；按需转码、压缩并以内容哈希缓存。
 - 使用 CSS 主题渲染并在构建期转为全内联微信公众号 HTML，提供 6 个预置主题和项目自定义 CSS。
+- 使用 Shiki 在构建期高亮围栏代码块，支持项目默认值和文章级 `codeTheme` 主题选择。
+- 将 Mermaid 围栏离线渲染为静态 PNG，并纳入普通素材的预览、哈希缓存和公众号上传流程。
 - 生成包含 data URL 图片的离线 HTML 预览。
 - 探测微信公众号 Token 与草稿接口能力。
 - 上传图片素材，首次创建草稿，后续原位更新由发发记录的同一草稿。
@@ -57,7 +59,7 @@ pnpm fafa --project examples/getting-started check content/markdown-syntax.md
 pnpm fafa --project examples/getting-started render content/hello-fafa.md
 ```
 
-其中 `markdown-syntax.md` 使用自定义主题，覆盖标题、段落、粗体、斜体、删除线、行内代码、链接、硬换行、图片、引用、有序与无序列表、表格、围栏代码块和分隔线。
+其中 `markdown-syntax.md` 覆盖标题、段落、粗体、斜体、删除线、行内代码、链接、硬换行、图片、引用、有序与无序列表、表格、Shiki 高亮代码、Mermaid 图表和分隔线。
 
 另一个示例目录本身就是 Obsidian vault，覆盖普通笔记、共享块和图片嵌入：
 
@@ -137,6 +139,7 @@ version: 1
 contentDir: content
 defaults:
   theme: default
+  codeTheme: github-light
   author: 作者名
 ```
 
@@ -154,6 +157,7 @@ comments:
   open: false
   fansOnly: false
 theme: default
+codeTheme: github-light
 ---
 
 # 正文标题
@@ -204,6 +208,28 @@ CSS 直接面向渲染阶段的稳定语义 class，可使用层级、相邻元�
 
 构建时会应用 CSS 级联、解析自定义属性、把结果写入每个元素的 `style`，再移除临时 class 并运行微信硬规则校验。主题文件必须位于项目内；由于最终结果必须完全内联，`@import`、媒体查询、字体与动画 at-rule、外部 `url()`、固定定位和 Grid 会作为配置错误拒绝。
 
+## 代码高亮与 Mermaid
+
+带语言标识的围栏代码由 Shiki 在离线构建阶段高亮。内置代码主题包括 `github-light`、`min-light`、`light-plus`、`rose-pine-dawn`、`github-dark`、`nord`、`one-dark-pro` 和 `dracula`：
+
+```sh
+fafa code-theme list
+fafa --project /path/to/project code-theme set --preset nord
+```
+
+项目默认值保存在 `defaults.codeTheme`，文章 front matter 中的 `codeTheme` 可单独覆盖。高亮结果被转换为微信兼容的内联颜色和 `leaf` 文本节点，最终 HTML 不加载 Shiki 脚本。
+
+语言标识为 `mermaid` 的围栏代码会离线转换为 PNG：
+
+````markdown
+```mermaid FaFa 构建流程
+flowchart LR
+  A[Markdown] --> B[离线构建] --> C[公众号草稿]
+```
+````
+
+当前支持流程图、时序图、类图、状态图、ER 图和 XY 图。图表主题跟随所选 Shiki 代码主题，生成结果作为普通正文图片参与构建哈希、data URL 预览、素材缓存和公众号上传。无论本地预览还是最终草稿都不依赖 Mermaid 浏览器脚本或远程渲染服务。
+
 ## Obsidian vault
 
 Obsidian vault 是本地 Markdown 文件夹，FaFa 内容库可以直接使用同一个目录。在已有 `.obsidian/` 的目录运行 `fafa init` 时，FaFa 自动把 `contentDir` 设为 `.`，不会修改已有笔记或 Obsidian 配置。
@@ -246,6 +272,7 @@ my-vault/
 | `fafa init [directory]`               | 初始化项目              | 只写本地文件     |
 | `fafa articles`                       | 列出源文稿              | 离线，不调用平台 |
 | `fafa theme list/set`                 | 查看或设置 CSS 主题     | 离线，写项目配置 |
+| `fafa code-theme list/set`            | 查看或设置 Shiki 主题   | 离线，写项目配置 |
 | `fafa check <article>`                | 校验并构建              | 完全离线         |
 | `fafa render <article>`               | 写出本地 HTML 预览      | 完全离线         |
 | `fafa draft push <article> --dry-run` | 列出创建/更新与素材计划 | 无远端调用       |

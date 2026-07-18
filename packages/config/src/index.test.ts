@@ -12,6 +12,7 @@ import {
   resolveInsideProject,
   resolveWechatCredential,
   saveUserConfig,
+  setProjectDefaultCodeTheme,
   setProjectDefaultTheme,
   toPublicUserConfig,
   upsertAccount,
@@ -25,6 +26,7 @@ describe("project configuration", () => {
     expect(loaded.config).toEqual(created.config);
     const projectConfig = await readFile(join(root, "fafa.config.yaml"), "utf8");
     expect(projectConfig).toContain("contentDir: content");
+    expect(projectConfig).toContain("codeTheme: github-light");
     expect(projectConfig).not.toContain("state");
   });
 
@@ -46,6 +48,16 @@ describe("project configuration", () => {
 
     expect(updated.config.defaults.theme).toBe("themes/brand.css");
     expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("theme: themes/brand.css");
+  });
+
+  it("updates the project default Shiki code theme", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-config-code-theme-"));
+    await createProject(root);
+
+    const updated = await setProjectDefaultCodeTheme(root, "github-dark");
+
+    expect(updated.config.defaults.codeTheme).toBe("github-dark");
+    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("codeTheme: github-dark");
   });
 
   it("uses an existing Obsidian vault as the content root and discovers publishable notes", async () => {
@@ -71,6 +83,7 @@ describe("project configuration", () => {
           title: "公众号文章",
           author: "FaFa",
           tags: ["wechat"],
+          codeTheme: "nord",
           comments: { open: true, fansOnly: false },
         },
         "/vault/公众号文章.md",
@@ -78,6 +91,7 @@ describe("project configuration", () => {
     ).toEqual({
       title: "公众号文章",
       author: "FaFa",
+      codeTheme: "nord",
       comments: { open: true, fansOnly: false },
     });
   });

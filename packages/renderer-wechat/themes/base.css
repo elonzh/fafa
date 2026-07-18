@@ -89,7 +89,9 @@
 
 .fafa-code-line {
   margin: 0;
-  white-space: normal;
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 .fafa-inline-code {
@@ -113,6 +115,10 @@
   max-width: 100%;
   height: auto;
   margin: 1.2em auto;
+}
+
+.fafa-diagram {
+  border-radius: 8px;
 }
 
 .fafa-divider {

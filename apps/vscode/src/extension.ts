@@ -63,6 +63,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (!(await requireTrustedWorkspace())) return undefined;
       return workspace.selectArticleTheme(target);
     },
+    changeCodeTheme: async (target, reference) => {
+      if (!(await requireTrustedWorkspace())) {
+        throw new FaFaError("CONFIG_INVALID", "切换代码高亮主题需要先信任当前工作区");
+      }
+      return workspace.setArticleCodeTheme(target, reference);
+    },
+    chooseCodeTheme: async (target) => {
+      if (!(await requireTrustedWorkspace())) return undefined;
+      return workspace.selectArticleCodeTheme(target);
+    },
     planDraft: (target) => planDraftTarget(target),
     pushDraft: (target) => pushDraftTarget(target),
     revealSource: (target, line) => workspace.revealArticleLine(target, line),
@@ -202,6 +212,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   register(context, workspace, "fafa.selectTheme", async (argument: ProjectCommandArgument) => {
     if (!(await requireTrustedWorkspace())) return;
     await workspace.selectTheme(argument);
+    await refreshOpenPreviews(workspace.activeProjectRoot);
+  });
+  register(context, workspace, "fafa.selectArticleCodeTheme", async (argument: ArticleCommandArgument) => {
+    if (!(await requireTrustedWorkspace())) return;
+    const target = await resolveArticleTarget(argument);
+    if (!target) return;
+    const build = await workspace.selectArticleCodeTheme(target);
+    if (build) previews.updateOpen(target.root, target.articlePath, build);
+  });
+  register(context, workspace, "fafa.selectCodeTheme", async (argument: ProjectCommandArgument) => {
+    if (!(await requireTrustedWorkspace())) return;
+    await workspace.selectCodeTheme(argument);
     await refreshOpenPreviews(workspace.activeProjectRoot);
   });
   register(context, workspace, "fafa.selectAccount", (argument: AccountTarget | undefined) =>

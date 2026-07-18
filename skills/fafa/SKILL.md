@@ -1,6 +1,6 @@
 ---
 name: fafa
-description: 使用 FaFa CLI 管理预置或项目 CSS 主题，发现、校验、渲染和预览以 front matter 配置元信息的本地 Markdown 或 Obsidian vault 文章，并将文章与图片安全投递到已配置的微信公众号草稿。适用于 FaFa 项目、fafa.config.yaml、文章 front matter、主题 CSS、Obsidian 笔记与块嵌入、微信公众号草稿自动化，以及把 Markdown 转换成微信兼容 HTML 的任务。本技能绝不正式发布，也不重复实现 CSS 内联或渲染规则。
+description: 使用 FaFa CLI 管理预置或项目 CSS 主题与 Shiki 代码主题，发现、校验、渲染和预览包含 Markdown、Obsidian 嵌入或 Mermaid 图表的本地文章，并将文章与图片安全投递到已配置的微信公众号草稿。适用于 FaFa 项目、fafa.config.yaml、文章 front matter、主题 CSS、代码高亮、Mermaid、Obsidian 笔记与块嵌入、微信公众号草稿自动化，以及把 Markdown 转换成微信兼容 HTML 的任务。本技能绝不正式发布，也不重复实现 CSS 内联或渲染规则。
 ---
 
 # 发发
@@ -19,32 +19,39 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题，发现、校验�
    fafa --json --project <root> theme set --file <project-theme.css>
    ```
 
-4. 创建或修改 Markdown front matter、正文、图片或主题 CSS 后，运行：
+4. 当用户需要选择代码高亮主题时，先查看 Shiki 预置主题，再设置项目默认值；单篇覆盖写入文章 `codeTheme` front matter：
+
+   ```sh
+   fafa --json code-theme list
+   fafa --json --project <root> code-theme set --preset <code-theme-id>
+   ```
+
+5. 创建或修改 Markdown front matter、正文、图片或主题 CSS 后，运行：
 
    ```sh
    fafa --json --project <root> check <article>
    ```
 
-5. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
-6. 在用户要求预览时或投递草稿前生成本地 HTML 预览：
+6. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
+7. 在用户要求预览时或投递草稿前生成本地 HTML 预览：
 
    ```sh
    fafa --json --project <root> render <article>
    ```
 
-7. 在任何远端操作前，生成一份无远端副作用的计划：
+8. 在任何远端操作前，生成一份无远端副作用的计划：
 
    ```sh
    fafa --json --project <root> draft push <article> --account <account-id> --dry-run
    ```
 
-8. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
+9. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
 
    ```sh
    fafa --json --project <root> draft push <article> --account <account-id>
    ```
 
-9. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
+10. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
 
 ## 源文件约定
 
@@ -52,6 +59,8 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题，发现、校验�
 - 把标题、作者、摘要、封面、评论设置、原文链接和单篇主题写入该 Markdown 的 front matter。文章元信息必须与账号无关，不得写入 `account`、`accountId` 或 `accounts`。
 - 账号只在 `draft push --account <account-id>` 时选择；同一篇文章投递到不同账号时必须复用同一份正文和文章元信息。
 - 项目默认主题由 `theme set` 写入 `fafa.config.yaml`。自定义主题必须是项目内 CSS 文件；让 FaFa 负责级联、变量解析、全内联和微信兼容校验，不要把临时 class 或 `<style>` 手工写入 Markdown。
+- 代码高亮主题由 `code-theme set` 写入项目默认值，文章可用 `codeTheme` 覆盖。带语言标识的代码围栏交给 Shiki；不要手写高亮 HTML 或 token 样式。
+- 使用 ` ```mermaid ` 围栏描述图表。FaFa 会离线生成静态图片并走正常素材管线；不要在正文中加入 Mermaid 脚本、远程渲染服务或内嵌 SVG。
 - 图片使用项目内相对路径或 HTTPS 来源。不得在 Markdown 中将其替换为临时微信 URL。
 - 从 stdin 校验或渲染 Markdown 时，把 `-` 作为文章参数，并用 `--source-path` 指向已有源文稿，使相对素材和文章身份能够确定性解析；stdin 内容必须包含完整 front matter。
 - 使用 `![[note]]`、`![[note#heading]]` 或 `![[note#^block-id]]` 引用共享片段。让 FaFa 负责展开、路径校验和循环检测，不要预先复制片段内容。

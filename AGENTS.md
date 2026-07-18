@@ -13,6 +13,9 @@
 ## 架构与实现
 
 - CLI、Electron 桌面端、VS Code 扩展和 Codex Skill 必须复用 `packages/application` 及其下层领域能力，不得复制渲染、校验、素材或草稿规则。
+- 代码高亮必须在共享渲染层使用 Shiki 构建，所选主题写入项目默认值或文章 `codeTheme` front matter；不得由各入口分别高亮。
+- 共享 Shiki 高亮器必须使用 Oniguruma/WASM 正则引擎，不得改用依赖 ES2024 `RegExp v` 标志的 JavaScript 引擎；VS Code 扩展宿主会与其他扩展共享可能被兼容层修改的正则全局状态。
+- Mermaid 围栏代码必须在构建阶段转换为静态图片并进入现有素材哈希与上传流程；SVG 栅格化前必须把 CSS 变量与 `color-mix()` 实体化为静态颜色，最终微信公众号 HTML 不得依赖 Mermaid 运行时脚本或内嵌 SVG。
 - 项目状态只写入 `.fafa/`；该目录是运行时数据，必须保持在 Git 忽略范围内。
 - 主题文件和文章素材必须位于项目目录内；继续保留路径越界、危险 URL、原始 HTML 和不兼容微信 CSS 的校验。
 - 第三方依赖版本统一声明在 `pnpm-workspace.yaml` 的 catalog 中；各 workspace 包使用 `catalog:`，内部包使用 `workspace:*`。

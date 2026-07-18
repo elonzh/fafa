@@ -2,9 +2,15 @@ import { createHash } from "node:crypto";
 import type { ArticleMetadata, AssetReference, Diagnostic, RenderArtifact } from "@fafa/domain";
 import type { ParsedArticle } from "@fafa/markdown";
 import type { Nodes, Parent, Root } from "mdast";
+import {
+  type PreparedCodeBlock,
+  type PreparedCodeToken,
+  prepareWechatRichContent,
+  type WechatRenderPreparation,
+} from "./rich-content.js";
 import { inlineWechatTheme, type WechatTheme } from "./theme.js";
 
-const RENDERER_VERSION = "wechat-v2";
+const RENDERER_VERSION = "wechat-v3";
 
 function escapeHtml(value: string): string {
   return value
@@ -23,6 +29,7 @@ interface RenderContext {
   assetUrls: Map<string, string>;
   includeSourceLocations: boolean;
   sourceLineOffset: number;
+  preparation: WechatRenderPreparation;
 }
 
 function sourceLocation(node: Nodes, context: RenderContext): string {
@@ -43,6 +50,34 @@ function safeLink(url: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function tokenStyle(token: PreparedCodeToken): string {
+  const declarations: string[] = [];
+  if (token.color) declarations.push(`color: ${token.color}`);
+  if (token.backgroundColor) declarations.push(`background-color: ${token.backgroundColor}`);
+  if (token.fontStyle !== undefined) {
+    if (token.fontStyle & 1) declarations.push("font-style: italic");
+    if (token.fontStyle & 2) declarations.push("font-weight: 700");
+    const decorations = [
+      ...(token.fontStyle & 4 ? ["underline"] : []),
+      ...(token.fontStyle & 8 ? ["line-through"] : []),
+    ];
+    if (decorations.length) declarations.push(`text-decoration: ${decorations.join(" ")}`);
+  }
+  return declarations.length ? ` style="${escapeHtml(declarations.join("; "))}"` : "";
+}
+
+function renderCodeBlock(block: PreparedCodeBlock, location: string): string {
+  const language = block.language ? `<p class="fafa-code-language">${leaf(block.language)}</p>` : "";
+  const lines = block.lines.map((line) => {
+    const content = line.map(
+      (token) => `<span leaf=""${tokenStyle(token)}>${escapeHtml(token.content)}</span>`,
+    );
+    return `<p class="fafa-code-line">${content.join("") || leaf(" ")}</p>`;
+  });
+  const style = `background-color: ${block.background}; color: ${block.foreground}`;
+  return `<section class="fafa-code-block"${location} style="${escapeHtml(style)}">${language}${lines.join("")}</section>`;
 }
 
 function renderNode(node: Nodes, context: RenderContext): string {
@@ -67,12 +102,22 @@ function renderNode(node: Nodes, context: RenderContext): string {
     case "inlineCode":
       return `<code class="fafa-inline-code">${leaf(node.value)}</code>`;
     case "code": {
-      const code = node;
-      const language = code.lang ? `<p class="fafa-code-language">${leaf(code.lang)}</p>` : "";
-      const lines = code.value
-        .split("\n")
-        .map((line) => `<p class="fafa-code-line">${leaf(line || " ")}</p>`);
-      return `<section class="fafa-code-block"${location}>${language}${lines.join("")}</section>`;
+      const prepared = context.preparation.blocks.get(node);
+      if (prepared?.kind === "mermaid") {
+        const url = context.assetUrls.get(prepared.asset.id) ?? `asset://${prepared.asset.id}`;
+        return `<img class="fafa-image fafa-diagram"${location} src="${escapeHtml(url)}" alt="${escapeHtml(prepared.alt)}">`;
+      }
+      if (prepared?.kind === "code") return renderCodeBlock(prepared, location);
+      return renderCodeBlock(
+        {
+          kind: "code",
+          ...(node.lang ? { language: node.lang } : {}),
+          lines: node.value.split("\n").map((line) => [{ content: line || " " }]),
+          foreground: "#24292f",
+          background: "#f6f8fa",
+        },
+        location,
+      );
     }
     case "blockquote":
       return `<section class="fafa-quote"${location}>${children(node, context)}</section>`;
@@ -156,6 +201,7 @@ function stableHash(
   metadata: ArticleMetadata,
   assets: AssetReference[],
   theme: WechatTheme,
+  preparation: WechatRenderPreparation,
   assetHashes: Map<string, string>,
 ): string {
   return createHash("sha256")
@@ -166,6 +212,7 @@ function stableHash(
         frontmatter: article.manuscript.frontmatter,
         metadata,
         theme: { id: theme.id, css: theme.css },
+        codeTheme: preparation.codeTheme.id,
         assets: assets.map((asset) => ({
           id: asset.id,
           source: asset.source,
@@ -183,13 +230,15 @@ export interface RenderWechatOptions {
   final?: boolean;
   assetHashes?: Map<string, string>;
   includeSourceLocations?: boolean;
+  preparation?: WechatRenderPreparation;
+  assets?: AssetReference[];
 }
 
-export function renderWechatArticle(
+export async function renderWechatArticle(
   article: ParsedArticle,
   metadata: ArticleMetadata,
   options: RenderWechatOptions,
-): RenderArtifact {
+): Promise<RenderArtifact> {
   const {
     theme,
     assetUrls = new Map(),
@@ -197,14 +246,23 @@ export function renderWechatArticle(
     assetHashes = new Map(),
     includeSourceLocations = false,
   } = options;
+  const preparation =
+    options.preparation ?? (await prepareWechatRichContent(article, metadata.codeTheme ?? "github-light"));
+  const assets = options.assets ?? [...article.assets, ...preparation.assets];
   const body = renderNode(article.tree as Root, {
     assetUrls,
     includeSourceLocations,
     sourceLineOffset: article.sourceLineOffset,
+    preparation,
   });
   const html = inlineWechatTheme(`<section class="fafa-article">${body}</section>`, theme);
-  const diagnostics = [...article.diagnostics, ...validateWechatHtml(html, final)];
-  for (const asset of article.assets) {
+  const diagnostics = [
+    ...article.diagnostics,
+    ...preparation.diagnostics,
+    ...validateWechatHtml(html, final),
+  ];
+  for (const asset of assets) {
+    if (asset.purpose !== "inline") continue;
     if (!assetUrls.has(asset.id)) {
       diagnostics.push({
         code: "ASSET_URL_MISSING",
@@ -217,8 +275,8 @@ export function renderWechatArticle(
     articleId: article.manuscript.id,
     platform: "wechat",
     html,
-    buildHash: stableHash(article, metadata, article.assets, theme, assetHashes),
-    assets: article.assets,
+    buildHash: stableHash(article, metadata, assets, theme, preparation, assetHashes),
+    assets,
     diagnostics,
     generatedAt: new Date().toISOString(),
   };
@@ -238,6 +296,13 @@ export function wrapWechatPreview(title: string, body: string): string {
 }
 
 export { RENDERER_VERSION };
+export {
+  listCodeHighlightThemes,
+  prepareWechatRichContent,
+  resolveCodeHighlightTheme,
+  type CodeHighlightTheme,
+  type WechatRenderPreparation,
+} from "./rich-content.js";
 export {
   inlineWechatTheme,
   listWechatThemePresets,

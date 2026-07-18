@@ -38,6 +38,7 @@ try {
   for (const command of [
     "fafa.previewArticle",
     "fafa.selectArticleTheme",
+    "fafa.selectArticleCodeTheme",
     "fafa.planDraft",
     "fafa.pushDraft",
   ]) {
@@ -49,8 +50,18 @@ try {
     }
   }
   const bundle = await readFile(join(extension, "dist", "extension.cjs"), "utf8");
-  for (const marker of ["data-fafa-line", "fafa-preview-fab", "script-src 'nonce-"]) {
+  for (const marker of [
+    "data-fafa-line",
+    "fafa-preview-fab",
+    "fafa-code-theme",
+    "beautiful-mermaid-png",
+    "@shikijs+engine-oniguruma",
+    "script-src 'nonce-",
+  ]) {
     if (!bundle.includes(marker)) throw new Error(`VSIX 交互预览缺少标记：${marker}`);
+  }
+  if (bundle.includes("@shikijs+engine-javascript")) {
+    throw new Error("VSIX 不得捆绑会与扩展宿主 RegExp 兼容层冲突的 Shiki JavaScript 引擎");
   }
 
   const script = [
@@ -62,7 +73,7 @@ try {
     "  .catch((error) => { console.error(error); process.exitCode = 1; });",
   ].join("\n");
   await execFileAsync(process.execPath, ["-e", script, join(extension, "node_modules", "sharp")]);
-  process.stdout.write(`FaFa VSIX 结构、交互预览、右键菜单和原生素材管线验证通过：${vsix}\n`);
+  process.stdout.write(`FaFa VSIX 结构、交互预览、右键菜单、Oniguruma 高亮和原生素材管线验证通过：${vsix}\n`);
 } finally {
   await rm(extracted, { recursive: true, force: true });
 }

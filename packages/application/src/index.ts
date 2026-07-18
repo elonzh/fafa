@@ -30,8 +30,11 @@ import {
   parseArticleContent,
 } from "@fafa/markdown";
 import {
+  type CodeHighlightTheme,
+  prepareWechatRichContent,
   renderWechatArticle,
   resolveWechatTheme,
+  type WechatRenderPreparation,
   type WechatTheme,
   wrapWechatPreview,
 } from "@fafa/renderer-wechat";
@@ -296,6 +299,8 @@ export interface BuildResult {
   parsed: ParsedArticle;
   metadata: ArticleMetadata;
   theme: WechatTheme;
+  codeTheme: CodeHighlightTheme;
+  renderPreparation: WechatRenderPreparation;
   assets: ResolvedAsset[];
   cover: ResolvedAsset;
   artifact: RenderArtifact;
@@ -380,6 +385,7 @@ export class FaFaService {
     const metadata: ArticleMetadata = {
       ...loadedMetadata,
       theme: loadedMetadata.theme ?? this.project.config.defaults.theme,
+      codeTheme: loadedMetadata.codeTheme ?? this.project.config.defaults.codeTheme,
       ...(loadedMetadata.author
         ? {}
         : this.project.config.defaults.author
@@ -387,53 +393,64 @@ export class FaFaService {
           : {}),
     };
 
-    const firstInline = parsed.assets[0];
+    const [resolvedArticleAssets, theme, renderPreparation] = await Promise.all([
+      Promise.all(
+        parsed.assets.map((reference) =>
+          resolveAsset(reference, this.assetFetcher ? { fetcher: this.assetFetcher } : {}),
+        ),
+      ),
+      resolveWechatTheme(this.project.root, metadata.theme ?? "default"),
+      prepareWechatRichContent(parsed, metadata.codeTheme ?? "github-light"),
+    ]);
+    const inlineAssets = [...resolvedArticleAssets, ...renderPreparation.assets];
+    const firstInline = inlineAssets[0];
     if (!metadata.cover && !firstInline) {
       throw new FaFaError(
         "CHECK_FAILED",
         `Article ${parsed.manuscript.id} has no explicit cover or inline image`,
       );
     }
-    const coverReference = metadata.cover
-      ? createCoverReference(this.project.root, articleDir, metadata.cover)
+    const cover = metadata.cover
+      ? await resolveAsset(
+          createCoverReference(this.project.root, articleDir, metadata.cover),
+          this.assetFetcher ? { fetcher: this.assetFetcher } : {},
+        )
       : {
           ...(firstInline as NonNullable<typeof firstInline>),
           id: `cover-fallback-${firstInline?.id}`,
           purpose: "cover" as const,
         };
-    const references = [...parsed.assets, coverReference];
-    const [assets, theme] = await Promise.all([
-      Promise.all(
-        references.map((reference) =>
-          resolveAsset(reference, this.assetFetcher ? { fetcher: this.assetFetcher } : {}),
-        ),
-      ),
-      resolveWechatTheme(this.project.root, metadata.theme ?? "default"),
-    ]);
-    const cover = assets.at(-1);
-    if (!cover) throw new FaFaError("CHECK_FAILED", "Cover resolution produced no asset");
+    const assets = [...inlineAssets, cover];
 
     const hashes = new Map(assets.map((asset) => [asset.id, asset.hash]));
     const previewUrls = new Map(
       assets.filter((asset) => asset.purpose === "inline").map((asset) => [asset.id, dataUrl(asset)]),
     );
-    const artifact = renderWechatArticle(parsed, metadata, {
-      theme,
-      assetUrls: previewUrls,
-      assetHashes: hashes,
-    });
-    const previewArtifact = renderWechatArticle(parsed, metadata, {
-      theme,
-      assetUrls: previewUrls,
-      assetHashes: hashes,
-      includeSourceLocations: true,
-    });
+    const [artifact, previewArtifact] = await Promise.all([
+      renderWechatArticle(parsed, metadata, {
+        theme,
+        preparation: renderPreparation,
+        assets,
+        assetUrls: previewUrls,
+        assetHashes: hashes,
+      }),
+      renderWechatArticle(parsed, metadata, {
+        theme,
+        preparation: renderPreparation,
+        assets,
+        assetUrls: previewUrls,
+        assetHashes: hashes,
+        includeSourceLocations: true,
+      }),
+    ]);
     return {
       project: this.project,
       articleDir,
       parsed,
       metadata,
       theme,
+      codeTheme: renderPreparation.codeTheme,
+      renderPreparation,
       assets,
       cover,
       artifact,
@@ -541,8 +558,10 @@ export class FaFaService {
       if (!coverMediaId) throw new FaFaError("DELIVERY_FAILED", "Cover upload produced no media_id");
 
       const hashes = new Map(build.assets.map((asset) => [asset.id, asset.hash]));
-      const finalArtifact = renderWechatArticle(build.parsed, build.metadata, {
+      const finalArtifact = await renderWechatArticle(build.parsed, build.metadata, {
         theme: build.theme,
+        preparation: build.renderPreparation,
+        assets: build.assets,
         assetUrls: inlineUrls,
         final: true,
         assetHashes: hashes,

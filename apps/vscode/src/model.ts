@@ -7,6 +7,7 @@ export interface ProjectSnapshot {
   name: string;
   contentDir: string;
   theme: string;
+  codeTheme: string;
   articles: ArticleListItem[];
 }
 
@@ -73,9 +74,9 @@ export function injectPreviewCsp(html: string, cspSource: string, scriptNonce?: 
   return `${meta}\n${html}`;
 }
 
-export function setFrontmatterTheme(markdown: string, theme: string): string {
-  const reference = theme.trim();
-  if (!reference) throw new Error("文章主题不能为空");
+function setFrontmatterString(markdown: string, field: string, value: string, label: string): string {
+  const reference = value.trim();
+  if (!reference) throw new Error(`${label}不能为空`);
   const opening = markdown.match(/^(?:\uFEFF)?---[ \t]*(?:\r?\n)/);
   if (!opening) throw new Error("源文稿必须以 YAML front matter 开头");
 
@@ -88,11 +89,19 @@ export function setFrontmatterTheme(markdown: string, theme: string): string {
   const eol = markdown.includes("\r\n") ? "\r\n" : "\n";
   const frontmatter = markdown.slice(bodyStart, closing.index);
   const encoded = JSON.stringify(reference);
-  const themeLine = /^theme[ \t]*:[^\r\n]*(?:\r?\n|$)/m;
-  const updated = themeLine.test(frontmatter)
-    ? frontmatter.replace(themeLine, (line) => `theme: ${encoded}${line.endsWith(eol) ? eol : ""}`)
-    : `${frontmatter}${frontmatter && !frontmatter.endsWith(eol) ? eol : ""}theme: ${encoded}${eol}`;
+  const fieldLine = new RegExp(`^${field}[ \\t]*:[^\\r\\n]*(?:\\r?\\n|$)`, "m");
+  const updated = fieldLine.test(frontmatter)
+    ? frontmatter.replace(fieldLine, (line) => `${field}: ${encoded}${line.endsWith(eol) ? eol : ""}`)
+    : `${frontmatter}${frontmatter && !frontmatter.endsWith(eol) ? eol : ""}${field}: ${encoded}${eol}`;
   return `${markdown.slice(0, bodyStart)}${updated}${markdown.slice(closing.index)}`;
+}
+
+export function setFrontmatterTheme(markdown: string, theme: string): string {
+  return setFrontmatterString(markdown, "theme", theme, "文章主题");
+}
+
+export function setFrontmatterCodeTheme(markdown: string, codeTheme: string): string {
+  return setFrontmatterString(markdown, "codeTheme", codeTheme, "代码高亮主题");
 }
 
 export function draftPlanSummary(plan: DraftPushPlan): string {

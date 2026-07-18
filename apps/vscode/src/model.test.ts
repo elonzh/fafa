@@ -5,6 +5,7 @@ import {
   draftPlanSummary,
   injectPreviewCsp,
   isPathInside,
+  setFrontmatterCodeTheme,
   setFrontmatterTheme,
 } from "./model.js";
 
@@ -50,6 +51,13 @@ describe("VS Code extension helpers", () => {
   it("adds a missing theme field using the document line ending", () => {
     expect(setFrontmatterTheme("---\r\ntitle: Test\r\n---\r\nBody\r\n", "warm")).toBe(
       '---\r\ntitle: Test\r\ntheme: "warm"\r\n---\r\nBody\r\n',
+    );
+  });
+
+  it("records a selected Shiki code theme without changing the article theme", () => {
+    const original = "---\ntitle: 文章\ntheme: warm\ncodeTheme: github-light\n---\n# 正文\n";
+    expect(setFrontmatterCodeTheme(original, "nord")).toBe(
+      '---\ntitle: 文章\ntheme: warm\ncodeTheme: "nord"\n---\n# 正文\n',
     );
   });
 

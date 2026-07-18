@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 import type { BuildResult } from "@fafa/application";
-import { listWechatThemePresets } from "@fafa/renderer-wechat";
+import { listCodeHighlightThemes, listWechatThemePresets } from "@fafa/renderer-wechat";
 import * as vscode from "vscode";
 import { type ArticleTarget, injectPreviewCsp } from "./model.js";
 
@@ -14,6 +14,8 @@ interface PreviewEntry {
 interface PreviewActions {
   changeTheme: (target: ArticleTarget, reference: string) => Promise<BuildResult>;
   chooseTheme: (target: ArticleTarget) => Promise<BuildResult | undefined>;
+  changeCodeTheme: (target: ArticleTarget, reference: string) => Promise<BuildResult>;
+  chooseCodeTheme: (target: ArticleTarget) => Promise<BuildResult | undefined>;
   planDraft: (target: ArticleTarget) => Promise<string>;
   pushDraft: (target: ArticleTarget) => Promise<string>;
   revealSource: (target: ArticleTarget, line: number) => Promise<void>;
@@ -60,10 +62,19 @@ function previewHtml(build: BuildResult, webview: vscode.Webview, initialStatus 
         }>${escapeHtml(theme.name)}</option>`,
     )
     .join("");
+  const codeThemeOptions = listCodeHighlightThemes()
+    .map(
+      (theme) =>
+        `<option value="${escapeHtml(theme.id)}"${
+          theme.id === build.codeTheme.id ? " selected" : ""
+        }>${escapeHtml(theme.name)}</option>`,
+    )
+    .join("");
   const actions = `<aside class="fafa-preview-actions" aria-label="FaFa 预览操作">
   <section id="fafa-preview-menu" class="fafa-preview-menu" aria-label="FaFa 操作菜单" hidden>
     <header><strong>FaFa</strong><span>文章操作</span></header>
     <label class="fafa-preview-field"><span>文章主题</span><select id="fafa-theme" aria-label="文章主题">${options}<option value="__choose__">选择自定义 CSS…</option></select></label>
+    <label class="fafa-preview-field"><span>代码高亮</span><select id="fafa-code-theme" aria-label="代码高亮主题">${codeThemeOptions}</select></label>
     <div class="fafa-preview-buttons">
       <button type="button" data-fafa-action="planDraft">草稿预检</button>
       <button type="button" class="fafa-primary" data-fafa-action="pushDraft">同步到公众号草稿</button>
@@ -77,7 +88,7 @@ function previewHtml(build: BuildResult, webview: vscode.Webview, initialStatus 
 .fafa-preview-actions{position:fixed;right:22px;bottom:22px;z-index:1000;color:#1f2937;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .fafa-preview-menu{position:absolute;right:0;bottom:58px;width:min(320px,calc(100vw - 32px));padding:14px;border:1px solid #e5e7eb;border-radius:12px;background:rgba(255,255,255,.98);box-shadow:0 16px 42px rgba(15,23,42,.2);backdrop-filter:blur(12px)}
 .fafa-preview-menu[hidden]{display:none}.fafa-preview-menu header{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}.fafa-preview-menu header strong{font-size:15px}.fafa-preview-menu header span{color:#6b7280}
-.fafa-preview-field{display:grid;gap:6px}.fafa-preview-field>span{color:#4b5563}.fafa-preview-field select{width:100%}
+.fafa-preview-field{display:grid;gap:6px}.fafa-preview-field+.fafa-preview-field{margin-top:10px}.fafa-preview-field>span{color:#4b5563}.fafa-preview-field select{width:100%}
 .fafa-preview-buttons{display:grid;grid-template-columns:1fr 1.35fr;gap:8px;margin-top:10px}
 .fafa-preview-menu button,.fafa-preview-menu select{height:34px;border:1px solid #d1d5db;border-radius:7px;background:#fff;color:#111827;font:inherit}
 .fafa-preview-menu button{padding:0 10px;cursor:pointer}.fafa-preview-menu button:hover{background:#f3f4f6}.fafa-preview-menu button:disabled,.fafa-preview-menu select:disabled{cursor:wait;opacity:.55}
@@ -94,11 +105,12 @@ function previewHtml(build: BuildResult, webview: vscode.Webview, initialStatus 
 const vscode = acquireVsCodeApi();
 const previousState = vscode.getState() || {};
 const theme = document.getElementById("fafa-theme");
+const codeTheme = document.getElementById("fafa-code-theme");
 const sync = document.getElementById("fafa-sync-scroll");
 const status = document.getElementById("fafa-preview-status");
 const menu = document.getElementById("fafa-preview-menu");
 const menuToggle = document.getElementById("fafa-preview-fab");
-const controls = [theme, ...document.querySelectorAll("[data-fafa-action]")];
+const controls = [theme, codeTheme, ...document.querySelectorAll("[data-fafa-action]")];
 sync.checked = previousState.syncScroll !== false;
 let programmaticScrollUntil = 0;
 let scrollFrame = 0;
@@ -155,6 +167,11 @@ theme.addEventListener("change", () => {
   vscode.postMessage({ type: "changeTheme", reference: theme.value });
 });
 
+codeTheme.addEventListener("change", () => {
+  setBusy("正在切换代码高亮主题…");
+  vscode.postMessage({ type: "changeCodeTheme", reference: codeTheme.value });
+});
+
 document.querySelectorAll("[data-fafa-action]").forEach((button) => {
   button.addEventListener("click", () => {
     const action = button.dataset.fafaAction;
@@ -169,7 +186,8 @@ window.addEventListener("message", (event) => {
   const message = event.data;
   if (message?.type === "actionResult") {
     clearBusy(message.message, Boolean(message.error));
-    if (message.cancelled) theme.value = ${JSON.stringify(build.theme.reference)};
+    if (message.cancelled === "theme") theme.value = ${JSON.stringify(build.theme.reference)};
+    if (message.cancelled === "codeTheme") codeTheme.value = ${JSON.stringify(build.codeTheme.id)};
     return;
   }
   if (message?.type !== "scrollToLine" || !sync.checked) return;
@@ -316,7 +334,26 @@ export class PreviewManager implements vscode.Disposable {
           await this.postMessage(entry, {
             type: "actionResult",
             message: "未更改主题",
-            cancelled: true,
+            cancelled: "theme",
+          });
+        }
+        return;
+      }
+      if (type === "changeCodeTheme" && typeof payload.reference === "string") {
+        entry.build = await this.actions.changeCodeTheme(entry.target, payload.reference);
+        this.update(entry, `代码高亮已切换为 ${entry.build.codeTheme.name}`);
+        return;
+      }
+      if (type === "chooseCodeTheme") {
+        const build = await this.actions.chooseCodeTheme(entry.target);
+        if (build) {
+          entry.build = build;
+          this.update(entry, `代码高亮已切换为 ${build.codeTheme.name}`);
+        } else {
+          await this.postMessage(entry, {
+            type: "actionResult",
+            message: "未更改代码高亮主题",
+            cancelled: "codeTheme",
           });
         }
         return;
@@ -354,7 +391,12 @@ export class PreviewManager implements vscode.Disposable {
         type: "actionResult",
         message: error instanceof Error ? error.message : String(error),
         error: true,
-        cancelled: type === "changeTheme" || type === "chooseTheme",
+        cancelled:
+          type === "changeTheme" || type === "chooseTheme"
+            ? "theme"
+            : type === "changeCodeTheme" || type === "chooseCodeTheme"
+              ? "codeTheme"
+              : undefined,
       });
     }
   }

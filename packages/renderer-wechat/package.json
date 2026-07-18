@@ -18,7 +18,10 @@
   "dependencies": {
     "@fafa/domain": "workspace:*",
     "@fafa/markdown": "workspace:*",
-    "juice": "catalog:"
+    "beautiful-mermaid": "catalog:",
+    "juice": "catalog:",
+    "sharp": "catalog:",
+    "shiki": "catalog:"
   },
   "devDependencies": {
     "@types/mdast": "catalog:",

@@ -36,6 +36,7 @@ export interface ArticleMetadata {
     fansOnly: boolean;
   };
   theme?: string;
+  codeTheme?: string;
 }
 
 export type AssetOrigin = "article" | "shared" | "remote";

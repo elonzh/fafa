@@ -107,6 +107,31 @@ describe("fafa CLI", () => {
     expect(await readFile(output, "utf8")).not.toContain("fafa-heading-1");
   });
 
+  it("lists and sets the project default Shiki code theme", async () => {
+    const { root } = await projectFixture();
+    const list = capture();
+    const listCode = await runCli([process.execPath, "fafa", "--json", "code-theme", "list"], list.io);
+    const set = capture();
+    const setCode = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "code-theme", "set", "--preset", "nord"],
+      set.io,
+    );
+
+    expect(listCode).toBe(0);
+    expect(JSON.parse(list.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "code-theme.list",
+      data: { presets: expect.arrayContaining([expect.objectContaining({ id: "github-light" })]) },
+    });
+    expect(setCode).toBe(0);
+    expect(JSON.parse(set.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "code-theme.set",
+      data: { reference: "nord", name: "Nord" },
+    });
+    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("codeTheme: nord");
+  });
+
   it("requires exactly one theme source when setting a theme", async () => {
     const { root } = await projectFixture();
     const command = capture();
