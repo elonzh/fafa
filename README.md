@@ -8,7 +8,7 @@
 
 ## 当前能力
 
-- 发现内容库中带同名平台稿 sidecar 的普通 Markdown 笔记。
+- 发现内容库中在 front matter 声明文章标题的普通 Markdown 笔记。
 - 解析 Markdown/GFM，拒绝原始 HTML、越界素材路径和不安全图片地址。
 - 展开 Obsidian 整篇、标题、块和图片嵌入，并把内部链接安全降级为可读文字。
 - 处理文章图片、共享图片和 HTTPS 远程图片；按需转码、压缩并以内容哈希缓存。
@@ -23,7 +23,7 @@
 
 ```mermaid
 flowchart LR
-  SOURCE["Markdown、sidecar 与素材"] --> CHECK["离线校验"]
+  SOURCE["Markdown front matter、正文与素材"] --> CHECK["离线校验"]
   CHECK --> RENDER["微信 HTML 与本地预览"]
   RENDER --> PLAN["草稿投递预检"]
   PLAN -->|"用户明确确认"| PUSH["创建或原位更新草稿"]
@@ -52,22 +52,22 @@ pnpm check
 
 ```sh
 pnpm fafa --project examples/getting-started articles
-pnpm fafa --project examples/getting-started check content/hello-fafa.md --account demo
-pnpm fafa --project examples/getting-started render content/hello-fafa.md --account demo
+pnpm fafa --project examples/getting-started check content/hello-fafa.md
+pnpm fafa --project examples/getting-started render content/hello-fafa.md
 ```
 
 另一个示例目录本身就是 Obsidian vault，覆盖普通笔记、共享块和图片嵌入：
 
 ```sh
 pnpm fafa --project examples/obsidian-vault articles
-pnpm fafa --project examples/obsidian-vault check "文章/Obsidian 示例.md" --account demo
-pnpm fafa --project examples/obsidian-vault render "文章/Obsidian 示例.md" --account demo
+pnpm fafa --project examples/obsidian-vault check "文章/Obsidian 示例.md"
+pnpm fafa --project examples/obsidian-vault render "文章/Obsidian 示例.md"
 ```
 
 预览将写入：
 
 ```text
-examples/getting-started/.fafa/previews/hello-fafa.demo.html
+examples/getting-started/.fafa/previews/hello-fafa.html
 ```
 
 初始化自己的项目：
@@ -121,8 +121,7 @@ my-content/
 │   └── brand.css                 # 可选的项目主题
 ├── shared/                       # 可选的项目级共享图片
 └── content/
-    ├── my-article.md             # 平台无关的源文稿
-    ├── my-article.wechat.main.yaml
+    ├── my-article.md             # 正文与账号无关的文章元信息
     └── my-article/
         ├── cover.png
         └── diagram.svg
@@ -138,24 +137,11 @@ defaults:
   author: 作者名
 ```
 
-源文稿 frontmatter 只保存平台无关信息：
+标题、作者、摘要、封面、原文链接、评论设置和单篇主题都保存在 Markdown front matter：
 
 ```markdown
 ---
 id: my-article
-name: 我的文章
----
-
-# 正文标题
-
-![示意图](./my-article/diagram.svg)
-```
-
-每个目标账号使用独立的平台稿 sidecar：
-
-```yaml
-platform: wechat
-account: main
 title: 微信文章标题
 author: 作者名
 cover: ./my-article/cover.png
@@ -165,9 +151,14 @@ comments:
   open: false
   fansOnly: false
 theme: default
+---
+
+# 正文标题
+
+![示意图](./my-article/diagram.svg)
 ```
 
-同一源文稿可以增加 `my-article.wechat.second.yaml`，从而针对另一个账号维护不同标题、封面和评论设置，而无需复制正文。
+文章元信息描述文章本身，不得包含 `account`、`accountId` 或 `accounts`。同一篇文章可以在投递时选择不同公众号账号，所有账号使用同一份正文和元信息；草稿回执、素材缓存和远端 ID 仍由 FaFa 在内部状态中按账号隔离。
 
 ## CSS 主题
 
@@ -178,7 +169,7 @@ fafa theme list
 fafa --project /path/to/project theme set --preset tech
 ```
 
-自定义主题是项目内的普通 CSS 文件。设置后，`fafa.config.yaml` 的 `defaults.theme` 保存项目相对路径；平台稿 sidecar 中的 `theme` 仍可覆盖项目默认值：
+自定义主题是项目内的普通 CSS 文件。设置后，`fafa.config.yaml` 的 `defaults.theme` 保存项目相对路径；文章 front matter 中的 `theme` 可覆盖项目默认值：
 
 ```sh
 fafa --project /path/to/project theme set --file themes/brand.css
@@ -214,7 +205,7 @@ CSS 直接面向渲染阶段的稳定语义 class，可使用层级、相邻元�
 
 Obsidian vault 是本地 Markdown 文件夹，FaFa 内容库可以直接使用同一个目录。在已有 `.obsidian/` 的目录运行 `fafa init` 时，FaFa 自动把 `contentDir` 设为 `.`，不会修改已有笔记或 Obsidian 配置。
 
-普通 Obsidian 笔记只要增加同名平台稿 sidecar，即可成为 FaFa 文章；没有 sidecar 的其它笔记不会出现在文章列表：
+普通 Obsidian 笔记在 front matter 声明非空 `title` 后即成为 FaFa 文章；没有文章标题的其它笔记仍可作为共享片段，但不会出现在文章列表：
 
 ```text
 my-vault/
@@ -223,7 +214,6 @@ my-vault/
 ├── fafa.config.yaml
 ├── 文章/
 │   ├── 我的文章.md
-│   ├── 我的文章.wechat.main.yaml
 │   └── cover.png
 └── 共享片段/
     └── 关注引导.md
@@ -260,12 +250,11 @@ my-vault/
 | `fafa operations`                     | 查看本地操作记录        | 离线只读         |
 | `fafa account add/list/remove/probe`  | 管理账号和探测权限      | `probe` 调用微信 |
 
-从 stdin 检查或渲染时，必须用 `--source-path` 指向内容库中已有的源文稿；FaFa 使用它确定同名 sidecar、素材基准和文章身份，但正文取自 stdin：
+从 stdin 检查或渲染时，必须用 `--source-path` 指向内容库中已有的源文稿；FaFa 使用它确定素材基准和文章身份，但正文与 front matter 取自 stdin：
 
 ```sh
 generate-article | fafa --project /path/to/project --json check - \
-  --source-path /path/to/project/content/my-article.md \
-  --account main
+  --source-path /path/to/project/content/my-article.md
 ```
 
 稳定退出码：
@@ -350,7 +339,7 @@ pnpm --filter @fafa/desktop build
 pnpm --filter @fafa/desktop start
 ```
 
-桌面端提供文章列表、文件变化后的自动重建、手机/宽屏预览、问题面板、账号配置、草稿两步确认和操作记录。它只读源文稿并调用外部编辑器，不内置 Markdown 编辑器。
+桌面端提供多内容库树、Markdown 编辑、文件变化后的自动重建、手机/宽屏预览、问题面板、账号配置、草稿两步确认和操作记录。
 
 ### GUI/CLI 统一打包
 
@@ -393,7 +382,7 @@ task desktop:dist
 
 Skill 位于 [`skills/fafa`](./skills/fafa)。将该目录安装到 Codex 的 skills 目录并确保 `fafa` CLI 在 PATH 中。Skill 会按以下顺序编排现有命令：
 
-1. 修改源文稿、sidecar 或素材。
+1. 修改 Markdown front matter、正文或素材。
 2. `check --json`，修复全部阻塞诊断。
 3. `render --json`，提供本地预览。
 4. `draft push --dry-run --json`，确认影响范围。
@@ -417,7 +406,7 @@ flowchart LR
   CLI --> APP["应用服务"]
   DESKTOP --> APP
   THEMES --> RENDERER
-  APP --> FILES["Markdown、sidecar 与素材"]
+  APP --> FILES["Markdown 与素材"]
   APP --> STATE["FaFa 内部状态"]
   APP --> MARKDOWN["Markdown AST"]
   MARKDOWN --> ASSETS["素材管线"]
@@ -429,7 +418,7 @@ flowchart LR
 ```
 
 - `packages/domain`：平台中立类型、诊断和稳定错误码。
-- `packages/config`：项目、平台稿、账号凭据、Obsidian 笔记发现和安全路径。
+- `packages/config`：项目、文章元信息、账号凭据、Obsidian 笔记发现和安全路径。
 - `packages/markdown`：Markdown AST、Obsidian 嵌入展开、素材发现和安全检查。
 - `packages/assets`：远程下载保护、格式识别、转码、压缩和内容哈希。
 - `packages/renderer-wechat`：预置与项目 CSS 主题、级联内联、硬规则校验和构建哈希。
@@ -455,7 +444,7 @@ pnpm peers check
 
 仓库支持任意 pnpm 11.x，不绑定具体小版本。所有第三方依赖版本统一声明在 `pnpm-workspace.yaml` 的默认 catalog 中，各 `package.json` 只使用 `catalog:`；FaFa workspace 内部依赖继续使用 `workspace:*`。`catalogMode: strict` 会阻止 `pnpm add` 绕过 catalog，`pnpm catalog:check` 和 `pnpm check` 还会检查手工修改的 manifest。
 
-FaFa 在固定的内部位置原子保存操作记录、草稿回执和素材上传缓存；该位置不属于项目配置。Markdown、sidecar、共享片段和素材始终是内容权威来源。
+FaFa 在固定的内部位置原子保存操作记录、草稿回执和素材上传缓存；该位置不属于项目配置。Markdown front matter、正文、共享片段和素材始终是内容权威来源。
 
 ## 设计与实施文档
 

@@ -67,16 +67,8 @@ try {
   }
 
   const commonArguments = ["--home", temporaryHome, "--project", exampleProject];
-  await runCli([...commonArguments, "check", "content/hello-fafa.md", "--account", "demo"]);
-  await runCli([
-    ...commonArguments,
-    "render",
-    "content/hello-fafa.md",
-    "--account",
-    "demo",
-    "--out",
-    preview,
-  ]);
+  await runCli([...commonArguments, "check", "content/hello-fafa.md"]);
+  await runCli([...commonArguments, "render", "content/hello-fafa.md", "--out", preview]);
 
   const html = await readFile(preview, "utf8");
   if (!html.includes("data:image/png") || !html.includes('style="')) {
