@@ -2,7 +2,7 @@
 
 发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 
-它同时提供 CLI、Codex Skill 和 Electron 桌面端。三者复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。macOS 发行版把 GUI 和 CLI 放在同一个 `FaFa.app` 中；终端命令与桌面窗口使用同一个 Electron 可执行文件。
+它同时提供 CLI、Codex Skill、Electron 桌面端和 VS Code 扩展。四个入口复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。macOS 发行版把 GUI 和 CLI 放在同一个 `FaFa.app` 中；VS Code 扩展则把编辑、Problems 诊断、预览和草稿工作流直接带入编辑器。
 
 > 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
 
@@ -17,7 +17,7 @@
 - 探测微信公众号 Token 与草稿接口能力。
 - 上传图片素材，首次创建草稿，后续原位更新由发发记录的同一草稿。
 - 用构建哈希阻止“构建后内容已经变化”时继续投递。
-- 通过 CLI JSON 协议、Codex Skill 或 Electron 桌面界面操作。
+- 通过 CLI JSON 协议、Codex Skill、Electron 桌面界面或 VS Code 扩展操作。
 
 共享 Markdown 片段使用 Obsidian 嵌入语法，并参与最终构建哈希；片段发生变化后，下一次构建和投递预检会得到新的结果。
 
@@ -378,6 +378,33 @@ task desktop:dist
 
 发行物写入 `release/`。`desktop:package` 只用于本地开发验证；对外分发前仍须配置 Apple Developer ID 签名和公证。`desktop:dist` 会让 electron-builder 使用当前环境中可用的发行证书，但仓库不保存证书或公证凭据。
 
+## VS Code 扩展
+
+扩展位于 [`apps/vscode`](./apps/vscode)，直接复用 `@fafa/application`，不要求另外安装 `fafa` 命令。扩展不维护单独的内容库列表，而是以 VS Code 当前打开的目录或多根工作区为唯一管理边界；每个可用目录的根部包含 `fafa.config.yaml`。活动栏会出现“发发 FaFa”：
+
+- 单目录窗口的“源文稿”视图直接列出可投递文稿；多根工作区才按 workspace folder 分组。
+- 初始化命令只作用于当前已打开的 workspace folder，不递归发现嵌套项目，也不选择或维护工作区之外的目录。
+- 校验结果写入 Problems，保存可投递源文稿时默认自动更新。
+- 微信预览使用禁用脚本并设置严格 CSP 的 Webview；保存正文、共享片段、素材或主题后可自动重建。
+- “公众号账号”与 CLI、桌面端共享用户配置和凭据，可添加、编辑、移除并探测 Token 与草稿接口。
+- 草稿投递始终先运行无副作用预检，展示创建/更新与素材数量，再通过模态确认执行；扩展没有正式发布能力。
+- “最近操作”读取同一份 `.fafa/state.json`，可查看投递状态和错误回执。
+- 未信任工作区只允许打开源文稿；校验、预览、主题处理与草稿投递必须先启用 VS Code Workspace Trust。
+
+构建扩展：
+
+```sh
+task vscode:build
+```
+
+为当前操作系统和 CPU 架构生成并验证平台专用 VSIX：
+
+```sh
+task vscode:verify
+```
+
+产物写入 `release/fafa-vscode-<version>-<platform>-<arch>.vsix`。VSIX 已包含预置主题和当前平台的 Sharp 原生素材管线；验证任务会解包产物并实际执行一次 PNG 转换。可在 VS Code 的“扩展：从 VSIX 安装…”中选择该文件。跨平台发行时必须分别在目标平台构建对应 VSIX。
+
 ## Codex Skill
 
 Skill 位于 [`skills/fafa`](./skills/fafa)。将该目录安装到 Codex 的 skills 目录并确保 `fafa` CLI 在 PATH 中。Skill 会按以下顺序编排现有命令：
@@ -396,6 +423,7 @@ Skill 不复制核心规则，也不会寻找隐藏的正式发布入口。
 flowchart LR
   FINDER["双击 FaFa.app"] --> EXEC
   TERMINAL["终端 fafa"] --> LAUNCHER["App 内 CLI 启动器"]
+  VSCODE["VS Code 扩展"] --> APP
   LAUNCHER -->|"Electron Node 模式"| EXEC
   subgraph BUNDLE["FaFa.app 唯一发行包"]
     EXEC["同一个 Electron 可执行文件"]
@@ -425,7 +453,7 @@ flowchart LR
 - `packages/wechat-client`：项目无关的公众号请求、Token 抽象、素材和草稿 API；不依赖其他 FaFa 包。
 - `packages/wechat-adapter`：文件 Token 缓存、FaFa 错误转换和默认客户端装配；无正式发布 API。
 - `packages/application`：离线构建、幂等交付、JSON 状态映射和操作记录。
-- `apps/cli`、`apps/desktop`：两个交互入口。
+- `apps/cli`、`apps/desktop`、`apps/vscode`：三个交互入口，共享同一应用核心。
 
 ## 开发与验证
 

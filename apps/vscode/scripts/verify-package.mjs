@@ -1,0 +1,48 @@
+import { execFile } from "node:child_process";
+import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+const extensionRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const repositoryRoot = resolve(extensionRoot, "../..");
+const manifest = JSON.parse(await readFile(join(extensionRoot, "package.json"), "utf8"));
+const target = `${process.platform}-${process.arch}`;
+const vsix = resolve(
+  process.argv[2] ?? join(repositoryRoot, "release", `fafa-vscode-${manifest.version}-${target}.vsix`),
+);
+const extracted = await mkdtemp(join(tmpdir(), "fafa-vscode-verify-"));
+
+try {
+  await access(vsix);
+  await execFileAsync("unzip", ["-q", vsix, "-d", extracted]);
+  const extension = join(extracted, "extension");
+  const required = [
+    "dist/extension.cjs",
+    "media/fafa.svg",
+    "themes/base.css",
+    "themes/default.css",
+    "themes/minimal.css",
+    "themes/warm.css",
+    "themes/tech.css",
+    "themes/elegant.css",
+    "themes/green.css",
+    "node_modules/sharp/package.json",
+  ];
+  await Promise.all(required.map((path) => access(join(extension, path))));
+
+  const script = [
+    "const sharp = require(process.argv[1]);",
+    "sharp({ create: { width: 2, height: 2, channels: 4, background: '#336699' } })",
+    "  .png()",
+    "  .toBuffer()",
+    "  .then((bytes) => { if (!bytes.length) process.exitCode = 1; })",
+    "  .catch((error) => { console.error(error); process.exitCode = 1; });",
+  ].join("\n");
+  await execFileAsync(process.execPath, ["-e", script, join(extension, "node_modules", "sharp")]);
+  process.stdout.write(`FaFa VSIX 结构、主题和原生素材管线验证通过：${vsix}\n`);
+} finally {
+  await rm(extracted, { recursive: true, force: true });
+}

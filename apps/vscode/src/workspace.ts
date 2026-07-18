@@ -1,0 +1,680 @@
+import { basename, join, relative, resolve } from "node:path";
+import type { BuildResult, DraftPushPlan, OperationRecord } from "@fafa/application";
+import { FaFaService } from "@fafa/application";
+import {
+  type AccountConfig,
+  createProject,
+  getFaFaHome,
+  loadUserConfig,
+  removeAccount,
+  resolveInsideProject,
+  setProjectDefaultTheme,
+  toPublicUserConfig,
+  type PublicUserConfig,
+  upsertAccount,
+} from "@fafa/config";
+import { type Diagnostic as FaFaDiagnostic, type DraftReceipt, FaFaError } from "@fafa/domain";
+import { listWechatThemePresets, resolveWechatTheme } from "@fafa/renderer-wechat";
+import { createDefaultWechatClient } from "@fafa/wechat-adapter";
+import * as vscode from "vscode";
+import {
+  type AccountTarget,
+  type ArticleTarget,
+  deepestProjectRoot,
+  isPathInside,
+  type ProjectSnapshot,
+  type ProjectTarget,
+} from "./model.js";
+const SELECTED_ACCOUNTS_KEY = "fafa.selectedAccounts";
+const ACTIVE_PROJECT_KEY = "fafa.activeProjectRoot";
+
+type ArticleArgument = ArticleTarget | vscode.Uri | undefined;
+type ProjectArgument = ProjectTarget | ArticleTarget | vscode.Uri | undefined;
+
+function diagnosticSeverity(severity: FaFaDiagnostic["severity"]): vscode.DiagnosticSeverity {
+  if (severity === "error") return vscode.DiagnosticSeverity.Error;
+  if (severity === "warning") return vscode.DiagnosticSeverity.Warning;
+  return vscode.DiagnosticSeverity.Information;
+}
+
+function isFaFaDiagnostic(value: unknown): value is FaFaDiagnostic {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<FaFaDiagnostic>;
+  return (
+    typeof candidate.code === "string" &&
+    typeof candidate.message === "string" &&
+    (candidate.severity === "error" || candidate.severity === "warning" || candidate.severity === "info")
+  );
+}
+
+function diagnosticsFromError(error: unknown): FaFaDiagnostic[] {
+  if (!(error instanceof FaFaError)) return [];
+  const diagnostics = error.details?.diagnostics;
+  return Array.isArray(diagnostics) ? diagnostics.filter(isFaFaDiagnostic) : [];
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof FaFaError) return `${error.code}: ${error.message}`;
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isUri(value: ProjectArgument): value is vscode.Uri {
+  return Boolean(value && typeof value === "object" && "scheme" in value && "fsPath" in value);
+}
+
+function workspaceFolderName(root: string): string {
+  const folder = vscode.workspace.workspaceFolders?.find(
+    (candidate) => resolve(candidate.uri.fsPath) === resolve(root),
+  );
+  return folder?.name ?? (basename(root) || root);
+}
+
+export class FaFaWorkspace implements vscode.Disposable {
+  private readonly emitter = new vscode.EventEmitter<void>();
+  readonly onDidChange = this.emitter.event;
+  private roots: string[] = [];
+  private activeRoot: string | undefined;
+  private readonly selectedAccounts: Record<string, string>;
+  private readonly articleDiagnostics = new Map<string, Map<string, vscode.Diagnostic[]>>();
+
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly output: vscode.OutputChannel,
+    private readonly diagnostics: vscode.DiagnosticCollection,
+  ) {
+    this.selectedAccounts = context.workspaceState.get<Record<string, string>>(SELECTED_ACCOUNTS_KEY, {});
+  }
+
+  get activeProjectRoot(): string | undefined {
+    return this.activeRoot;
+  }
+
+  get home(): string {
+    const configured = vscode.workspace.getConfiguration("fafa").get<string>("home", "").trim();
+    return configured ? resolve(configured) : getFaFaHome();
+  }
+
+  async initialize(): Promise<void> {
+    await this.refreshProjects();
+  }
+
+  async refreshProjects(): Promise<void> {
+    const configuredRoots = await Promise.all(
+      (vscode.workspace.workspaceFolders ?? []).map(async (folder) => {
+        if (folder.uri.scheme !== "file") return undefined;
+        try {
+          const stat = await vscode.workspace.fs.stat(vscode.Uri.joinPath(folder.uri, "fafa.config.yaml"));
+          return stat.type === vscode.FileType.File ? resolve(folder.uri.fsPath) : undefined;
+        } catch {
+          return undefined;
+        }
+      }),
+    );
+    const previousRoots = new Set(this.roots);
+    this.roots = configuredRoots.filter((root): root is string => Boolean(root));
+
+    for (const removed of [...previousRoots].filter((root) => !this.roots.includes(root))) {
+      this.clearProjectDiagnostics(removed);
+    }
+
+    const restored = this.context.workspaceState.get<string>(ACTIVE_PROJECT_KEY);
+    const editorRoot = vscode.window.activeTextEditor
+      ? deepestProjectRoot(this.roots, vscode.window.activeTextEditor.document.uri.fsPath)
+      : undefined;
+    const next =
+      editorRoot ??
+      (this.activeRoot && this.roots.includes(this.activeRoot) ? this.activeRoot : undefined) ??
+      (restored && this.roots.includes(restored) ? restored : undefined) ??
+      this.roots[0];
+    await this.setActiveProject(next);
+    await vscode.commands.executeCommand("setContext", "fafa.hasProjects", this.roots.length > 0);
+    this.emitter.fire();
+  }
+
+  notifyChanged(): void {
+    this.emitter.fire();
+  }
+
+  rootForUri(uri: vscode.Uri): string | undefined {
+    return deepestProjectRoot(this.roots, uri.fsPath);
+  }
+
+  async followEditor(uri: vscode.Uri | undefined): Promise<void> {
+    if (!uri || uri.scheme !== "file") return;
+    const root = this.rootForUri(uri);
+    if (root && root !== this.activeRoot) await this.setActiveProject(root);
+  }
+
+  async setActiveProject(root: string | undefined): Promise<void> {
+    if (root && !this.roots.includes(root)) return;
+    this.activeRoot = root;
+    await this.context.workspaceState.update(ACTIVE_PROJECT_KEY, root);
+    await vscode.commands.executeCommand("setContext", "fafa.activeProject", root ?? "");
+    this.emitter.fire();
+  }
+
+  async listProjects(): Promise<ProjectSnapshot[]> {
+    const results = await Promise.allSettled(
+      this.roots.map((root) =>
+        this.withService(root, async (service) => ({
+          root,
+          name: workspaceFolderName(root),
+          contentDir: service.project.config.contentDir,
+          theme: service.project.config.defaults.theme,
+          articles: await service.listArticles(),
+        })),
+      ),
+    );
+    return results.flatMap((result, index) => {
+      if (result.status === "fulfilled") return [result.value];
+      this.output.appendLine(`读取工作区目录失败 ${this.roots[index] ?? ""}: ${errorText(result.reason)}`);
+      return [];
+    });
+  }
+
+  async listAccounts(): Promise<PublicUserConfig> {
+    return toPublicUserConfig(await loadUserConfig(this.home));
+  }
+
+  selectedAccountId(): string | undefined {
+    return this.activeRoot ? this.selectedAccounts[this.activeRoot] : undefined;
+  }
+
+  async listOperations(): Promise<{ root?: string; operations: OperationRecord[] }> {
+    const root = this.activeRoot;
+    if (!root) return { operations: [] };
+    const configuredLimit = vscode.workspace.getConfiguration("fafa").get<number>("operationLimit", 50);
+    const limit = Math.min(500, Math.max(1, configuredLimit));
+    const operations = await this.withService(root, (service) => service.state.listOperations(limit));
+    return { root, operations };
+  }
+
+  async chooseProject(argument?: ProjectArgument, forcePick = false): Promise<string | undefined> {
+    const candidate =
+      argument && !isUri(argument) && (argument.kind === "project" || argument.kind === "article")
+        ? argument.root
+        : isUri(argument)
+          ? this.rootForUri(argument)
+          : undefined;
+    if (candidate) {
+      await this.setActiveProject(candidate);
+      return candidate;
+    }
+    if (this.activeRoot && !forcePick) return this.activeRoot;
+    if (this.roots.length === 1) return this.roots[0];
+    if (!this.roots.length) {
+      void vscode.window.showWarningMessage(
+        "当前打开的目录尚未初始化 FaFa；请先运行“FaFa: 初始化当前工作区目录”。",
+      );
+      return undefined;
+    }
+    const selected = await vscode.window.showQuickPick(
+      this.roots.map((root) => ({ label: workspaceFolderName(root), description: root, root })),
+      { placeHolder: "选择工作区目录" },
+    );
+    if (selected) await this.setActiveProject(selected.root);
+    return selected?.root;
+  }
+
+  async selectProject(argument?: ProjectArgument): Promise<void> {
+    const root = await this.chooseProject(argument, !argument);
+    if (root) void vscode.window.showInformationMessage(`当前工作区目录：${root}`);
+  }
+
+  async resolveArticle(argument?: ArticleArgument, allowPick = true): Promise<ArticleTarget | undefined> {
+    if (argument && !isUri(argument) && argument.kind === "article") {
+      await this.setActiveProject(argument.root);
+      return argument;
+    }
+
+    const uri = isUri(argument) ? argument : vscode.window.activeTextEditor?.document.uri;
+    if (uri?.scheme === "file") {
+      const root = this.rootForUri(uri);
+      if (root) {
+        const articles = await this.withService(root, (service) => service.listArticles());
+        const article = articles.find((candidate) => resolve(root, candidate.path) === resolve(uri.fsPath));
+        if (article) {
+          await this.setActiveProject(root);
+          return {
+            kind: "article",
+            root,
+            articlePath: article.path,
+            articleId: article.id,
+            name: article.name,
+          };
+        }
+      }
+    }
+
+    if (!allowPick) return undefined;
+
+    const projects = await this.listProjects();
+    const choices = projects.flatMap((project) =>
+      project.articles.map((article) => ({
+        label: article.name,
+        description: project.name,
+        detail: join(project.root, article.path),
+        target: {
+          kind: "article" as const,
+          root: project.root,
+          articlePath: article.path,
+          articleId: article.id,
+          name: article.name,
+        },
+      })),
+    );
+    if (!choices.length) {
+      void vscode.window.showWarningMessage("没有找到带非空 title front matter 的 Markdown 源文稿。");
+      return undefined;
+    }
+    const selected = await vscode.window.showQuickPick(choices, { placeHolder: "选择源文稿" });
+    if (selected) await this.setActiveProject(selected.target.root);
+    return selected?.target;
+  }
+
+  async articleTarget(root: string, articlePath: string): Promise<ArticleTarget | undefined> {
+    const articles = await this.withService(root, (service) => service.listArticles());
+    const article = articles.find((candidate) => candidate.path === articlePath);
+    return article
+      ? {
+          kind: "article",
+          root,
+          articlePath: article.path,
+          articleId: article.id,
+          name: article.name,
+        }
+      : undefined;
+  }
+
+  async openArticle(argument?: ArticleArgument): Promise<void> {
+    const target = await this.resolveArticle(argument);
+    if (!target) return;
+    const document = await vscode.workspace.openTextDocument(
+      vscode.Uri.file(join(target.root, target.articlePath)),
+    );
+    await vscode.window.showTextDocument(document);
+  }
+
+  async openConfig(argument?: ProjectArgument): Promise<void> {
+    const root = await this.chooseProject(argument);
+    if (!root) return;
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(join(root, "fafa.config.yaml")));
+    await vscode.window.showTextDocument(document);
+  }
+
+  async build(target: ArticleTarget): Promise<BuildResult> {
+    try {
+      const build = await this.withService(target.root, (service) => service.build(target.articlePath));
+      this.setArticleDiagnostics(target, build.artifact.diagnostics);
+      return build;
+    } catch (error) {
+      const diagnostics = diagnosticsFromError(error);
+      if (diagnostics.length) this.setArticleDiagnostics(target, diagnostics);
+      throw error;
+    }
+  }
+
+  async planDraft(target: ArticleTarget, accountId: string): Promise<DraftPushPlan> {
+    const plan = await this.withService(target.root, (service) =>
+      service.planDraftPush(target.articlePath, accountId),
+    );
+    this.setArticleDiagnostics(target, plan.diagnostics);
+    return plan;
+  }
+
+  async pushDraft(target: ArticleTarget, accountId: string): Promise<DraftReceipt> {
+    return this.withService(target.root, (service) => service.pushDraft(target.articlePath, accountId));
+  }
+
+  async deliveryAccount(root: string): Promise<string | undefined> {
+    const config = await this.listAccounts();
+    if (!config.accounts.length) {
+      void vscode.window
+        .showWarningMessage("尚未配置公众号账号；请先在 FaFa 侧边栏添加账号。", "添加账号")
+        .then((choice) => {
+          if (choice) void vscode.commands.executeCommand("fafa.addAccount");
+        });
+      return undefined;
+    }
+    const stored = this.selectedAccounts[root];
+    const candidate = config.accounts.find((account) => account.id === stored)?.id ?? config.defaultAccount;
+    if (candidate && config.accounts.some((account) => account.id === candidate)) {
+      await this.setSelectedAccount(root, candidate);
+      return candidate;
+    }
+    if (config.accounts.length === 1) {
+      const accountId = config.accounts[0]?.id;
+      if (accountId) await this.setSelectedAccount(root, accountId);
+      return accountId;
+    }
+    const selected = await vscode.window.showQuickPick(
+      config.accounts.map((account) => ({
+        label: account.name,
+        description: account.id,
+        detail: account.appId,
+        accountId: account.id,
+      })),
+      { placeHolder: "选择公众号草稿投递账号" },
+    );
+    if (selected) await this.setSelectedAccount(root, selected.accountId);
+    return selected?.accountId;
+  }
+
+  async selectAccount(argument?: AccountTarget): Promise<void> {
+    const root = await this.chooseProject();
+    if (!root) return;
+    let accountId = argument?.account.id;
+    if (!accountId) {
+      const config = await this.listAccounts();
+      const selected = await vscode.window.showQuickPick(
+        config.accounts.map((account) => ({
+          label: account.name,
+          description: account.id,
+          accountId: account.id,
+        })),
+        { placeHolder: "选择公众号草稿投递账号" },
+      );
+      accountId = selected?.accountId;
+    }
+    if (!accountId) return;
+    await this.setSelectedAccount(root, accountId);
+    void vscode.window.showInformationMessage(`当前投递账号：${accountId}`);
+  }
+
+  async saveAccount(existing?: AccountTarget): Promise<void> {
+    const current = existing?.account;
+    const id =
+      current?.id ??
+      (await vscode.window.showInputBox({
+        title: "添加公众号账号",
+        prompt: "稳定的本地账号 ID，只能使用小写字母、数字和连字符",
+        validateInput: (value) =>
+          /^[a-z0-9][a-z0-9-]*$/.test(value) ? undefined : "请输入合法账号 ID，例如 main 或 test-account",
+        ignoreFocusOut: true,
+      }));
+    if (!id) return;
+    const name = await vscode.window.showInputBox({
+      title: current ? `编辑账号 ${id}` : "添加公众号账号",
+      prompt: "显示名称",
+      value: current?.name ?? "",
+      validateInput: (value) => (value.trim() ? undefined : "名称不能为空"),
+      ignoreFocusOut: true,
+    });
+    if (!name) return;
+    const appId = await vscode.window.showInputBox({
+      title: current ? `编辑账号 ${id}` : "添加公众号账号",
+      prompt: "微信公众号 AppID",
+      value: current?.appId ?? "",
+      validateInput: (value) => (value.trim() ? undefined : "AppID 不能为空"),
+      ignoreFocusOut: true,
+    });
+    if (!appId) return;
+    const appSecret = await vscode.window.showInputBox({
+      title: current ? `编辑账号 ${id}` : "添加公众号账号",
+      prompt: current ? "留空则保留已有 AppSecret" : "微信公众号 AppSecret",
+      password: true,
+      validateInput: (value) => (!current && !value ? "新账号必须提供 AppSecret" : undefined),
+      ignoreFocusOut: true,
+    });
+    if (appSecret === undefined || (!current && !appSecret)) return;
+    const accountTypes = [
+      { label: "正式账号", value: false },
+      { label: "测试账号", value: true },
+    ];
+    if (current?.test) accountTypes.reverse();
+    const accountType = await vscode.window.showQuickPick(accountTypes, {
+      title: current ? `编辑账号 ${id}` : "添加公众号账号",
+      placeHolder: "选择账号类型",
+      ignoreFocusOut: true,
+    });
+    if (!accountType) return;
+
+    await upsertAccount(
+      {
+        id,
+        name: name.trim(),
+        appId: appId.trim(),
+        platform: "wechat",
+        test: accountType.value,
+        ...(appSecret ? { appSecret } : {}),
+      },
+      this.home,
+    );
+    if (this.activeRoot && !this.selectedAccounts[this.activeRoot]) {
+      await this.setSelectedAccount(this.activeRoot, id);
+    }
+    this.output.appendLine(`已保存公众号账号 ${id}（AppSecret 未写入日志）`);
+    this.emitter.fire();
+    void vscode.window.showInformationMessage(`已保存公众号账号 ${id}`);
+  }
+
+  async removeAccount(argument?: AccountTarget): Promise<void> {
+    const account = await this.resolveAccount(argument);
+    if (!account) return;
+    const confirmation = await vscode.window.showWarningMessage(
+      `确定移除公众号账号 ${account.name}（${account.id}）及其已保存凭据吗？`,
+      { modal: true },
+      "确认移除",
+    );
+    if (confirmation !== "确认移除") return;
+    await removeAccount(account.id, this.home);
+    for (const [root, selected] of Object.entries(this.selectedAccounts)) {
+      if (selected === account.id) delete this.selectedAccounts[root];
+    }
+    await this.persistSelectedAccounts();
+    this.emitter.fire();
+    void vscode.window.showInformationMessage(`已移除公众号账号 ${account.id}`);
+  }
+
+  async probeAccount(argument?: AccountTarget): Promise<void> {
+    const account = await this.resolveAccount(argument);
+    if (!account) return;
+    const result = await createDefaultWechatClient(this.home).probeDraftCapability({
+      appId: account.appId,
+      appSecret: await this.accountSecret(account.id),
+    });
+    this.output.appendLine(`账号探测 ${account.id}: ${JSON.stringify(result)}`);
+    void vscode.window.showInformationMessage(
+      `账号 ${account.name} 的 Token 与草稿接口可用（${result.checkedAt}）`,
+    );
+  }
+
+  async selectTheme(argument?: ProjectArgument): Promise<void> {
+    const root = await this.chooseProject(argument);
+    if (!root) return;
+    const presets = listWechatThemePresets();
+    const selected = await vscode.window.showQuickPick(
+      [
+        ...presets.map((preset) => ({
+          label: preset.name,
+          description: preset.id,
+          detail: preset.description,
+          reference: preset.id,
+          custom: false,
+        })),
+        {
+          label: "选择工作区目录内的 CSS 文件…",
+          description: "自定义主题",
+          detail: "主题文件必须位于当前工作区目录内",
+          reference: "",
+          custom: true,
+        },
+      ],
+      { placeHolder: "设置工作区默认微信主题" },
+    );
+    if (!selected) return;
+
+    let reference = selected.reference;
+    if (selected.custom) {
+      const picked = await vscode.window.showOpenDialog({
+        title: "选择工作区目录内的 CSS 主题",
+        defaultUri: vscode.Uri.file(root),
+        canSelectFiles: true,
+        canSelectFolders: false,
+        canSelectMany: false,
+        filters: { CSS: ["css"] },
+      });
+      const themePath = picked?.[0]?.fsPath;
+      if (!themePath) return;
+      resolveInsideProject(root, themePath);
+      if (!isPathInside(root, themePath))
+        throw new FaFaError("CONFIG_INVALID", "主题文件必须位于当前工作区目录内");
+      reference = relative(root, themePath);
+    }
+    const theme = await resolveWechatTheme(root, reference);
+    await setProjectDefaultTheme(root, theme.reference);
+    this.emitter.fire();
+    void vscode.window.showInformationMessage(`工作区默认主题已设为 ${theme.name}`);
+  }
+
+  async initializeLibrary(): Promise<void> {
+    const folders = (vscode.workspace.workspaceFolders ?? []).filter(
+      (folder) => folder.uri.scheme === "file",
+    );
+    if (!folders.length) {
+      void vscode.window.showWarningMessage("请先用 VS Code 打开一个本地目录或工作区，再初始化 FaFa。");
+      return;
+    }
+
+    const folder =
+      folders.length === 1
+        ? folders[0]
+        : await vscode.window
+            .showQuickPick(
+              folders.map((candidate) => ({
+                label: candidate.name,
+                description: candidate.uri.fsPath,
+                folder: candidate,
+              })),
+              { placeHolder: "选择要初始化的工作区目录" },
+            )
+            .then((selected) => selected?.folder);
+    if (!folder) return;
+
+    const configUri = vscode.Uri.joinPath(folder.uri, "fafa.config.yaml");
+    try {
+      const stat = await vscode.workspace.fs.stat(configUri);
+      if (stat.type === vscode.FileType.File) {
+        await this.refreshProjects();
+        await this.setActiveProject(resolve(folder.uri.fsPath));
+        void vscode.window.showInformationMessage(`当前工作区目录已初始化 FaFa：${folder.uri.fsPath}`);
+        return;
+      }
+    } catch {
+      // The selected workspace folder has not been initialized yet.
+    }
+
+    const project = await createProject(folder.uri.fsPath);
+    await this.refreshProjects();
+    await this.setActiveProject(project.root);
+    void vscode.window.showInformationMessage(`当前工作区目录已初始化 FaFa：${project.root}`);
+  }
+
+  showOperation(root: string, operation: OperationRecord): void {
+    this.output.appendLine(
+      JSON.stringify(
+        {
+          project: root,
+          ...operation,
+        },
+        null,
+        2,
+      ),
+    );
+    this.output.show(true);
+  }
+
+  reportError(error: unknown, showMessage = true): void {
+    const message = errorText(error);
+    this.output.appendLine(message);
+    if (error instanceof Error && error.stack) this.output.appendLine(error.stack);
+    if (showMessage)
+      void vscode.window.showErrorMessage(message, "查看输出").then((choice) => {
+        if (choice) this.output.show(true);
+      });
+  }
+
+  dispose(): void {
+    this.emitter.dispose();
+  }
+
+  private async withService<T>(root: string, action: (service: FaFaService) => Promise<T> | T): Promise<T> {
+    const service = await FaFaService.open(root, { home: this.home });
+    try {
+      return await action(service);
+    } finally {
+      service.close();
+    }
+  }
+
+  private async setSelectedAccount(root: string, accountId: string): Promise<void> {
+    this.selectedAccounts[root] = accountId;
+    await this.persistSelectedAccounts();
+    this.emitter.fire();
+  }
+
+  private async persistSelectedAccounts(): Promise<void> {
+    await this.context.workspaceState.update(SELECTED_ACCOUNTS_KEY, this.selectedAccounts);
+  }
+
+  private async resolveAccount(argument?: AccountTarget): Promise<AccountConfig | undefined> {
+    if (argument?.kind === "account") return argument.account;
+    const config = await this.listAccounts();
+    const selected = await vscode.window.showQuickPick(
+      config.accounts.map((account) => ({ label: account.name, description: account.id, account })),
+      { placeHolder: "选择公众号账号" },
+    );
+    return selected?.account;
+  }
+
+  private async accountSecret(accountId: string): Promise<string> {
+    const config = await loadUserConfig(this.home);
+    const account = config.accounts.find((candidate) => candidate.id === accountId);
+    if (!account) throw new FaFaError("CREDENTIAL_MISSING", `Account ${accountId} is not configured`);
+    return account.appSecret;
+  }
+
+  private setArticleDiagnostics(target: ArticleTarget, diagnostics: FaFaDiagnostic[]): void {
+    const key = `${target.root}\0${target.articlePath}`;
+    const old = this.articleDiagnostics.get(key) ?? new Map<string, vscode.Diagnostic[]>();
+    const next = new Map<string, vscode.Diagnostic[]>();
+    const fallbackPath = join(target.root, target.articlePath);
+
+    for (const diagnostic of diagnostics) {
+      const file = diagnostic.location?.file ? resolve(target.root, diagnostic.location.file) : fallbackPath;
+      const uri = vscode.Uri.file(file);
+      const line = Math.max(0, (diagnostic.location?.line ?? 1) - 1);
+      const column = Math.max(0, (diagnostic.location?.column ?? 1) - 1);
+      const item = new vscode.Diagnostic(
+        new vscode.Range(line, column, line, column + 1),
+        diagnostic.hint ? `${diagnostic.message}\n${diagnostic.hint}` : diagnostic.message,
+        diagnosticSeverity(diagnostic.severity),
+      );
+      item.code = diagnostic.code;
+      item.source = "FaFa";
+      const uriKey = uri.toString();
+      next.set(uriKey, [...(next.get(uriKey) ?? []), item]);
+    }
+
+    this.articleDiagnostics.set(key, next);
+    this.rebuildDiagnostics(new Set([...old.keys(), ...next.keys()]));
+  }
+
+  private clearProjectDiagnostics(root: string): void {
+    const affected = new Set<string>();
+    for (const [key, diagnostics] of this.articleDiagnostics) {
+      if (!key.startsWith(`${root}\0`)) continue;
+      for (const uri of diagnostics.keys()) affected.add(uri);
+      this.articleDiagnostics.delete(key);
+    }
+    this.rebuildDiagnostics(affected);
+  }
+
+  private rebuildDiagnostics(uris: ReadonlySet<string>): void {
+    for (const uri of uris) {
+      const combined = [...this.articleDiagnostics.values()].flatMap((entry) => entry.get(uri) ?? []);
+      if (combined.length) this.diagnostics.set(vscode.Uri.parse(uri), combined);
+      else this.diagnostics.delete(vscode.Uri.parse(uri));
+    }
+  }
+}

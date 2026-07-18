@@ -1,0 +1,15 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "FaFa: build VS Code extension",
+      "type": "shell",
+      "command": "pnpm --filter fafa-vscode build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": "$tsc",
+      "group": "build"
+    }
+  ]
+}

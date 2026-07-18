@@ -39,6 +39,21 @@ tasks:
     cmds:
       - pnpm --dir apps/desktop dist:mac
 
+  vscode:build:
+    desc: 构建 FaFa VS Code 扩展
+    cmds:
+      - pnpm --filter fafa-vscode build
+
+  vscode:package:
+    desc: 为当前平台生成 FaFa VSIX
+    cmds:
+      - pnpm --dir apps/vscode package
+
+  vscode:verify:
+    desc: 打包并验证 FaFa VSIX、预置主题和原生素材管线
+    cmds:
+      - pnpm --dir apps/vscode package:verify
+
   dev:install:
     desc: 安装开发版 CLI 和 Skill
     cmds:

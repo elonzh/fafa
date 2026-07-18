@@ -1,0 +1,308 @@
+{
+  "name": "fafa-vscode",
+  "displayName": "发发 FaFa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "在 VS Code 中校验、预览并安全投递本地 Markdown 到微信公众号草稿箱",
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "content",
+    "markdown",
+    "wechat",
+    "微信公众号"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/elonzh/fafa.git",
+    "directory": "apps/vscode"
+  },
+  "publisher": "elonzh",
+  "type": "module",
+  "main": "./dist/extension.cjs",
+  "scripts": {
+    "build": "tsup && node scripts/copy-assets.mjs",
+    "package": "pnpm build && node scripts/package.mjs",
+    "package:verify": "pnpm package && node scripts/verify-package.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fafa/application": "workspace:*",
+    "@fafa/config": "workspace:*",
+    "@fafa/domain": "workspace:*",
+    "@fafa/renderer-wechat": "workspace:*",
+    "@fafa/wechat-adapter": "workspace:*",
+    "sharp": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/vscode": "catalog:",
+    "@vscode/vsce": "catalog:",
+    "tsup": "catalog:",
+    "typescript": "catalog:"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "fafa.initializeLibrary",
+        "title": "FaFa: 初始化当前工作区目录",
+        "category": "FaFa",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "fafa.refresh",
+        "title": "FaFa: 刷新",
+        "category": "FaFa",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "fafa.selectProject",
+        "title": "FaFa: 选择工作区目录",
+        "category": "FaFa"
+      },
+      {
+        "command": "fafa.openConfig",
+        "title": "FaFa: 打开工作区配置",
+        "category": "FaFa",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "fafa.openArticle",
+        "title": "FaFa: 打开源文稿",
+        "category": "FaFa"
+      },
+      {
+        "command": "fafa.checkArticle",
+        "title": "FaFa: 校验当前源文稿",
+        "category": "FaFa",
+        "icon": "$(check-all)"
+      },
+      {
+        "command": "fafa.previewArticle",
+        "title": "FaFa: 预览当前源文稿",
+        "category": "FaFa",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "fafa.selectTheme",
+        "title": "FaFa: 设置工作区主题",
+        "category": "FaFa",
+        "icon": "$(symbol-color)"
+      },
+      {
+        "command": "fafa.selectAccount",
+        "title": "FaFa: 选择投递账号",
+        "category": "FaFa"
+      },
+      {
+        "command": "fafa.planDraft",
+        "title": "FaFa: 草稿投递预检",
+        "category": "FaFa",
+        "icon": "$(inspect)"
+      },
+      {
+        "command": "fafa.pushDraft",
+        "title": "FaFa: 投递到公众号草稿箱",
+        "category": "FaFa",
+        "icon": "$(send)"
+      },
+      {
+        "command": "fafa.addAccount",
+        "title": "FaFa: 添加公众号账号",
+        "category": "FaFa",
+        "icon": "$(add)"
+      },
+      {
+        "command": "fafa.editAccount",
+        "title": "FaFa: 编辑公众号账号",
+        "category": "FaFa",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "fafa.probeAccount",
+        "title": "FaFa: 探测公众号能力",
+        "category": "FaFa",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "fafa.removeAccount",
+        "title": "FaFa: 移除公众号账号",
+        "category": "FaFa",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "fafa.showOperation",
+        "title": "FaFa: 查看操作详情",
+        "category": "FaFa"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "fafa",
+          "title": "发发 FaFa",
+          "icon": "media/fafa.svg"
+        }
+      ]
+    },
+    "views": {
+      "fafa": [
+        {
+          "id": "fafa.articles",
+          "name": "源文稿"
+        },
+        {
+          "id": "fafa.accounts",
+          "name": "公众号账号"
+        },
+        {
+          "id": "fafa.operations",
+          "name": "最近操作"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "fafa.initializeLibrary",
+          "when": "view == fafa.articles",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fafa.openConfig",
+          "when": "view == fafa.articles && fafa.hasProjects",
+          "group": "navigation@2"
+        },
+        {
+          "command": "fafa.selectTheme",
+          "when": "view == fafa.articles && fafa.hasProjects",
+          "group": "navigation@3"
+        },
+        {
+          "command": "fafa.refresh",
+          "when": "view == fafa.articles || view == fafa.accounts || view == fafa.operations",
+          "group": "navigation@9"
+        },
+        {
+          "command": "fafa.addAccount",
+          "when": "view == fafa.accounts",
+          "group": "navigation@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "fafa.openConfig",
+          "when": "view == fafa.articles && viewItem == fafa.project",
+          "group": "inline@1"
+        },
+        {
+          "command": "fafa.selectTheme",
+          "when": "view == fafa.articles && viewItem == fafa.project",
+          "group": "fafa@1"
+        },
+        {
+          "command": "fafa.previewArticle",
+          "when": "view == fafa.articles && viewItem == fafa.article",
+          "group": "inline@1"
+        },
+        {
+          "command": "fafa.checkArticle",
+          "when": "view == fafa.articles && viewItem == fafa.article",
+          "group": "fafa@1"
+        },
+        {
+          "command": "fafa.planDraft",
+          "when": "view == fafa.articles && viewItem == fafa.article",
+          "group": "fafa@2"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "view == fafa.articles && viewItem == fafa.article",
+          "group": "fafa@3"
+        },
+        {
+          "command": "fafa.editAccount",
+          "when": "view == fafa.accounts && viewItem == fafa.account",
+          "group": "inline@1"
+        },
+        {
+          "command": "fafa.probeAccount",
+          "when": "view == fafa.accounts && viewItem == fafa.account",
+          "group": "fafa@1"
+        },
+        {
+          "command": "fafa.removeAccount",
+          "when": "view == fafa.accounts && viewItem == fafa.account",
+          "group": "fafa@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "fafa.previewArticle",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "navigation@10"
+        },
+        {
+          "command": "fafa.checkArticle",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "navigation@11"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "fafa.articles",
+        "contents": "当前打开目录尚未初始化 FaFa。\n[初始化当前工作区目录](command:fafa.initializeLibrary)",
+        "when": "!fafa.hasProjects"
+      }
+    ],
+    "configuration": {
+      "title": "FaFa",
+      "properties": {
+        "fafa.autoCheckOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "保存可投递的 Markdown 源文稿时自动校验并更新 Problems。"
+        },
+        "fafa.autoRefreshPreview": {
+          "type": "boolean",
+          "default": true,
+          "description": "保存工作区目录内文件时自动重建已经打开的预览。"
+        },
+        "fafa.home": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "description": "可选的 FaFa 用户配置目录；留空时与 CLI 和桌面端使用同一默认目录。"
+        },
+        "fafa.operationLimit": {
+          "type": "integer",
+          "default": 50,
+          "minimum": 1,
+          "maximum": 500,
+          "description": "最近操作视图显示的最大记录数。"
+        }
+      }
+    }
+  },
+  "activationEvents": [
+    "onView:fafa.accounts",
+    "onView:fafa.articles",
+    "onView:fafa.operations",
+    "workspaceContains:fafa.config.yaml"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "engines": {
+    "vscode": "^1.105.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "不受信任的工作区只能打开源文稿；校验、预览、主题处理和草稿投递需要先信任工作区。"
+    }
+  }
+}
