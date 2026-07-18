@@ -1,0 +1,853 @@
+import type { DraftPushPlan, OperationRecord } from "@fafa/application";
+import type { AccountConfig } from "@fafa/config";
+import type { DraftReceipt } from "@fafa/domain";
+import {
+  ActivityIcon,
+  AlertCircleIcon,
+  CheckCircle2Icon,
+  ExternalLinkIcon,
+  FileTextIcon,
+  FolderOpenIcon,
+  HistoryIcon,
+  LibraryIcon,
+  LoaderCircleIcon,
+  MonitorIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  SaveIcon,
+  SendIcon,
+  SettingsIcon,
+  SmartphoneIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ContentTree, type ContentTreeTarget } from "@/components/content-tree";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import type {
+  ContentLibrarySnapshot,
+  DesktopBuild,
+  ProjectSnapshot,
+  RecentProject,
+  SaveAccountInput,
+  SourceDocument,
+} from "../../shared.js";
+
+const emptyAccount: SaveAccountInput = { id: "", name: "", appId: "", appSecret: "", test: false };
+const DEFAULT_SIDEBAR_WIDTH = 280;
+const MIN_SIDEBAR_WIDTH = 220;
+const MAX_SIDEBAR_WIDTH = 440;
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
+function shortHash(hash: string): string {
+  return hash.slice(0, 10);
+}
+
+function initialSidebarWidth(): number {
+  const stored = Number.parseInt(localStorage.getItem("fafa.sidebarWidth") ?? "", 10);
+  return Number.isFinite(stored)
+    ? Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, stored))
+    : DEFAULT_SIDEBAR_WIDTH;
+}
+
+export function App(): React.JSX.Element {
+  const [project, setProject] = useState<ProjectSnapshot>();
+  const [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
+  const [libraries, setLibraries] = useState<Record<string, ContentLibrarySnapshot>>({});
+  const [accounts, setAccounts] = useState<AccountConfig[]>([]);
+  const [selectedDocument, setSelectedDocument] = useState("");
+  const [selectedAccount, setSelectedAccount] = useState("");
+  const [source, setSource] = useState<SourceDocument>();
+  const [markdown, setMarkdown] = useState("");
+  const [build, setBuild] = useState<DesktopBuild>();
+  const [plan, setPlan] = useState<DraftPushPlan>();
+  const [receipt, setReceipt] = useState<DraftReceipt>();
+  const [operations, setOperations] = useState<OperationRecord[]>([]);
+  const [previewWidth, setPreviewWidth] = useState<360 | 720>(360);
+  const [sidebarWidth, setSidebarWidth] = useState(initialSidebarWidth);
+  const [working, setWorking] = useState("");
+  const [error, setError] = useState("");
+  const [initialized, setInitialized] = useState(false);
+  const [accountPanelOpen, setAccountPanelOpen] = useState(false);
+  const [accountForm, setAccountForm] = useState<SaveAccountInput>(emptyAccount);
+  const changeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const sourceLoadToken = useRef(0);
+
+  const currentDocument = useMemo(
+    () => project?.documents.find((candidate) => candidate.path === selectedDocument),
+    [project, selectedDocument],
+  );
+  const article = useMemo(
+    () => project?.articles.find((candidate) => candidate.path === selectedDocument),
+    [project, selectedDocument],
+  );
+  const dirty = Boolean(source && markdown !== source.markdown);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const projectRoot = project?.root;
+
+  const runBuild = useCallback(async (articlePath: string) => {
+    setWorking("正在重建预览…");
+    setError("");
+    try {
+      const next = await window.fafa.build(articlePath);
+      setBuild(next);
+      setPlan(undefined);
+      setReceipt(undefined);
+    } catch (cause) {
+      setBuild(undefined);
+      setError(errorMessage(cause));
+    } finally {
+      setWorking("");
+    }
+  }, []);
+
+  const inspectRecentProjects = useCallback(
+    async (items: RecentProject[], active?: ContentLibrarySnapshot) => {
+      const inspected = await Promise.allSettled(
+        items.map((item) =>
+          active?.root === item.path ? Promise.resolve(active) : window.fafa.inspectProject(item.path),
+        ),
+      );
+      const next: Record<string, ContentLibrarySnapshot> = {};
+      for (const result of inspected) {
+        if (result.status === "fulfilled") next[result.value.root] = result.value;
+      }
+      setLibraries(next);
+    },
+    [],
+  );
+
+  const openProjectPath = useCallback(
+    async (path: string, automatic = false, documentPath?: string, discardAlreadyConfirmed = false) => {
+      if (
+        !automatic &&
+        !discardAlreadyConfirmed &&
+        dirtyRef.current &&
+        !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换内容库吗？")
+      ) {
+        return;
+      }
+      setWorking(automatic ? "正在恢复上次内容库…" : "正在打开内容库…");
+      setError("");
+      try {
+        const next = await window.fafa.openProject(path);
+        setProject(next);
+        setAccounts(next.accounts);
+        setOperations(next.operations);
+        setSelectedAccount(next.defaultAccount ?? "");
+        setSelectedDocument(
+          next.documents.some((document) => document.path === documentPath)
+            ? (documentPath ?? "")
+            : (next.documents[0]?.path ?? ""),
+        );
+        setBuild(undefined);
+        setPlan(undefined);
+        setReceipt(undefined);
+        const recent = await window.fafa.listRecentProjects();
+        setRecentProjects(recent);
+        void inspectRecentProjects(recent, next);
+      } catch (cause) {
+        const recent = await window.fafa.forgetRecentProject(path);
+        setRecentProjects(recent);
+        void inspectRecentProjects(recent);
+        setError(automatic ? `无法自动打开上次内容库 ${path}：${errorMessage(cause)}` : errorMessage(cause));
+      } finally {
+        setWorking("");
+      }
+    },
+    [inspectRecentProjects],
+  );
+
+  const refreshAccounts = useCallback(async () => {
+    const next = await window.fafa.listAccounts();
+    setAccounts(next.accounts);
+    if (!selectedAccount && next.defaultAccount) setSelectedAccount(next.defaultAccount);
+  }, [selectedAccount]);
+
+  const saveMarkdown = useCallback(async () => {
+    if (!source || markdown === source.markdown) return;
+    setWorking("正在保存 Markdown…");
+    setError("");
+    try {
+      const saved = await window.fafa.saveSource(source.path, markdown, source.revision);
+      setSource(saved);
+      setMarkdown(saved.markdown);
+      if (article) await runBuild(article.path);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWorking("");
+    }
+  }, [article, markdown, runBuild, source]);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const [recent, configuredAccounts] = await Promise.all([
+          window.fafa.listRecentProjects(),
+          window.fafa.listAccounts(),
+        ]);
+        setRecentProjects(recent);
+        setAccounts(configuredAccounts.accounts);
+        if (configuredAccounts.defaultAccount) setSelectedAccount(configuredAccounts.defaultAccount);
+        if (recent[0]) await openProjectPath(recent[0].path, true);
+        else setLibraries({});
+      } catch (cause) {
+        setError(errorMessage(cause));
+      } finally {
+        setInitialized(true);
+      }
+    })();
+  }, [openProjectPath]);
+
+  useEffect(() => {
+    if (!projectRoot || !selectedDocument) {
+      setSource(undefined);
+      setMarkdown("");
+      return;
+    }
+    const token = ++sourceLoadToken.current;
+    setWorking("正在读取 Markdown…");
+    void window.fafa
+      .readSource(selectedDocument)
+      .then((next) => {
+        if (sourceLoadToken.current !== token) return;
+        setSource(next);
+        setMarkdown(next.markdown);
+      })
+      .catch((cause: unknown) => {
+        if (sourceLoadToken.current === token) setError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (sourceLoadToken.current === token) setWorking("");
+      });
+  }, [projectRoot, selectedDocument]);
+
+  useEffect(() => {
+    if (article) void runBuild(article.path);
+    else {
+      setBuild(undefined);
+      setPlan(undefined);
+      setReceipt(undefined);
+    }
+  }, [article, runBuild]);
+
+  useEffect(() => {
+    return window.fafa.onProjectChanged(() => {
+      if (changeTimer.current) clearTimeout(changeTimer.current);
+      changeTimer.current = setTimeout(async () => {
+        try {
+          const next = await window.fafa.refreshProject();
+          setProject(next);
+          setLibraries((current) => ({ ...current, [next.root]: next }));
+          setOperations(next.operations);
+          const nextPath = next.documents.some((item) => item.path === selectedDocument)
+            ? selectedDocument
+            : (next.documents[0]?.path ?? "");
+          if (nextPath !== selectedDocument) {
+            setSelectedDocument(nextPath);
+          } else if (nextPath && !dirtyRef.current) {
+            const nextSource = await window.fafa.readSource(nextPath);
+            setSource(nextSource);
+            setMarkdown(nextSource.markdown);
+          }
+        } catch (cause) {
+          setError(errorMessage(cause));
+        }
+      }, 450);
+    });
+  }, [selectedDocument]);
+
+  useEffect(() => {
+    function handleSaveShortcut(event: KeyboardEvent): void {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void saveMarkdown();
+      }
+    }
+    window.addEventListener("keydown", handleSaveShortcut);
+    return () => window.removeEventListener("keydown", handleSaveShortcut);
+  }, [saveMarkdown]);
+
+  async function chooseProject(): Promise<void> {
+    const path = await window.fafa.chooseProject();
+    if (path) await openProjectPath(path);
+  }
+
+  function selectDocument(path: string): boolean {
+    if (path === selectedDocument) return true;
+    if (dirty && !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换文档吗？")) {
+      return false;
+    }
+    setSelectedDocument(path);
+    return true;
+  }
+
+  function selectTreeTarget(target: ContentTreeTarget): boolean {
+    if (target.projectRoot === project?.root) {
+      return target.documentPath ? selectDocument(target.documentPath) : true;
+    }
+    if (dirty && !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换内容库吗？")) {
+      return false;
+    }
+    void openProjectPath(target.projectRoot, false, target.documentPath, true);
+    return true;
+  }
+
+  function beginSidebarResize(event: React.PointerEvent<HTMLButtonElement>): void {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = sidebarWidth;
+    document.body.classList.add("resizing-sidebar");
+
+    function move(moveEvent: PointerEvent): void {
+      const width = Math.min(
+        MAX_SIDEBAR_WIDTH,
+        Math.max(MIN_SIDEBAR_WIDTH, startWidth + moveEvent.clientX - startX),
+      );
+      setSidebarWidth(width);
+    }
+
+    function finish(): void {
+      document.body.classList.remove("resizing-sidebar");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      setSidebarWidth((width) => {
+        localStorage.setItem("fafa.sidebarWidth", String(width));
+        return width;
+      });
+    }
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish, { once: true });
+  }
+
+  function resizeSidebarWithKeyboard(event: React.KeyboardEvent<HTMLButtonElement>): void {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const delta = event.key === "ArrowLeft" ? -16 : 16;
+    setSidebarWidth((width) => {
+      const next = Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, width + delta));
+      localStorage.setItem("fafa.sidebarWidth", String(next));
+      return next;
+    });
+  }
+
+  async function planDraft(): Promise<void> {
+    if (!article) return;
+    setWorking("正在执行无副作用预检…");
+    setError("");
+    try {
+      setPlan(await window.fafa.planDraft(article.path, selectedAccount || undefined));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWorking("");
+    }
+  }
+
+  async function pushDraft(): Promise<void> {
+    if (!article || !plan || plan.buildHash !== build?.buildHash) return;
+    setWorking("正在推入公众号草稿箱…");
+    setError("");
+    try {
+      const next = await window.fafa.pushDraft(article.path, selectedAccount || undefined);
+      setReceipt(next);
+      setPlan(undefined);
+      setOperations(await window.fafa.listOperations());
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWorking("");
+    }
+  }
+
+  async function saveAccount(): Promise<void> {
+    setWorking("正在保存账号…");
+    setError("");
+    try {
+      await window.fafa.saveAccount(accountForm);
+      setAccountForm(emptyAccount);
+      await refreshAccounts();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWorking("");
+    }
+  }
+
+  async function probeAccount(id: string): Promise<void> {
+    setWorking(`正在探测账号 ${id}…`);
+    setError("");
+    try {
+      const result = await window.fafa.probeAccount(id);
+      setError(result.ok ? `账号 ${id} 的 Token 与草稿接口可用（${result.checkedAt}）` : `账号 ${id} 不可用`);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWorking("");
+    }
+  }
+
+  async function removeConfiguredAccount(id: string): Promise<void> {
+    if (!window.confirm(`确定移除账号 ${id} 及其配置文件凭据吗？`)) return;
+    setWorking(`正在移除账号 ${id}…`);
+    setError("");
+    try {
+      await window.fafa.removeAccount(id);
+      if (selectedAccount === id) setSelectedAccount("");
+      await refreshAccounts();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWorking("");
+    }
+  }
+
+  async function openSource(): Promise<void> {
+    if (!selectedDocument) return;
+    try {
+      await window.fafa.openSource(selectedDocument);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }
+
+  return (
+    <main
+      className="grid h-full min-h-0 overflow-hidden bg-background text-foreground"
+      style={{ gridTemplateColumns: `${sidebarWidth}px 4px minmax(0, 1fr)` }}
+    >
+      <aside className="relative flex min-h-0 flex-col bg-muted/30">
+        <div className="app-drag flex h-12 shrink-0 items-center justify-between pb-1 pl-20 pr-3 pt-2">
+          <div className="flex items-center gap-2">
+            <div className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <SendIcon className="size-3.5" />
+            </div>
+            <strong className="text-sm font-semibold">FaFa</strong>
+          </div>
+          <Button
+            className="app-no-drag"
+            variant="ghost"
+            size="icon-sm"
+            title="打开内容库"
+            onClick={() => void chooseProject()}
+          >
+            <PlusIcon />
+          </Button>
+        </div>
+
+        <div className="flex h-9 shrink-0 items-center px-3">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            内容库
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 px-1 pb-2">
+          {recentProjects.length ? (
+            <ContentTree
+              projects={recentProjects}
+              libraries={libraries}
+              activeRoot={project?.root}
+              selectedPath={selectedDocument}
+              onSelect={selectTreeTarget}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center px-5 text-center text-xs leading-5 text-muted-foreground">
+              点击 ＋ 打开内容库
+            </div>
+          )}
+        </div>
+
+        {accountPanelOpen && (
+          <Card className="absolute bottom-14 left-2 right-2 z-50 max-h-[70%] overflow-hidden shadow-xl">
+            <CardHeader className="flex flex-row items-center justify-between py-2">
+              <CardTitle className="text-sm">公众号账号</CardTitle>
+              <Button variant="ghost" size="icon-sm" onClick={() => setAccountPanelOpen(false)}>
+                <XIcon />
+              </Button>
+            </CardHeader>
+            <ScrollArea className="min-h-0">
+              <CardContent className="max-h-[480px] space-y-3">
+                {accounts.map((item) => (
+                  <div className="rounded-md border p-2" key={item.id}>
+                    <div className="truncate text-xs font-medium">{item.name}</div>
+                    <div className="truncate text-[11px] text-muted-foreground">
+                      {item.id} · {item.appId}
+                    </div>
+                    <div className="mt-2 flex gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => void probeAccount(item.id)}>
+                        <ActivityIcon />
+                        探测
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => void removeConfiguredAccount(item.id)}
+                      >
+                        <Trash2Icon />
+                        移除
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                <div className="space-y-2 border-t pt-3">
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="账号 ID"
+                    value={accountForm.id}
+                    onChange={(event) => setAccountForm({ ...accountForm, id: event.target.value })}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="显示名称"
+                    value={accountForm.name}
+                    onChange={(event) => setAccountForm({ ...accountForm, name: event.target.value })}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="微信 AppID"
+                    value={accountForm.appId}
+                    onChange={(event) => setAccountForm({ ...accountForm, appId: event.target.value })}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    type="password"
+                    placeholder="AppSecret（保存到本地）"
+                    value={accountForm.appSecret ?? ""}
+                    onChange={(event) => setAccountForm({ ...accountForm, appSecret: event.target.value })}
+                  />
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      className="size-4 rounded border-input accent-primary"
+                      checked={accountForm.test}
+                      onChange={(event) => setAccountForm({ ...accountForm, test: event.target.checked })}
+                    />
+                    测试账号
+                  </label>
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    disabled={
+                      !accountForm.id || !accountForm.name || !accountForm.appId || !accountForm.appSecret
+                    }
+                    onClick={() => void saveAccount()}
+                  >
+                    保存账号
+                  </Button>
+                </div>
+              </CardContent>
+            </ScrollArea>
+          </Card>
+        )}
+
+        <div className="flex shrink-0 items-center gap-1 border-t bg-background p-2">
+          <Select
+            value={selectedAccount || "__auto"}
+            onValueChange={(value) => setSelectedAccount(value === "__auto" ? "" : value)}
+          >
+            <SelectTrigger className="min-w-0 flex-1">
+              <SelectValue placeholder="选择公众号账号" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__auto">使用默认公众号账号</SelectItem>
+              {accounts.map((item) => (
+                <SelectItem value={item.id} key={item.id}>
+                  {item.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            variant={accountPanelOpen ? "secondary" : "ghost"}
+            size="icon"
+            title="管理公众号账号"
+            onClick={() => setAccountPanelOpen((open) => !open)}
+          >
+            <SettingsIcon />
+          </Button>
+        </div>
+      </aside>
+
+      <button
+        type="button"
+        className="sidebar-resizer"
+        aria-label="调整侧边栏宽度"
+        title={`侧边栏宽度 ${sidebarWidth} 像素`}
+        onPointerDown={beginSidebarResize}
+        onKeyDown={resizeSidebarWithKeyboard}
+      />
+
+      <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+        {error && (
+          <output className={`notice ${error.startsWith("账号 ") ? "notice-success" : "notice-error"}`}>
+            {error.startsWith("账号 ") ? <CheckCircle2Icon /> : <AlertCircleIcon />}
+            <span>{error}</span>
+            <Button variant="ghost" size="icon-sm" onClick={() => setError("")} aria-label="关闭提示">
+              <XIcon />
+            </Button>
+          </output>
+        )}
+
+        {working && (
+          <div className="working-indicator">
+            <LoaderCircleIcon className="animate-spin" />
+            {working}
+          </div>
+        )}
+
+        {!initialized ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">
+            <LoaderCircleIcon className="mr-2 size-4 animate-spin" />
+            正在载入内容库
+          </div>
+        ) : !project ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/20 p-8">
+            <div className="max-w-md text-center">
+              <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <LibraryIcon className="size-6" />
+              </div>
+              <h1 className="text-lg font-semibold">打开内容库开始写作</h1>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                内容库会平铺在左侧。选择任意 Markdown 后，可直接编辑并查看微信预览。
+              </p>
+              <Button className="mt-5" onClick={() => void chooseProject()}>
+                <FolderOpenIcon />
+                打开内容库
+              </Button>
+            </div>
+          </div>
+        ) : !currentDocument ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">
+            从左侧目录树选择 Markdown 文档
+          </div>
+        ) : (
+          <>
+            <div className="app-drag flex h-12 shrink-0 items-center justify-between gap-4 border-b px-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate text-sm font-medium">{currentDocument.path}</span>
+                  {currentDocument.publishable ? (
+                    <Badge variant="secondary">公众号文章</Badge>
+                  ) : (
+                    <Badge variant="outline">共享文档</Badge>
+                  )}
+                  {dirty && <Badge variant="destructive">未保存</Badge>}
+                </div>
+              </div>
+              <div className="app-no-drag flex shrink-0 items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="用外部编辑器打开"
+                  onClick={() => void openSource()}
+                >
+                  <ExternalLinkIcon />
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={!dirty}
+                  title="保存 Markdown（⌘S）"
+                  onClick={() => void saveMarkdown()}
+                >
+                  <SaveIcon />
+                  保存
+                </Button>
+              </div>
+            </div>
+
+            <div className="workbench-grid min-h-0 flex-1 bg-border">
+              <section className="editor-pane flex min-h-0 flex-col bg-background">
+                <div className="flex h-10 shrink-0 items-center justify-between border-b px-3">
+                  <span className="text-xs font-medium">Markdown</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {markdown.length.toLocaleString()} 字符
+                  </span>
+                </div>
+                <Textarea
+                  aria-label="Markdown 编辑器"
+                  className="markdown-editor min-h-0 flex-1 resize-none rounded-none border-0 shadow-none focus-visible:border-0 focus-visible:ring-0"
+                  value={markdown}
+                  spellCheck={false}
+                  onChange={(event) => setMarkdown(event.target.value)}
+                />
+              </section>
+
+              <section className="preview-pane flex min-h-0 flex-col bg-background">
+                <div className="flex h-10 shrink-0 items-center justify-between border-b px-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium">微信预览</span>
+                    {build && (
+                      <span className="text-[11px] text-muted-foreground">{shortHash(build.buildHash)}</span>
+                    )}
+                  </div>
+                  <div className="flex rounded-md bg-muted p-0.5">
+                    <Button
+                      variant={previewWidth === 360 ? "secondary" : "ghost"}
+                      size="sm"
+                      className="h-7"
+                      onClick={() => setPreviewWidth(360)}
+                    >
+                      <SmartphoneIcon />
+                    </Button>
+                    <Button
+                      variant={previewWidth === 720 ? "secondary" : "ghost"}
+                      size="sm"
+                      className="h-7"
+                      onClick={() => setPreviewWidth(720)}
+                    >
+                      <MonitorIcon />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7"
+                      disabled={!article}
+                      title="重建预览"
+                      onClick={() => article && void runBuild(article.path)}
+                    >
+                      <RefreshCwIcon />
+                    </Button>
+                  </div>
+                </div>
+                <div className="preview-stage min-h-0 flex-1">
+                  {build ? (
+                    <iframe
+                      title="微信文章预览"
+                      sandbox=""
+                      srcDoc={build.previewHtml}
+                      style={{ width: previewWidth }}
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center px-8 text-center text-sm leading-6 text-muted-foreground">
+                      {currentDocument.publishable
+                        ? "正在生成微信预览…"
+                        : "共享文档没有文章元信息，可在文章中通过 Obsidian 块引用使用。"}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <div className="inspector-grid min-h-0 bg-muted/20 p-2">
+                <Card className="min-h-0 overflow-hidden">
+                  <CardHeader className="flex h-10 shrink-0 flex-row items-center justify-between py-0">
+                    <CardTitle className="flex items-center gap-2 text-xs">
+                      <AlertCircleIcon className="size-3.5 text-muted-foreground" />
+                      构建问题
+                    </CardTitle>
+                    <Badge variant={build?.diagnostics.length ? "destructive" : "secondary"}>
+                      {build?.diagnostics.length ?? 0}
+                    </Badge>
+                  </CardHeader>
+                  <ScrollArea className="min-h-0 flex-1">
+                    <CardContent className="space-y-2 p-2">
+                      {build?.diagnostics.length ? (
+                        build.diagnostics.map((item) => (
+                          <div
+                            className={`rounded-md border p-2 text-xs diagnostic-${item.severity}`}
+                            key={JSON.stringify([item.code, item.message, item.location])}
+                          >
+                            <div className="font-medium">{item.code}</div>
+                            <p className="mt-1 leading-4 text-muted-foreground">{item.message}</p>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="p-1 text-xs text-muted-foreground">
+                          {currentDocument.publishable ? "当前构建没有发现问题。" : "共享文档无需单独构建。"}
+                        </p>
+                      )}
+                    </CardContent>
+                  </ScrollArea>
+                </Card>
+
+                <Card className="min-h-0 overflow-hidden">
+                  <CardHeader className="flex h-10 shrink-0 flex-row items-center justify-between py-0">
+                    <CardTitle className="flex items-center gap-2 text-xs">
+                      <SendIcon className="size-3.5 text-muted-foreground" />
+                      草稿交付
+                    </CardTitle>
+                    <span className="text-[10px] text-muted-foreground">不会正式发布</span>
+                  </CardHeader>
+                  <CardContent className="space-y-2 p-2">
+                    <div className="grid grid-cols-2 gap-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!build || dirty}
+                        onClick={() => void planDraft()}
+                      >
+                        1. 预检
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={!plan || plan.buildHash !== build?.buildHash || dirty}
+                        onClick={() => void pushDraft()}
+                      >
+                        2. 推入草稿
+                      </Button>
+                    </div>
+                    {dirty && <p className="text-[11px] text-amber-700">保存 Markdown 后才能交付。</p>}
+                    {plan && (
+                      <p className="text-[11px] text-blue-700">
+                        {plan.action === "create" ? "新建" : "更新"} · 上传 {plan.uploads} · 复用{" "}
+                        {plan.reusedUploads}
+                      </p>
+                    )}
+                    {receipt && (
+                      <p className="break-all text-[11px] text-emerald-700">
+                        {receipt.action === "created" ? "已创建" : "已更新"} {receipt.mediaId}
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="min-h-0 overflow-hidden">
+                  <CardHeader className="flex h-10 shrink-0 flex-row items-center justify-between py-0">
+                    <CardTitle className="flex items-center gap-2 text-xs">
+                      <HistoryIcon className="size-3.5 text-muted-foreground" />
+                      最近操作
+                    </CardTitle>
+                    <Badge variant="secondary">{operations.length}</Badge>
+                  </CardHeader>
+                  <ScrollArea className="min-h-0 flex-1">
+                    <CardContent className="divide-y p-0">
+                      {operations.slice(0, 8).map((item) => (
+                        <div className="flex items-center gap-2 px-3 py-1.5" key={item.id}>
+                          <span
+                            className={`size-2 shrink-0 rounded-full operation-${item.status}`}
+                            aria-label={item.status}
+                          />
+                          <div className="min-w-0">
+                            <div className="truncate text-[11px] font-medium">{item.type}</div>
+                            <div className="text-[10px] text-muted-foreground">
+                              {new Date(item.startedAt).toLocaleString()}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                      {!operations.length && (
+                        <p className="px-3 py-2 text-xs text-muted-foreground">暂无远端操作。</p>
+                      )}
+                    </CardContent>
+                  </ScrollArea>
+                </Card>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+    </main>
+  );
+}

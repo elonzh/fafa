@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="500" viewBox="0 0 900 500" role="img" aria-labelledby="title desc">
+  <title id="title">FaFa 与 Obsidian 内容流程</title>
+  <desc id="desc">Obsidian 笔记经 FaFa 转换为微信公众号草稿</desc>
+  <rect width="900" height="500" rx="36" fill="#f4f0e8" />
+  <rect x="64" y="76" width="772" height="348" rx="28" fill="#fff" stroke="#d6cbb8" stroke-width="4" />
+  <text x="450" y="210" fill="#2b2924" font-family="sans-serif" font-size="58" font-weight="700" text-anchor="middle">FaFa × Obsidian</text>
+  <text x="450" y="292" fill="#725f45" font-family="sans-serif" font-size="30" text-anchor="middle">Markdown → 微信草稿</text>
+</svg>

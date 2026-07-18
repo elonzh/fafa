@@ -1,0 +1,186 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createProject, upsertAccount } from "@fafa/config";
+import type { WechatCapabilityProbe, WechatDraftClient, WechatUploadResult } from "@fafa/wechat-client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FaFaService, FaFaStateStore } from "./index.js";
+
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lPccvwAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+class FakeWechatClient implements WechatDraftClient {
+  readonly uploadPermanentImage = vi.fn(
+    async (): Promise<WechatUploadResult> => ({
+      mediaId: `asset-${this.uploadPermanentImage.mock.calls.length}`,
+      url: `https://mmbiz.qpic.cn/asset-${this.uploadPermanentImage.mock.calls.length}`,
+    }),
+  );
+  readonly createDraft = vi.fn(async (): Promise<string> => "draft-1");
+  readonly updateDraft = vi.fn(async (): Promise<void> => undefined);
+  readonly probeDraftCapability = vi.fn(
+    async (): Promise<WechatCapabilityProbe> => ({
+      ok: true,
+      draftApi: true,
+      checkedAt: new Date().toISOString(),
+    }),
+  );
+}
+
+const temporaryDirectories: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true })));
+});
+
+async function fixture(): Promise<{ root: string }> {
+  const root = await mkdtemp(join(tmpdir(), "fafa-application-"));
+  temporaryDirectories.push(root);
+  await createProject(root);
+  const contentDir = join(root, "content");
+  await mkdir(join(contentDir, "hello"), { recursive: true });
+  await writeFile(join(contentDir, "hello", "cover.png"), TINY_PNG);
+  await writeFile(
+    join(contentDir, "hello.md"),
+    "---\nid: hello\ntitle: Hello WeChat\ncomments:\n  open: false\n  fansOnly: false\n---\n# Hello\n\n![cover](./hello/cover.png)\n",
+  );
+  return { root };
+}
+
+describe("FaFaService", () => {
+  it("builds a self-contained preview and plans an initial draft", async () => {
+    const { root } = await fixture();
+    const wechat = new FakeWechatClient();
+    const service = await FaFaService.open(root, { wechat, home: join(root, ".home") });
+
+    const build = await service.build("content/hello.md");
+    const plan = await service.planDraftPush("content/hello.md", "main");
+
+    expect(service.state.path).toBe(join(root, ".fafa", "state.json"));
+    expect(build.metadata.title).toBe("Hello WeChat");
+    expect(build.previewHtml).toContain("data:image/png;base64,");
+    expect(plan).toMatchObject({ articleId: "hello", accountId: "main", action: "create", uploads: 2 });
+    service.close();
+  });
+
+  it("builds a publishable note directly from an Obsidian vault", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-obsidian-service-"));
+    temporaryDirectories.push(root);
+    await mkdir(join(root, ".obsidian"));
+    await createProject(root);
+    await writeFile(join(root, "cover.png"), TINY_PNG);
+    await writeFile(join(root, "关注.md"), "欢迎关注 FaFa。 ^follow\n");
+    await writeFile(
+      join(root, "公众号文章.md"),
+      "---\nid: obsidian-post\ntitle: Obsidian 文章\ncomments:\n  open: false\n  fansOnly: false\n---\n# 正文\n\n![[关注#^follow]]\n\n![[cover.png]]\n",
+    );
+    const service = await FaFaService.open(root, {
+      wechat: new FakeWechatClient(),
+      home: join(root, ".home"),
+    });
+
+    const [articles, build] = await Promise.all([service.listArticles(), service.build("公众号文章.md")]);
+
+    expect(articles).toMatchObject([{ id: "obsidian-post", path: "公众号文章.md" }]);
+    expect(build.previewHtml).toContain("欢迎关注 FaFa");
+    expect(build.previewHtml).toContain("data:image/png;base64,");
+    service.close();
+  });
+
+  it("reuses account-independent metadata while tracking deliveries per account", async () => {
+    const { root } = await fixture();
+    const wechat = new FakeWechatClient();
+    const home = join(root, ".home");
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "Main",
+        appId: "wx-test",
+        appSecret: "secret",
+        test: true,
+      },
+      home,
+    );
+    await upsertAccount(
+      {
+        id: "second",
+        platform: "wechat",
+        name: "Second",
+        appId: "wx-second",
+        appSecret: "secret-2",
+        test: true,
+      },
+      home,
+    );
+    const service = await FaFaService.open(root, {
+      wechat,
+      home,
+    });
+
+    const first = await service.pushDraft("content/hello.md", "main");
+    const second = await service.pushDraft("content/hello.md", "main");
+    const otherAccount = await service.pushDraft("content/hello.md", "second");
+
+    expect(first.action).toBe("created");
+    expect(second.action).toBe("updated");
+    expect(otherAccount).toMatchObject({ accountId: "second", action: "created" });
+    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(4);
+    expect(wechat.createDraft).toHaveBeenCalledTimes(2);
+    expect(wechat.updateDraft).toHaveBeenCalledTimes(1);
+    expect(service.state.listOperations()).toHaveLength(3);
+    service.close();
+  });
+});
+
+describe("FaFaStateStore", () => {
+  it("records operations in readable JSON", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-state-"));
+    temporaryDirectories.push(root);
+    const path = join(root, "state.json");
+    const state = new FaFaStateStore(path);
+    try {
+      state.startOperation({ id: "op-1", type: "render", articleId: "article" });
+      state.finishOperation("op-1");
+      expect(state.listOperations()).toMatchObject([{ id: "op-1", status: "succeeded" }]);
+      expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({
+        version: 1,
+        operations: [{ id: "op-1", status: "succeeded" }],
+      });
+    } finally {
+      state.close();
+    }
+  });
+
+  it("upserts draft and asset mappings", () => {
+    const state = new FaFaStateStore(":memory:");
+    try {
+      state.saveDraftDelivery({
+        operationId: "op-1",
+        articleId: "article",
+        platform: "wechat",
+        accountId: "main",
+        mediaId: "media-1",
+        buildHash: "hash-1",
+        action: "created",
+        deliveredAt: "2026-07-15T00:00:00.000Z",
+      });
+      expect(state.getDraftDelivery("article", "wechat", "main")?.mediaId).toBe("media-1");
+
+      state.saveAssetUpload({
+        accountId: "main",
+        hash: "asset-hash",
+        purpose: "inline",
+        transformKey: "original",
+        mediaId: "asset-media",
+        url: "https://mmbiz.qpic.cn/image",
+        createdAt: "2026-07-15T00:00:00.000Z",
+      });
+      expect(state.getAssetUpload("main", "asset-hash", "inline", "original")?.url).toContain("qpic");
+    } finally {
+      state.close();
+    }
+  });
+});

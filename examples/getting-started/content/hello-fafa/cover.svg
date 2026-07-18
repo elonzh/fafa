@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">发发的本地优先内容流程</title>
+  <desc id="desc">从 Markdown 经由发发进入微信公众号草稿</desc>
+  <rect width="1200" height="630" fill="#f4f0e8"/>
+  <rect x="78" y="72" width="1044" height="486" rx="42" fill="#fffaf2" stroke="#d9cfc0" stroke-width="3"/>
+  <rect x="126" y="124" width="118" height="118" rx="34" fill="#bd4b35"/>
+  <text x="185" y="204" text-anchor="middle" fill="#ffffff" font-family="serif" font-size="68">发</text>
+  <text x="284" y="176" fill="#2b2924" font-family="sans-serif" font-size="54" font-weight="700">发发 FaFa</text>
+  <text x="284" y="222" fill="#756e63" font-family="sans-serif" font-size="25">Local Markdown → WeChat draft</text>
+  <g font-family="sans-serif" font-size="24" text-anchor="middle">
+    <rect x="128" y="342" width="246" height="94" rx="22" fill="#ece6db"/>
+    <text x="251" y="398" fill="#3a3731">Markdown + 图片</text>
+    <path d="M390 389h112" stroke="#bd4b35" stroke-width="8" stroke-linecap="round"/>
+    <path d="m484 372 20 17-20 17" fill="none" stroke="#bd4b35" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="518" y="342" width="164" height="94" rx="22" fill="#bd4b35"/>
+    <text x="600" y="398" fill="#ffffff">发发</text>
+    <path d="M698 389h112" stroke="#bd4b35" stroke-width="8" stroke-linecap="round"/>
+    <path d="m792 372 20 17-20 17" fill="none" stroke="#bd4b35" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="828" y="342" width="246" height="94" rx="22" fill="#e4efe9"/>
+    <text x="951" y="398" fill="#295e4b">公众号草稿</text>
+  </g>
+  <text x="600" y="510" text-anchor="middle" fill="#8a8174" font-family="sans-serif" font-size="20">本地内容是权威来源 · 正式发布由人工完成</text>
+</svg>

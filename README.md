@@ -1,2 +1,455 @@
-# fafa
-发发自媒体工具箱
+# 发发 FaFa
+
+发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
+
+它同时提供 CLI、Codex Skill 和 Electron 桌面端。三者复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。macOS 发行版把 GUI 和 CLI 放在同一个 `FaFa.app` 中；终端命令与桌面窗口使用同一个 Electron 可执行文件。
+
+> 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
+
+## 当前能力
+
+- 发现内容库中在 front matter 声明文章标题的普通 Markdown 笔记。
+- 解析 Markdown/GFM，拒绝原始 HTML、越界素材路径和不安全图片地址。
+- 展开 Obsidian 整篇、标题、块和图片嵌入，并把内部链接安全降级为可读文字。
+- 处理文章图片、共享图片和 HTTPS 远程图片；按需转码、压缩并以内容哈希缓存。
+- 使用 CSS 主题渲染并在构建期转为全内联微信公众号 HTML，提供 6 个预置主题和项目自定义 CSS。
+- 生成包含 data URL 图片的离线 HTML 预览。
+- 探测微信公众号 Token 与草稿接口能力。
+- 上传图片素材，首次创建草稿，后续原位更新由发发记录的同一草稿。
+- 用构建哈希阻止“构建后内容已经变化”时继续投递。
+- 通过 CLI JSON 协议、Codex Skill 或 Electron 桌面界面操作。
+
+共享 Markdown 片段使用 Obsidian 嵌入语法，并参与最终构建哈希；片段发生变化后，下一次构建和投递预检会得到新的结果。
+
+```mermaid
+flowchart LR
+  SOURCE["Markdown front matter、正文与素材"] --> CHECK["离线校验"]
+  CHECK --> RENDER["微信 HTML 与本地预览"]
+  RENDER --> PLAN["草稿投递预检"]
+  PLAN -->|"用户明确确认"| PUSH["创建或原位更新草稿"]
+  PUSH --> REVIEW["公众号后台人工审核与发布"]
+```
+
+## 环境要求
+
+- macOS（桌面端首要支持平台；核心文件格式保持跨平台）
+- Node.js 22.12 或更高版本
+- pnpm 11
+- 一个具备草稿与素材接口权限的微信公众号测试账号，用于远端能力
+
+离线 `check` 和 `render` 不需要微信账号或网络。
+
+## 快速开始
+
+安装依赖并检查仓库：
+
+```sh
+pnpm install
+pnpm check
+```
+
+仓库自带一个可离线构建的示例项目：
+
+```sh
+pnpm fafa --project examples/getting-started articles
+pnpm fafa --project examples/getting-started check content/hello-fafa.md
+pnpm fafa --project examples/getting-started render content/hello-fafa.md
+```
+
+另一个示例目录本身就是 Obsidian vault，覆盖普通笔记、共享块和图片嵌入：
+
+```sh
+pnpm fafa --project examples/obsidian-vault articles
+pnpm fafa --project examples/obsidian-vault check "文章/Obsidian 示例.md"
+pnpm fafa --project examples/obsidian-vault render "文章/Obsidian 示例.md"
+```
+
+预览将写入：
+
+```text
+examples/getting-started/.fafa/previews/hello-fafa.html
+```
+
+初始化自己的项目：
+
+```sh
+pnpm fafa init /path/to/my-content
+```
+
+在项目目录中创建文章后，使用相同的 `check`、`render` 和 `draft push` 命令。安装为独立 CLI 后可把示例里的 `pnpm fafa` 直接替换成 `fafa`。
+
+### 安装开发版本
+
+完成 `pnpm install` 并安装 [Task](https://taskfile.dev/) 后，可将当前仓库的 CLI 和 Skill 以符号链接方式安装到用户目录：
+
+```sh
+task dev:install
+```
+
+该任务会构建 CLI，并创建以下链接：
+
+```text
+~/.local/bin/fafa       -> apps/cli/dist/bin.js
+~/.agents/skills/fafa   -> skills/fafa
+```
+
+确保 `~/.local/bin` 已加入 `PATH`。源码更新后，运行 `task cli:build` 即可更新 CLI；Skill 直接指向仓库，无需重新安装。卸载时运行：
+
+```sh
+task dev:uninstall
+```
+
+也可以单独管理两部分：
+
+```sh
+task dev:install:cli
+task dev:uninstall:cli
+task dev:install:skill
+task dev:uninstall:skill
+```
+
+安装和卸载任务不会覆盖或删除同名的普通文件，也不会删除指向其它位置的符号链接。
+
+`task dev:install` 面向源码开发的快速循环，只构建独立 CLI。要验证用户最终拿到的 GUI/CLI 统一包，使用下文的 `task desktop:verify`。
+
+## 内容结构
+
+```text
+my-content/
+├── fafa.config.yaml
+├── themes/
+│   └── brand.css                 # 可选的项目主题
+├── shared/                       # 可选的项目级共享图片
+└── content/
+    ├── my-article.md             # 正文与账号无关的文章元信息
+    └── my-article/
+        ├── cover.png
+        └── diagram.svg
+```
+
+项目配置：
+
+```yaml
+version: 1
+contentDir: content
+defaults:
+  theme: default
+  author: 作者名
+```
+
+标题、作者、摘要、封面、原文链接、评论设置和单篇主题都保存在 Markdown front matter：
+
+```markdown
+---
+id: my-article
+title: 微信文章标题
+author: 作者名
+cover: ./my-article/cover.png
+summary: 显示在分享卡片和草稿列表中的摘要
+sourceUrl: https://example.com/original
+comments:
+  open: false
+  fansOnly: false
+theme: default
+---
+
+# 正文标题
+
+![示意图](./my-article/diagram.svg)
+```
+
+文章元信息描述文章本身，不得包含 `account`、`accountId` 或 `accounts`。同一篇文章可以在投递时选择不同公众号账号，所有账号使用同一份正文和元信息；草稿回执、素材缓存和远端 ID 仍由 FaFa 在内部状态中按账号隔离。
+
+## CSS 主题
+
+FaFa 内置 6 个主题：`default`（经典蓝）、`minimal`（极简黑白）、`warm`（暖橙人文）、`tech`（科技青）、`elegant`（雅致金棕）和 `green`（自然绿）。通过 CLI 查看并设置项目默认主题：
+
+```sh
+fafa theme list
+fafa --project /path/to/project theme set --preset tech
+```
+
+自定义主题是项目内的普通 CSS 文件。设置后，`fafa.config.yaml` 的 `defaults.theme` 保存项目相对路径；文章 front matter 中的 `theme` 可覆盖项目默认值：
+
+```sh
+fafa --project /path/to/project theme set --file themes/brand.css
+```
+
+CSS 直接面向渲染阶段的稳定语义 class，可使用层级、相邻元素、属性选择器和 CSS 自定义属性：
+
+```css
+.fafa-article {
+  --brand: #7c3aed;
+  color: #29213a;
+}
+
+.fafa-heading-2 {
+  border-left: 4px solid var(--brand);
+  color: #5b21b6;
+}
+
+.fafa-heading-2 + .fafa-paragraph {
+  margin-top: 0.75em;
+}
+
+.fafa-paragraph span[leaf] {
+  text-decoration-color: var(--brand);
+}
+```
+
+主要选择器包括 `.fafa-article`、`.fafa-paragraph`、`.fafa-heading-1` 至 `.fafa-heading-6`、`.fafa-quote`、`.fafa-code-block`、`.fafa-inline-code`、`.fafa-list`、`.fafa-link`、`.fafa-image`、`.fafa-table` 和 `.fafa-table-cell`。完整示例见 [`examples/getting-started/themes/brand.css`](./examples/getting-started/themes/brand.css)。
+
+构建时会应用 CSS 级联、解析自定义属性、把结果写入每个元素的 `style`，再移除临时 class 并运行微信硬规则校验。主题文件必须位于项目内；由于最终结果必须完全内联，`@import`、媒体查询、字体与动画 at-rule、外部 `url()`、固定定位和 Grid 会作为配置错误拒绝。
+
+## Obsidian vault
+
+Obsidian vault 是本地 Markdown 文件夹，FaFa 内容库可以直接使用同一个目录。在已有 `.obsidian/` 的目录运行 `fafa init` 时，FaFa 自动把 `contentDir` 设为 `.`，不会修改已有笔记或 Obsidian 配置。
+
+普通 Obsidian 笔记在 front matter 声明非空 `title` 后即成为 FaFa 文章；没有文章标题的其它笔记仍可作为共享片段，但不会出现在文章列表：
+
+```text
+my-vault/
+├── .obsidian/
+├── .fafa/                              # FaFa 预览、缓存与状态
+├── fafa.config.yaml
+├── 文章/
+│   ├── 我的文章.md
+│   └── cover.png
+└── 共享片段/
+    └── 关注引导.md
+```
+
+支持的 Obsidian 语法：
+
+```markdown
+![[共享片段/关注引导]]
+![[共享片段/关注引导#关注我们]]
+![[共享片段/关注引导#^follow-us]]
+![[cover.png|封面图]]
+
+参见 [[选题方法|延伸阅读]]。
+```
+
+- 整篇、标题和块嵌入会在渲染前递归展开，并检测缺失、歧义和循环引用。
+- 图片嵌入会转为 FaFa 素材，路径仍限制在 vault 根目录内。
+- 普通内部链接无法在微信中跳转到本地笔记，因此保留别名或标题文字，不生成失效链接。
+
+## CLI
+
+所有命令都接受全局参数 `--project <path>`、`--home <path>` 和 `--json`。使用 `--json` 时，stdout 只输出一个稳定协议对象，诊断写入 stderr。
+
+| 命令                                  | 作用                    | 网络/副作用      |
+| ------------------------------------- | ----------------------- | ---------------- |
+| `fafa init [directory]`               | 初始化项目              | 只写本地文件     |
+| `fafa articles`                       | 列出源文稿              | 离线，不调用平台 |
+| `fafa theme list/set`                 | 查看或设置 CSS 主题     | 离线，写项目配置 |
+| `fafa check <article>`                | 校验并构建              | 完全离线         |
+| `fafa render <article>`               | 写出本地 HTML 预览      | 完全离线         |
+| `fafa draft push <article> --dry-run` | 列出创建/更新与素材计划 | 无远端调用       |
+| `fafa draft push <article>`           | 创建或更新平台草稿      | 写微信草稿与素材 |
+| `fafa operations`                     | 查看本地操作记录        | 离线只读         |
+| `fafa account add/list/remove/probe`  | 管理账号和探测权限      | `probe` 调用微信 |
+
+从 stdin 检查或渲染时，必须用 `--source-path` 指向内容库中已有的源文稿；FaFa 使用它确定素材基准和文章身份，但正文与 front matter 取自 stdin：
+
+```sh
+generate-article | fafa --project /path/to/project --json check - \
+  --source-path /path/to/project/content/my-article.md
+```
+
+稳定退出码：
+
+| 退出码 | 含义                         |
+| ------ | ---------------------------- |
+| `0`    | 成功                         |
+| `2`    | 命令用法、项目或配置错误     |
+| `3`    | 内容校验、素材或过期构建错误 |
+| `4`    | 账号或凭据缺失               |
+| `5`    | 微信接口或草稿交付失败       |
+| `1`    | 未分类的内部错误             |
+
+## 微信账号与凭据
+
+AppID 与 AppSecret 一起保存在 FaFa 用户配置目录的 `config.json`。FaFa 原子写入该文件并使用 `0600` 权限；`account list`、CLI JSON 和桌面 IPC 返回值始终移除 AppSecret。
+
+为避免 Secret 出现在 shell 历史中，CLI 从指定环境变量读取一次，然后写入配置：
+
+```sh
+export WECHAT_SECRET='replace-me'
+fafa account add --id main --name 主账号 --app-id wx123 \
+  --app-secret-env WECHAT_SECRET
+unset WECHAT_SECRET
+```
+
+用户配置结构如下：
+
+```json
+{
+  "version": 1,
+  "defaultAccount": "main",
+  "accounts": [
+    {
+      "id": "main",
+      "platform": "wechat",
+      "name": "主账号",
+      "appId": "wx123",
+      "appSecret": "replace-me",
+      "test": false
+    }
+  ]
+}
+```
+
+默认位置在 macOS 的 `~/Library/Application Support/fafa/config.json`；可用全局参数 `--home` 或环境变量 `FAFA_HOME` 指定其它用户配置目录。该文件包含明文 AppSecret，不应提交到内容库或 Git。
+
+先做只读探针，再做草稿预检和投递：
+
+```sh
+fafa --json account probe main
+fafa --json --project /path/to/project draft push content/my-article.md --account main --dry-run
+fafa --json --project /path/to/project draft push content/my-article.md --account main
+```
+
+微信账号类型、认证状态、接口权限和 IP 白名单会影响真实结果；请优先用测试账号验证。
+
+### 真实微信集成测试
+
+真实集成测试默认不进入 `pnpm test`，必须显式运行：
+
+```sh
+pnpm test:integration:wechat
+```
+
+测试默认从 Git 忽略的 `.fafa/integration-home/config.json` 读取 `wechat-test` 账号，也可用 `FAFA_WECHAT_INTEGRATION_HOME` 和 `FAFA_WECHAT_INTEGRATION_ACCOUNT` 指定其它本地用户配置与账号。配置文件必须保持 `0600`，AppSecret 不得写入源码、环境示例或测试输出。
+
+测试会探测 Token 与草稿权限，把示例 SVG 经 FaFa 素材管线转换后上传为永久图片，创建并更新一篇草稿，最后删除草稿和永久素材。任一清理步骤失败都会使测试失败，避免把测试数据静默留在公众号后台。
+
+## Electron 桌面端
+
+开发模式：
+
+```sh
+pnpm --filter @fafa/desktop dev
+```
+
+生产构建并启动：
+
+```sh
+pnpm --filter @fafa/desktop build
+pnpm --filter @fafa/desktop start
+```
+
+桌面端提供多内容库树、Markdown 编辑、文件变化后的自动重建、手机/宽屏预览、问题面板、账号配置、草稿两步确认和操作记录。
+
+### GUI/CLI 统一打包
+
+生成本地开发用、临时签名的应用包，并对 GUI 资源、内置 CLI、预置主题和完整素材渲染管线做端到端验证：
+
+```sh
+task desktop:verify
+```
+
+产物位于 `release/mac-arm64/FaFa.app`。双击应用进入桌面界面；CLI 启动器位于 `FaFa.app/Contents/Resources/bin/fafa`，它通过 `ELECTRON_RUN_AS_NODE` 使用同一个 `FaFa.app/Contents/MacOS/FaFa` 可执行文件运行 CLI 入口，不再要求用户另装 Node.js 或独立 CLI 运行时。
+
+应用安装到 `/Applications/FaFa.app` 后，将内置 CLI 链接到 `~/.local/bin`：
+
+```sh
+task app:install:cli
+fafa --version
+```
+
+验证尚未移入 `/Applications` 的本地产物时，可显式指定应用位置：
+
+```sh
+FAFA_APP_PATH="$PWD/release/mac-arm64/FaFa.app" task app:install:cli
+```
+
+卸载命令行链接不会删除应用本身，也不会删除不属于该应用的同名文件或链接：
+
+```sh
+task app:uninstall:cli
+```
+
+生成 DMG 和 ZIP：
+
+```sh
+task desktop:dist
+```
+
+发行物写入 `release/`。`desktop:package` 只用于本地开发验证；对外分发前仍须配置 Apple Developer ID 签名和公证。`desktop:dist` 会让 electron-builder 使用当前环境中可用的发行证书，但仓库不保存证书或公证凭据。
+
+## Codex Skill
+
+Skill 位于 [`skills/fafa`](./skills/fafa)。将该目录安装到 Codex 的 skills 目录并确保 `fafa` CLI 在 PATH 中。Skill 会按以下顺序编排现有命令：
+
+1. 修改 Markdown front matter、正文或素材。
+2. `check --json`，修复全部阻塞诊断。
+3. `render --json`，提供本地预览。
+4. `draft push --dry-run --json`，确认影响范围。
+5. 仅在用户明确要求时执行真实 `draft push`。
+
+Skill 不复制核心规则，也不会寻找隐藏的正式发布入口。
+
+## 架构
+
+```mermaid
+flowchart LR
+  FINDER["双击 FaFa.app"] --> EXEC
+  TERMINAL["终端 fafa"] --> LAUNCHER["App 内 CLI 启动器"]
+  LAUNCHER -->|"Electron Node 模式"| EXEC
+  subgraph BUNDLE["FaFa.app 唯一发行包"]
+    EXEC["同一个 Electron 可执行文件"]
+    EXEC -->|"按启动方式选择"| DESKTOP["Electron 桌面入口"]
+    EXEC -->|"按启动方式选择"| CLI["CLI 入口"]
+    THEMES["预置 CSS 主题"]
+  end
+  CLI --> APP["应用服务"]
+  DESKTOP --> APP
+  THEMES --> RENDERER
+  APP --> FILES["Markdown 与素材"]
+  APP --> STATE["FaFa 内部状态"]
+  APP --> MARKDOWN["Markdown AST"]
+  MARKDOWN --> ASSETS["素材管线"]
+  ASSETS --> RENDERER["微信渲染器"]
+  APP --> CONFIG["配置与凭据"]
+  APP --> ADAPTER["FaFa 微信适配器"]
+  ADAPTER --> CLIENT["公众号请求客户端"]
+  CLIENT --> DRAFT["微信公众号草稿"]
+```
+
+- `packages/domain`：平台中立类型、诊断和稳定错误码。
+- `packages/config`：项目、文章元信息、账号凭据、Obsidian 笔记发现和安全路径。
+- `packages/markdown`：Markdown AST、Obsidian 嵌入展开、素材发现和安全检查。
+- `packages/assets`：远程下载保护、格式识别、转码、压缩和内容哈希。
+- `packages/renderer-wechat`：预置与项目 CSS 主题、级联内联、硬规则校验和构建哈希。
+- `packages/wechat-client`：项目无关的公众号请求、Token 抽象、素材和草稿 API；不依赖其他 FaFa 包。
+- `packages/wechat-adapter`：文件 Token 缓存、FaFa 错误转换和默认客户端装配；无正式发布 API。
+- `packages/application`：离线构建、幂等交付、JSON 状态映射和操作记录。
+- `apps/cli`、`apps/desktop`：两个交互入口。
+
+## 开发与验证
+
+```sh
+pnpm format
+pnpm format:check
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm check
+pnpm peers check
+```
+
+仓库统一使用 Oxc 工具链：Oxfmt 负责格式化，Oxlint 负责 JavaScript、TypeScript、React 与可访问性规则检查。
+
+仓库支持任意 pnpm 11.x，不绑定具体小版本。所有第三方依赖版本统一声明在 `pnpm-workspace.yaml` 的默认 catalog 中，各 `package.json` 只使用 `catalog:`；FaFa workspace 内部依赖继续使用 `workspace:*`。`catalogMode: strict` 会阻止 `pnpm add` 绕过 catalog，`pnpm catalog:check` 和 `pnpm check` 还会检查手工修改的 manifest。
+
+FaFa 在固定的内部位置原子保存操作记录、草稿回执和素材上传缓存；该位置不属于项目配置。Markdown front matter、正文、共享片段和素材始终是内容权威来源。
+
+## 设计与实施文档
+
+- [设计决策摘要](./docs/discovery/DECISION-SUMMARY.md)
+- [产品与架构问卷](./docs/discovery/QUESTIONNAIRE.md)
+- [第二轮边界问卷](./docs/discovery/QUESTIONNAIRE-ROUND-2.md)
+- [领域语言](./CONTEXT.md)
+- [架构决策记录](./docs/adr/)

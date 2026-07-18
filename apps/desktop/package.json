@@ -1,0 +1,50 @@
+{
+  "name": "@fafa/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FaFa local-first media content toolbox",
+  "author": "elonzh",
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "predev": "install-electron --no",
+    "dev": "electron-vite dev",
+    "prestart": "install-electron --no",
+    "start": "electron-vite preview",
+    "build": "electron-vite build",
+    "package:mac": "electron-builder --config electron-builder.yml --mac --dir -c.mac.identity=- -c.mac.hardenedRuntime=false",
+    "package:verify": "node scripts/verify-package.mjs",
+    "dist:mac": "electron-builder --config electron-builder.yml --mac dmg zip",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fafa/application": "workspace:*",
+    "@fafa/cli": "workspace:*",
+    "@fafa/config": "workspace:*",
+    "@fafa/domain": "workspace:*",
+    "@fafa/wechat-adapter": "workspace:*",
+    "@pierre/trees": "catalog:",
+    "@radix-ui/react-dropdown-menu": "catalog:",
+    "@radix-ui/react-scroll-area": "catalog:",
+    "@radix-ui/react-select": "catalog:",
+    "class-variance-authority": "catalog:",
+    "clsx": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "sharp": "catalog:",
+    "tailwind-merge": "catalog:",
+    "tw-animate-css": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "electron": "catalog:",
+    "electron-builder": "catalog:",
+    "electron-vite": "catalog:",
+    "tailwindcss": "catalog:",
+    "vite": "catalog:"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "name": "fafa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first media content toolbox",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "catalog:check": "node scripts/check-catalog.mjs",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "test:integration:wechat": "FAFA_WECHAT_INTEGRATION=1 vitest run packages/application/src/wechat.integration.test.ts --reporter=verbose",
+    "test:watch": "vitest",
+    "lint": "oxlint .",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "fafa": "tsx apps/cli/src/bin.ts",
+    "check": "pnpm catalog:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "tsup": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=11.0.0 <12.0.0"
+  }
+}

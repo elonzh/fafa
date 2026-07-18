@@ -1,0 +1,137 @@
+.fafa-article {
+  font-size: 16px;
+  line-height: 1.75;
+  color: #1f2937;
+  letter-spacing: 0.02em;
+  word-break: break-word;
+}
+
+.fafa-paragraph {
+  margin: 1em 0;
+  text-align: justify;
+}
+
+.fafa-heading {
+  color: #111827;
+  font-weight: 700;
+}
+
+.fafa-heading-1 {
+  margin: 1.8em 0 1em;
+  font-size: 1.5em;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.fafa-heading-2 {
+  margin: 1.8em 0 0.9em;
+  font-size: 1.25em;
+  line-height: 1.4;
+}
+
+.fafa-heading-3 {
+  margin: 1.5em 0 0.75em;
+  font-size: 1.1em;
+  line-height: 1.45;
+}
+
+.fafa-heading-4 {
+  margin: 1.3em 0 0.65em;
+  font-size: 1em;
+}
+
+.fafa-heading-5 {
+  margin: 1.2em 0 0.6em;
+  font-size: 1em;
+}
+
+.fafa-heading-6 {
+  margin: 1.2em 0 0.6em;
+  font-size: 0.95em;
+}
+
+.fafa-strong {
+  color: inherit;
+  font-weight: 700;
+}
+
+.fafa-emphasis {
+  font-style: italic;
+}
+
+.fafa-delete {
+  text-decoration: line-through;
+}
+
+.fafa-link {
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.fafa-quote {
+  margin: 1.2em 0;
+  padding: 0.8em 1em;
+}
+
+.fafa-code-block {
+  margin: 1.2em 0;
+  padding: 0.9em 1em;
+  overflow-x: auto;
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.fafa-code-language {
+  margin: 0 0 0.5em;
+}
+
+.fafa-code-line {
+  margin: 0;
+  white-space: normal;
+}
+
+.fafa-inline-code {
+  padding: 0.12em 0.35em;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+}
+
+.fafa-list {
+  margin: 0.8em 0;
+  padding-left: 1.5em;
+}
+
+.fafa-list-item {
+  margin: 0.35em 0;
+}
+
+.fafa-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.2em auto;
+}
+
+.fafa-divider {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid #e5e7eb;
+}
+
+.fafa-table {
+  width: 100%;
+  margin: 1.2em 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.fafa-table-cell {
+  padding: 0.55em 0.65em;
+  border: 1px solid #d1d5db;
+  font-size: 0.88em;
+  vertical-align: top;
+  word-break: break-word;
+}

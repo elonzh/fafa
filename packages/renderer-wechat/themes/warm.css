@@ -1,0 +1,48 @@
+.fafa-article {
+  line-height: 1.82;
+  color: #4a3328;
+}
+
+.fafa-heading-1 {
+  color: #7c2d12;
+}
+
+.fafa-heading-2 {
+  padding: 0.3em 0.75em;
+  border-radius: 6px;
+  background: #fff7ed;
+  color: #9a3412;
+}
+
+.fafa-heading-3,
+.fafa-link {
+  color: #c2410c;
+}
+
+.fafa-link {
+  border-bottom: 1px solid #fdba74;
+}
+
+.fafa-quote {
+  border-left: 3px solid #fb923c;
+  background: #fff7ed;
+  color: #6b4636;
+}
+
+.fafa-code-block {
+  background: #3b241c;
+  color: #ffedd5;
+}
+
+.fafa-code-language {
+  color: #fdba74;
+}
+
+.fafa-inline-code {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.fafa-table-cell {
+  border-color: #fed7aa;
+}

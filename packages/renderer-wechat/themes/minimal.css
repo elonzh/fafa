@@ -1,0 +1,47 @@
+.fafa-article {
+  line-height: 1.8;
+  color: #222;
+  letter-spacing: 0;
+}
+
+.fafa-paragraph {
+  text-align: left;
+}
+
+.fafa-heading-2 {
+  font-size: 1.22em;
+}
+
+.fafa-heading-3 {
+  color: #222;
+}
+
+.fafa-link {
+  color: #333;
+  text-decoration: underline;
+}
+
+.fafa-quote {
+  padding-left: 1em;
+  border-left: 2px solid #aaa;
+  color: #555;
+}
+
+.fafa-code-block {
+  border: 1px solid #ddd;
+  background: #fafafa;
+  color: #222;
+}
+
+.fafa-code-language {
+  color: #666;
+}
+
+.fafa-inline-code {
+  background: #f5f5f5;
+  color: #222;
+}
+
+.fafa-table-cell {
+  border-color: #bbb;
+}

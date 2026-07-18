@@ -1,0 +1,283 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.546 0.245 262.881);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.623 0.214 259.815);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans:
+    Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+    sans-serif;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    min-width: 1000px;
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: default;
+  }
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag,
+.app-drag button,
+.app-drag [role="button"] {
+  -webkit-app-region: no-drag;
+}
+
+.sidebar-resizer {
+  position: relative;
+  z-index: 30;
+  width: 4px;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  cursor: col-resize;
+  background: var(--border);
+  outline: none;
+  transition: background 120ms ease;
+}
+
+.sidebar-resizer::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 10px;
+  content: "";
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer:focus-visible,
+.resizing-sidebar .sidebar-resizer {
+  background: var(--primary);
+}
+
+.resizing-sidebar,
+.resizing-sidebar * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.85fr) minmax(360px, 1fr);
+  grid-template-rows: minmax(0, 1fr) 204px;
+  gap: 1px;
+  overflow: hidden;
+}
+
+.editor-pane {
+  grid-row: 1 / 3;
+}
+
+.inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  overflow: hidden;
+}
+
+.markdown-editor {
+  padding: 1rem 1.125rem;
+  overflow: auto;
+  font-family:
+    "SFMono-Regular", "Cascadia Code", "Roboto Mono", "Noto Sans Mono CJK SC", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.75;
+  tab-size: 2;
+  white-space: pre-wrap;
+}
+
+.notice {
+  position: fixed;
+  z-index: 70;
+  top: 4.25rem;
+  left: 50%;
+  display: flex;
+  max-width: min(48rem, 80vw);
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid;
+  border-radius: var(--radius);
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -4px rgb(0 0 0 / 0.1);
+  font-size: 0.75rem;
+}
+
+.notice svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+.notice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice-error {
+  border-color: oklch(0.885 0.062 18.334);
+  color: oklch(0.444 0.177 26.899);
+  background: oklch(0.971 0.013 17.38);
+}
+
+.notice-success {
+  border-color: oklch(0.871 0.15 154.449);
+  color: oklch(0.393 0.095 152.535);
+  background: oklch(0.982 0.018 155.826);
+}
+
+.working-indicator {
+  position: fixed;
+  z-index: 70;
+  right: 1rem;
+  bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.5rem 0.75rem;
+  color: var(--foreground);
+  background: var(--background);
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -4px rgb(0 0 0 / 0.1);
+  font-size: 0.75rem;
+}
+
+.working-indicator svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--primary);
+}
+
+.preview-stage {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  overflow: auto;
+  padding: 1rem;
+  background-color: oklch(0.955 0 0);
+  background-image: radial-gradient(oklch(0.8 0 0) 0.6px, transparent 0.6px);
+  background-size: 12px 12px;
+}
+
+.preview-stage iframe {
+  min-height: 100%;
+  flex: none;
+  border: 0;
+  border-radius: 0.25rem;
+  background: white;
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -4px rgb(0 0 0 / 0.1);
+  transition: width 180ms ease;
+}
+
+.diagnostic-error {
+  border-color: oklch(0.885 0.062 18.334);
+  background: oklch(0.971 0.013 17.38);
+}
+
+.diagnostic-warning {
+  border-color: oklch(0.879 0.169 91.605);
+  background: oklch(0.987 0.026 102.212);
+}
+
+.diagnostic-info {
+  border-color: oklch(0.828 0.111 230.318);
+  background: oklch(0.977 0.013 236.62);
+}
+
+.operation-pending,
+.operation-running {
+  background: oklch(0.681 0.162 75.834);
+}
+
+.operation-succeeded {
+  background: oklch(0.627 0.194 149.214);
+}
+
+.operation-failed {
+  background: var(--destructive);
+}
+
+@media (max-width: 1180px) {
+  body {
+    min-width: 920px;
+  }
+
+  .workbench-grid {
+    grid-template-columns: minmax(280px, 0.75fr) minmax(340px, 1fr);
+  }
+}
