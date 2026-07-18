@@ -54,6 +54,21 @@ tasks:
     cmds:
       - pnpm --dir apps/vscode package:verify
 
+  prek:install:
+    desc: 安装 pre-commit 与 commit-msg Git 钩子
+    cmds:
+      - prek install
+
+  prek:run:
+    desc: 对仓库全部文件运行 prek 钩子
+    cmds:
+      - prek run --all-files
+
+  prek:uninstall:
+    desc: 卸载 prek 管理的 Git 钩子
+    cmds:
+      - prek uninstall
+
   dev:install:
     desc: 安装开发版 CLI 和 Skill
     cmds:

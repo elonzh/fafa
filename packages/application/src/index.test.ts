@@ -61,6 +61,8 @@ describe("FaFaService", () => {
     expect(service.state.path).toBe(join(root, ".fafa", "state.json"));
     expect(build.metadata.title).toBe("Hello WeChat");
     expect(build.previewHtml).toContain("data:image/png;base64,");
+    expect(build.previewHtml).toContain('data-fafa-line="8"');
+    expect(build.artifact.html).not.toContain("data-fafa-line");
     expect(plan).toMatchObject({ articleId: "hello", accountId: "main", action: "create", uploads: 2 });
     service.close();
   });

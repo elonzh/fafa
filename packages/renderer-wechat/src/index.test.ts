@@ -25,6 +25,7 @@ function article(markdown: string): ParsedArticle {
     tree: unified().use(remarkParse).parse(markdown),
     assets: [],
     diagnostics: [],
+    sourceLineOffset: 0,
   };
 }
 
@@ -55,6 +56,21 @@ describe("wechat renderer", () => {
       { id: "elegant", name: "雅致金棕" },
       { id: "green", name: "自然绿" },
     ]);
+  });
+
+  it("adds source line markers only when requested for an interactive preview", async () => {
+    const parsed = article("## Hello\n\nParagraph.");
+    parsed.sourceLineOffset = 7;
+    const theme = await resolveWechatTheme("/project", "default");
+    const delivery = renderWechatArticle(parsed, metadata, { theme });
+    const preview = renderWechatArticle(parsed, metadata, {
+      theme,
+      includeSourceLocations: true,
+    });
+
+    expect(delivery.html).not.toContain("data-fafa-line");
+    expect(preview.html).toContain('data-fafa-line="8"');
+    expect(preview.html).toContain('data-fafa-line="10"');
   });
 
   it("resolves every preset to valid inline HTML", async () => {

@@ -14,6 +14,9 @@
     "lint": "oxlint .",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
+    "prek:install": "prek install",
+    "prek:run": "prek run --all-files",
+    "prek:uninstall": "prek uninstall",
     "fafa": "tsx apps/cli/src/bin.ts",
     "check": "pnpm catalog:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },

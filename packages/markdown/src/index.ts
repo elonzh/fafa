@@ -13,6 +13,7 @@ export interface ParsedArticle {
   tree: Root;
   assets: AssetReference[];
   diagnostics: Diagnostic[];
+  sourceLineOffset: number;
 }
 
 function sha256(value: string): string {
@@ -284,6 +285,9 @@ export async function parseArticleContent(
 ): Promise<ParsedArticle> {
   const parsedMatter = matter(raw);
   const frontmatter = parsedMatter.data as Record<string, unknown>;
+  const sourceLineOffset = (
+    raw.slice(0, Math.max(0, raw.length - parsedMatter.content.length)).match(/\n/g) ?? []
+  ).length;
   const embedContext: EmbedContext = {
     projectRoot,
     articleDir,
@@ -388,6 +392,7 @@ export async function parseArticleContent(
     tree,
     assets,
     diagnostics,
+    sourceLineOffset,
   };
 }
 

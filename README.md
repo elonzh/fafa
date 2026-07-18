@@ -53,8 +53,11 @@ pnpm check
 ```sh
 pnpm fafa --project examples/getting-started articles
 pnpm fafa --project examples/getting-started check content/hello-fafa.md
+pnpm fafa --project examples/getting-started check content/markdown-syntax.md
 pnpm fafa --project examples/getting-started render content/hello-fafa.md
 ```
+
+其中 `markdown-syntax.md` 使用自定义主题，覆盖标题、段落、粗体、斜体、删除线、行内代码、链接、硬换行、图片、引用、有序与无序列表、表格、围栏代码块和分隔线。
 
 另一个示例目录本身就是 Obsidian vault，覆盖普通笔记、共享块和图片嵌入：
 
@@ -384,6 +387,8 @@ task desktop:dist
 
 - 单目录窗口的“源文稿”视图直接列出可投递文稿；多根工作区才按 workspace folder 分组。
 - 初始化命令只作用于当前已打开的 workspace folder，不递归发现嵌套项目，也不选择或维护工作区之外的目录。
+- 预览右下角的悬浮菜单可切换文章主题、执行草稿预检并同步到公众号草稿；主题选择写入文章 `theme` front matter。
+- Markdown 编辑器与预览支持双向同步滚动，资源管理器、编辑器和“源文稿”视图提供右键操作。
 - 校验结果写入 Problems，保存可投递源文稿时默认自动更新。
 - 微信预览使用禁用脚本并设置严格 CSP 的 Webview；保存正文、共享片段、素材或主题后可自动重建。
 - “公众号账号”与 CLI、桌面端共享用户配置和凭据，可添加、编辑、移除并探测 Token 与草稿接口。
@@ -469,6 +474,21 @@ pnpm peers check
 ```
 
 仓库统一使用 Oxc 工具链：Oxfmt 负责格式化，Oxlint 负责 JavaScript、TypeScript、React 与可访问性规则检查。
+
+仓库使用 [prek](https://prek.j178.dev/) 管理 `pre-commit` 与 `commit-msg` 钩子。确保 `prek` 已加入 `PATH` 后安装钩子：
+
+```sh
+pnpm prek:install
+```
+
+提交前会自动运行依赖 catalog、格式、静态检查和类型检查；提交信息必须使用 Conventional Commits 中文标题，并在正文中完整填写“变更”和“验证”。手动检查全部文件或卸载钩子：
+
+```sh
+pnpm prek:run
+pnpm prek:uninstall
+```
+
+完整开发与提交约定见 [`AGENTS.md`](./AGENTS.md)。新增重要产品边界、架构规则、安全限制或验证流程时，应在同一批改动中更新该文件。
 
 仓库支持任意 pnpm 11.x，不绑定具体小版本。所有第三方依赖版本统一声明在 `pnpm-workspace.yaml` 的默认 catalog 中，各 `package.json` 只使用 `catalog:`；FaFa workspace 内部依赖继续使用 `workspace:*`。`catalogMode: strict` 会阻止 `pnpm add` 绕过 catalog，`pnpm catalog:check` 和 `pnpm check` 还会检查手工修改的 manifest。
 

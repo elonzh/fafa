@@ -52,7 +52,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const output = vscode.window.createOutputChannel("FaFa", { log: true });
   const diagnostics = vscode.languages.createDiagnosticCollection("fafa");
   const workspace = new FaFaWorkspace(context, output, diagnostics);
-  const previews = new PreviewManager();
+  const previews = new PreviewManager({
+    changeTheme: async (target, reference) => {
+      if (!(await requireTrustedWorkspace())) {
+        throw new FaFaError("CONFIG_INVALID", "切换文章主题需要先信任当前工作区");
+      }
+      return workspace.setArticleTheme(target, reference);
+    },
+    chooseTheme: async (target) => {
+      if (!(await requireTrustedWorkspace())) return undefined;
+      return workspace.selectArticleTheme(target);
+    },
+    planDraft: (target) => planDraftTarget(target),
+    pushDraft: (target) => pushDraftTarget(target),
+    revealSource: (target, line) => workspace.revealArticleLine(target, line),
+    reportError: (error) => workspace.reportError(error),
+  });
   const projects = new ProjectTreeProvider(
     () => workspace.listProjects(),
     () => workspace.activeProjectRoot,
@@ -83,6 +98,74 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     status.show();
   }
 
+  async function resolveArticleTarget(argument?: ArticleCommandArgument): Promise<ArticleTarget | undefined> {
+    const usableArgument =
+      argument &&
+      typeof argument === "object" &&
+      (("scheme" in argument && "fsPath" in argument) || ("kind" in argument && argument.kind === "article"))
+        ? argument
+        : undefined;
+    return workspace.resolveArticle(usableArgument ?? previews.activeTarget());
+  }
+
+  async function planDraftTarget(target: ArticleTarget): Promise<string> {
+    if (!(await requireTrustedWorkspace())) return "工作区未受信任";
+    const accountId = await workspace.deliveryAccount(target.root);
+    if (!accountId) return "未选择投递账号";
+    const plan = await withProgress("正在执行无副作用的草稿投递预检…", () =>
+      workspace.planDraft(target, accountId),
+    );
+    if (hasErrors(plan.diagnostics)) {
+      throw new FaFaError("CHECK_FAILED", "草稿投递预检未通过", {
+        diagnostics: plan.diagnostics,
+      });
+    }
+    output.appendLine(JSON.stringify({ command: "draft.push.dry-run", ...plan }, null, 2));
+    const summary = `预检通过：账号 ${plan.accountId}，${draftPlanSummary(plan)}，构建 ${shortHash(plan.buildHash)}。未执行远端操作。`;
+    void vscode.window.showInformationMessage(summary, "查看输出").then((choice) => {
+      if (choice) output.show(true);
+    });
+    return summary;
+  }
+
+  async function pushDraftTarget(target: ArticleTarget): Promise<string> {
+    if (!(await requireTrustedWorkspace())) return "工作区未受信任";
+    const accountId = await workspace.deliveryAccount(target.root);
+    if (!accountId) return "未选择投递账号";
+    const plan = await withProgress("正在执行无副作用的草稿投递预检…", () =>
+      workspace.planDraft(target, accountId),
+    );
+    if (hasErrors(plan.diagnostics)) {
+      throw new FaFaError("CHECK_FAILED", "草稿投递预检未通过", {
+        diagnostics: plan.diagnostics,
+      });
+    }
+    output.appendLine(JSON.stringify({ command: "draft.push.dry-run", ...plan }, null, 2));
+    const confirmation = await vscode.window.showWarningMessage(
+      `账号 ${plan.accountId}：${draftPlanSummary(plan)}。这会写入微信公众号草稿箱，但不会正式发布。`,
+      { modal: true, detail: `源文稿：${target.name}\n构建：${plan.buildHash}` },
+      "确认投递到草稿箱",
+    );
+    if (confirmation !== "确认投递到草稿箱") return "已取消同步";
+
+    const currentPlan = await withProgress("正在确认源文稿和素材没有变化…", () =>
+      workspace.planDraft(target, accountId),
+    );
+    if (currentPlan.buildHash !== plan.buildHash) {
+      throw new FaFaError("STALE_BUILD", "确认期间源文稿、共享片段、素材或主题已经变化，请重新预检");
+    }
+    const receipt = await withProgress("正在创建或更新公众号草稿…", () =>
+      workspace.pushDraft(target, accountId),
+    );
+    output.appendLine(JSON.stringify({ command: "draft.push", ...receipt }, null, 2));
+    workspace.notifyChanged();
+    const summary = `${receipt.action === "created" ? "已创建" : "已更新"}公众号草稿 ${receipt.mediaId}。文章尚未发布，请到公众号后台审核并手动发布。`;
+    void vscode.window.showInformationMessage(summary, "查看回执").then((choice) => {
+      if (choice) output.show(true);
+    });
+    return summary;
+  }
+
   context.subscriptions.push(
     output,
     diagnostics,
@@ -109,6 +192,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   register(context, workspace, "fafa.openArticle", (argument: ArticleCommandArgument) =>
     workspace.openArticle(argument),
   );
+  register(context, workspace, "fafa.selectArticleTheme", async (argument: ArticleCommandArgument) => {
+    if (!(await requireTrustedWorkspace())) return;
+    const target = await resolveArticleTarget(argument);
+    if (!target) return;
+    const build = await workspace.selectArticleTheme(target);
+    if (build) previews.updateOpen(target.root, target.articlePath, build);
+  });
   register(context, workspace, "fafa.selectTheme", async (argument: ProjectCommandArgument) => {
     if (!(await requireTrustedWorkspace())) return;
     await workspace.selectTheme(argument);
@@ -133,7 +223,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   register(context, workspace, "fafa.checkArticle", async (argument: ArticleCommandArgument) => {
     if (!(await requireTrustedWorkspace())) return;
-    const target = await workspace.resolveArticle(argument);
+    const target = await resolveArticleTarget(argument);
     if (!target) return;
     const build = await withProgress(`正在校验 ${target.name}…`, () => workspace.build(target));
     previews.updateOpen(target.root, target.articlePath, build);
@@ -153,7 +243,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   register(context, workspace, "fafa.previewArticle", async (argument: ArticleCommandArgument) => {
     if (!(await requireTrustedWorkspace())) return;
-    const target = await workspace.resolveArticle(argument);
+    const target = await resolveArticleTarget(argument);
     if (!target) return;
     const build = await withProgress(`正在生成 ${target.name} 的微信预览…`, () => workspace.build(target));
     if (hasErrors(build.artifact.diagnostics)) {
@@ -161,71 +251,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         diagnostics: build.artifact.diagnostics,
       });
     }
-    previews.open(target.root, target.articlePath, build);
+    previews.open(target, build);
   });
 
   register(context, workspace, "fafa.planDraft", async (argument: ArticleCommandArgument) => {
-    if (!(await requireTrustedWorkspace())) return;
-    const target = await workspace.resolveArticle(argument);
+    const target = await resolveArticleTarget(argument);
     if (!target) return;
-    const accountId = await workspace.deliveryAccount(target.root);
-    if (!accountId) return;
-    const plan = await withProgress("正在执行无副作用的草稿投递预检…", () =>
-      workspace.planDraft(target, accountId),
-    );
-    if (hasErrors(plan.diagnostics)) {
-      throw new FaFaError("CHECK_FAILED", "草稿投递预检未通过", { diagnostics: plan.diagnostics });
-    }
-    output.appendLine(JSON.stringify({ command: "draft.push.dry-run", ...plan }, null, 2));
-    void vscode.window
-      .showInformationMessage(
-        `预检通过：账号 ${plan.accountId}，${draftPlanSummary(plan)}，构建 ${shortHash(plan.buildHash)}。未执行远端操作。`,
-        "查看输出",
-      )
-      .then((choice) => {
-        if (choice) output.show(true);
-      });
+    await planDraftTarget(target);
   });
 
   register(context, workspace, "fafa.pushDraft", async (argument: ArticleCommandArgument) => {
-    if (!(await requireTrustedWorkspace())) return;
-    const target = await workspace.resolveArticle(argument);
+    const target = await resolveArticleTarget(argument);
     if (!target) return;
-    const accountId = await workspace.deliveryAccount(target.root);
-    if (!accountId) return;
-    const plan = await withProgress("正在执行无副作用的草稿投递预检…", () =>
-      workspace.planDraft(target, accountId),
-    );
-    if (hasErrors(plan.diagnostics)) {
-      throw new FaFaError("CHECK_FAILED", "草稿投递预检未通过", { diagnostics: plan.diagnostics });
-    }
-    output.appendLine(JSON.stringify({ command: "draft.push.dry-run", ...plan }, null, 2));
-    const confirmation = await vscode.window.showWarningMessage(
-      `账号 ${plan.accountId}：${draftPlanSummary(plan)}。这会写入微信公众号草稿箱，但不会正式发布。`,
-      { modal: true, detail: `源文稿：${target.name}\n构建：${plan.buildHash}` },
-      "确认投递到草稿箱",
-    );
-    if (confirmation !== "确认投递到草稿箱") return;
-
-    const currentPlan = await withProgress("正在确认源文稿和素材没有变化…", () =>
-      workspace.planDraft(target, accountId),
-    );
-    if (currentPlan.buildHash !== plan.buildHash) {
-      throw new FaFaError("STALE_BUILD", "确认期间源文稿、共享片段、素材或主题已经变化，请重新预检");
-    }
-    const receipt = await withProgress("正在创建或更新公众号草稿…", () =>
-      workspace.pushDraft(target, accountId),
-    );
-    output.appendLine(JSON.stringify({ command: "draft.push", ...receipt }, null, 2));
-    workspace.notifyChanged();
-    void vscode.window
-      .showInformationMessage(
-        `${receipt.action === "created" ? "已创建" : "已更新"}公众号草稿 ${receipt.mediaId}。文章尚未发布，请到公众号后台审核并手动发布。`,
-        "查看回执",
-      )
-      .then((choice) => {
-        if (choice) output.show(true);
-      });
+    await pushDraftTarget(target);
   });
 
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -254,6 +292,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void workspace
         .followEditor(editor?.document.uri)
         .catch((error: unknown) => workspace.reportError(error, false));
+    }),
+    vscode.window.onDidChangeTextEditorVisibleRanges((event) => {
+      if (event.textEditor.document.uri.scheme !== "file") return;
+      const range = event.visibleRanges[0];
+      if (range) previews.syncFromEditor(event.textEditor.document.uri.fsPath, range.start.line + 1);
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("fafa")) workspace.notifyChanged();

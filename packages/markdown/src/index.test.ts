@@ -17,6 +17,7 @@ describe("parseArticle", () => {
     );
     const parsed = await parseArticle(root, sourcePath);
     expect(parsed.manuscript.id).toBe("hello");
+    expect(parsed.sourceLineOffset).toBe(3);
     expect(parsed.assets.map((asset) => asset.origin)).toEqual(["article", "remote"]);
     expect(parsed.diagnostics).toEqual([]);
   });

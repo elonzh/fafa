@@ -55,11 +55,12 @@ export function deepestProjectRoot(roots: readonly string[], candidate: string):
     .sort((left, right) => resolve(right).length - resolve(left).length)[0];
 }
 
-export function injectPreviewCsp(html: string, cspSource: string): string {
+export function injectPreviewCsp(html: string, cspSource: string, scriptNonce?: string): string {
   const policy = [
     "default-src 'none'",
     `img-src ${cspSource} data:`,
     `style-src ${cspSource} 'unsafe-inline'`,
+    ...(scriptNonce ? [`script-src 'nonce-${scriptNonce}'`] : []),
     "font-src data:",
     "base-uri 'none'",
     "form-action 'none'",
@@ -70,6 +71,28 @@ export function injectPreviewCsp(html: string, cspSource: string): string {
     return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}\n  ${meta}`);
   }
   return `${meta}\n${html}`;
+}
+
+export function setFrontmatterTheme(markdown: string, theme: string): string {
+  const reference = theme.trim();
+  if (!reference) throw new Error("文章主题不能为空");
+  const opening = markdown.match(/^(?:\uFEFF)?---[ \t]*(?:\r?\n)/);
+  if (!opening) throw new Error("源文稿必须以 YAML front matter 开头");
+
+  const bodyStart = opening[0].length;
+  const closingPattern = /^---[ \t]*(?:\r?\n|$)/gm;
+  closingPattern.lastIndex = bodyStart;
+  const closing = closingPattern.exec(markdown);
+  if (!closing) throw new Error("源文稿的 YAML front matter 缺少结束分隔符");
+
+  const eol = markdown.includes("\r\n") ? "\r\n" : "\n";
+  const frontmatter = markdown.slice(bodyStart, closing.index);
+  const encoded = JSON.stringify(reference);
+  const themeLine = /^theme[ \t]*:[^\r\n]*(?:\r?\n|$)/m;
+  const updated = themeLine.test(frontmatter)
+    ? frontmatter.replace(themeLine, (line) => `theme: ${encoded}${line.endsWith(eol) ? eol : ""}`)
+    : `${frontmatter}${frontmatter && !frontmatter.endsWith(eol) ? eol : ""}theme: ${encoded}${eol}`;
+  return `${markdown.slice(0, bodyStart)}${updated}${markdown.slice(closing.index)}`;
 }
 
 export function draftPlanSummary(plan: DraftPushPlan): string {

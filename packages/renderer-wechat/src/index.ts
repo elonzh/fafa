@@ -19,9 +19,21 @@ function leaf(value: string): string {
   return `<span leaf="">${escapeHtml(value)}</span>`;
 }
 
-function children(node: Nodes, assetUrls: Map<string, string>): string {
+interface RenderContext {
+  assetUrls: Map<string, string>;
+  includeSourceLocations: boolean;
+  sourceLineOffset: number;
+}
+
+function sourceLocation(node: Nodes, context: RenderContext): string {
+  if (!context.includeSourceLocations) return "";
+  const line = node.position?.start.line;
+  return line ? ` data-fafa-line="${line + context.sourceLineOffset}"` : "";
+}
+
+function children(node: Nodes, context: RenderContext): string {
   if (!("children" in node)) return "";
-  return (node as Parent).children.map((child) => renderNode(child as Nodes, assetUrls)).join("");
+  return (node as Parent).children.map((child) => renderNode(child as Nodes, context)).join("");
 }
 
 function safeLink(url: string): string | undefined {
@@ -33,24 +45,25 @@ function safeLink(url: string): string | undefined {
   }
 }
 
-function renderNode(node: Nodes, assetUrls: Map<string, string>): string {
+function renderNode(node: Nodes, context: RenderContext): string {
+  const location = sourceLocation(node, context);
   switch (node.type) {
     case "root":
-      return children(node, assetUrls);
+      return children(node, context);
     case "text":
       return leaf(node.value);
     case "paragraph":
-      return `<p class="fafa-paragraph">${children(node, assetUrls)}</p>`;
+      return `<p class="fafa-paragraph"${location}>${children(node, context)}</p>`;
     case "heading": {
       const depth = node.depth;
-      return `<h${depth} class="fafa-heading fafa-heading-${depth}">${children(node, assetUrls)}</h${depth}>`;
+      return `<h${depth} class="fafa-heading fafa-heading-${depth}"${location}>${children(node, context)}</h${depth}>`;
     }
     case "strong":
-      return `<strong class="fafa-strong">${children(node, assetUrls)}</strong>`;
+      return `<strong class="fafa-strong">${children(node, context)}</strong>`;
     case "emphasis":
-      return `<em class="fafa-emphasis">${children(node, assetUrls)}</em>`;
+      return `<em class="fafa-emphasis">${children(node, context)}</em>`;
     case "delete":
-      return `<span class="fafa-delete">${children(node, assetUrls)}</span>`;
+      return `<span class="fafa-delete">${children(node, context)}</span>`;
     case "inlineCode":
       return `<code class="fafa-inline-code">${leaf(node.value)}</code>`;
     case "code": {
@@ -59,43 +72,43 @@ function renderNode(node: Nodes, assetUrls: Map<string, string>): string {
       const lines = code.value
         .split("\n")
         .map((line) => `<p class="fafa-code-line">${leaf(line || " ")}</p>`);
-      return `<section class="fafa-code-block">${language}${lines.join("")}</section>`;
+      return `<section class="fafa-code-block"${location}>${language}${lines.join("")}</section>`;
     }
     case "blockquote":
-      return `<section class="fafa-quote">${children(node, assetUrls)}</section>`;
+      return `<section class="fafa-quote"${location}>${children(node, context)}</section>`;
     case "list": {
       const ordered = Boolean(node.ordered);
       const tag = ordered ? "ol" : "ul";
-      return `<${tag} class="fafa-list">${children(node, assetUrls)}</${tag}>`;
+      return `<${tag} class="fafa-list"${location}>${children(node, context)}</${tag}>`;
     }
     case "listItem":
-      return `<li class="fafa-list-item">${children(node, assetUrls)}</li>`;
+      return `<li class="fafa-list-item"${location}>${children(node, context)}</li>`;
     case "link": {
       const url = safeLink(node.url);
       return url
-        ? `<a class="fafa-link" href="${escapeHtml(url)}">${children(node, assetUrls)}</a>`
-        : children(node, assetUrls);
+        ? `<a class="fafa-link" href="${escapeHtml(url)}">${children(node, context)}</a>`
+        : children(node, context);
     }
     case "image": {
       const image = node;
       const id = image.url.startsWith("asset://") ? image.url.slice("asset://".length) : image.url;
-      const url = assetUrls.get(id) ?? `asset://${id}`;
-      return `<img class="fafa-image" src="${escapeHtml(url)}" alt="${escapeHtml(image.alt ?? "")}">`;
+      const url = context.assetUrls.get(id) ?? `asset://${id}`;
+      return `<img class="fafa-image"${location} src="${escapeHtml(url)}" alt="${escapeHtml(image.alt ?? "")}">`;
     }
     case "thematicBreak":
-      return '<hr class="fafa-divider">';
+      return `<hr class="fafa-divider"${location}>`;
     case "break":
       return "<br>";
     case "table":
-      return `<table class="fafa-table"><tbody>${children(node, assetUrls)}</tbody></table>`;
+      return `<table class="fafa-table"${location}><tbody>${children(node, context)}</tbody></table>`;
     case "tableRow":
-      return `<tr>${children(node, assetUrls)}</tr>`;
+      return `<tr${location}>${children(node, context)}</tr>`;
     case "tableCell":
-      return `<td class="fafa-table-cell">${children(node, assetUrls)}</td>`;
+      return `<td class="fafa-table-cell"${location}>${children(node, context)}</td>`;
     case "html":
       return leaf(node.value);
     default:
-      return children(node, assetUrls);
+      return children(node, context);
   }
 }
 
@@ -169,6 +182,7 @@ export interface RenderWechatOptions {
   assetUrls?: Map<string, string>;
   final?: boolean;
   assetHashes?: Map<string, string>;
+  includeSourceLocations?: boolean;
 }
 
 export function renderWechatArticle(
@@ -176,8 +190,18 @@ export function renderWechatArticle(
   metadata: ArticleMetadata,
   options: RenderWechatOptions,
 ): RenderArtifact {
-  const { theme, assetUrls = new Map(), final = false, assetHashes = new Map() } = options;
-  const body = renderNode(article.tree as Root, assetUrls);
+  const {
+    theme,
+    assetUrls = new Map(),
+    final = false,
+    assetHashes = new Map(),
+    includeSourceLocations = false,
+  } = options;
+  const body = renderNode(article.tree as Root, {
+    assetUrls,
+    includeSourceLocations,
+    sourceLineOffset: article.sourceLineOffset,
+  });
   const html = inlineWechatTheme(`<section class="fafa-article">${body}</section>`, theme);
   const diagnostics = [...article.diagnostics, ...validateWechatHtml(html, final)];
   for (const asset of article.assets) {

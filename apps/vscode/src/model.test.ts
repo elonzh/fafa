@@ -1,6 +1,12 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { deepestProjectRoot, draftPlanSummary, injectPreviewCsp, isPathInside } from "./model.js";
+import {
+  deepestProjectRoot,
+  draftPlanSummary,
+  injectPreviewCsp,
+  isPathInside,
+  setFrontmatterTheme,
+} from "./model.js";
 
 describe("VS Code extension helpers", () => {
   it("selects the deepest content library for a file", () => {
@@ -26,6 +32,25 @@ describe("VS Code extension helpers", () => {
     expect(html).toContain("form-action 'none'");
     expect(html).not.toContain("script-src");
     expect(html.indexOf("Content-Security-Policy")).toBeLessThan(html.indexOf("<title>"));
+  });
+
+  it("allows only the nonce-bearing preview script when scripts are enabled", () => {
+    const html = injectPreviewCsp("<html><head></head><body></body></html>", "vscode-webview:", "abc123");
+    expect(html).toContain("script-src 'nonce-abc123'");
+    expect(html).not.toContain("script-src 'unsafe-inline'");
+  });
+
+  it("records a selected theme in front matter without rewriting other fields", () => {
+    const original = "---\ntitle: 文章\n# 保留注释\ntheme: default\ncomments:\n  open: false\n---\n# 正文\n";
+    expect(setFrontmatterTheme(original, "themes/brand.css")).toBe(
+      '---\ntitle: 文章\n# 保留注释\ntheme: "themes/brand.css"\ncomments:\n  open: false\n---\n# 正文\n',
+    );
+  });
+
+  it("adds a missing theme field using the document line ending", () => {
+    expect(setFrontmatterTheme("---\r\ntitle: Test\r\n---\r\nBody\r\n", "warm")).toBe(
+      '---\r\ntitle: Test\r\ntheme: "warm"\r\n---\r\nBody\r\n',
+    );
   });
 
   it("describes a dry-run plan without implying publication", () => {

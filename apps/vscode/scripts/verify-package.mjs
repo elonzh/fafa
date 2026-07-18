@@ -33,6 +33,26 @@ try {
   ];
   await Promise.all(required.map((path) => access(join(extension, path))));
 
+  const packagedManifest = JSON.parse(await readFile(join(extension, "package.json"), "utf8"));
+  const commands = new Set(packagedManifest.contributes?.commands?.map((entry) => entry.command));
+  for (const command of [
+    "fafa.previewArticle",
+    "fafa.selectArticleTheme",
+    "fafa.planDraft",
+    "fafa.pushDraft",
+  ]) {
+    if (!commands.has(command)) throw new Error(`VSIX 缺少命令：${command}`);
+  }
+  for (const menu of ["view/item/context", "explorer/context", "editor/context", "webview/context"]) {
+    if (!packagedManifest.contributes?.menus?.[menu]?.length) {
+      throw new Error(`VSIX 缺少右键菜单贡献点：${menu}`);
+    }
+  }
+  const bundle = await readFile(join(extension, "dist", "extension.cjs"), "utf8");
+  for (const marker of ["data-fafa-line", "fafa-preview-fab", "script-src 'nonce-"]) {
+    if (!bundle.includes(marker)) throw new Error(`VSIX 交互预览缺少标记：${marker}`);
+  }
+
   const script = [
     "const sharp = require(process.argv[1]);",
     "sharp({ create: { width: 2, height: 2, channels: 4, background: '#336699' } })",
@@ -42,7 +62,7 @@ try {
     "  .catch((error) => { console.error(error); process.exitCode = 1; });",
   ].join("\n");
   await execFileAsync(process.execPath, ["-e", script, join(extension, "node_modules", "sharp")]);
-  process.stdout.write(`FaFa VSIX 结构、主题和原生素材管线验证通过：${vsix}\n`);
+  process.stdout.write(`FaFa VSIX 结构、交互预览、右键菜单和原生素材管线验证通过：${vsix}\n`);
 } finally {
   await rm(extracted, { recursive: true, force: true });
 }

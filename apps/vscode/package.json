@@ -86,6 +86,12 @@
         "icon": "$(open-preview)"
       },
       {
+        "command": "fafa.selectArticleTheme",
+        "title": "FaFa: 设置文章主题",
+        "category": "FaFa",
+        "icon": "$(symbol-color)"
+      },
+      {
         "command": "fafa.selectTheme",
         "title": "FaFa: 设置工作区主题",
         "category": "FaFa",
@@ -208,19 +214,24 @@
           "group": "inline@1"
         },
         {
-          "command": "fafa.checkArticle",
+          "command": "fafa.selectArticleTheme",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@1"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.checkArticle",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@2"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@3"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "view == fafa.articles && viewItem == fafa.article",
+          "group": "fafa@4"
         },
         {
           "command": "fafa.editAccount",
@@ -236,6 +247,77 @@
           "command": "fafa.removeAccount",
           "when": "view == fafa.accounts && viewItem == fafa.account",
           "group": "fafa@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "fafa.previewArticle",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@1"
+        },
+        {
+          "command": "fafa.selectArticleTheme",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@2"
+        },
+        {
+          "command": "fafa.checkArticle",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@3"
+        },
+        {
+          "command": "fafa.planDraft",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@4"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@5"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "fafa.previewArticle",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@1"
+        },
+        {
+          "command": "fafa.selectArticleTheme",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@2"
+        },
+        {
+          "command": "fafa.checkArticle",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@3"
+        },
+        {
+          "command": "fafa.planDraft",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@4"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@5"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "fafa.selectArticleTheme",
+          "when": "webviewId == fafa.preview",
+          "group": "fafa@1"
+        },
+        {
+          "command": "fafa.planDraft",
+          "when": "webviewId == fafa.preview",
+          "group": "fafa@2"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "webviewId == fafa.preview",
+          "group": "fafa@3"
         }
       ],
       "editor/title": [

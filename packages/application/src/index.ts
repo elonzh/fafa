@@ -422,6 +422,12 @@ export class FaFaService {
       assetUrls: previewUrls,
       assetHashes: hashes,
     });
+    const previewArtifact = renderWechatArticle(parsed, metadata, {
+      theme,
+      assetUrls: previewUrls,
+      assetHashes: hashes,
+      includeSourceLocations: true,
+    });
     return {
       project: this.project,
       articleDir,
@@ -431,7 +437,7 @@ export class FaFaService {
       assets,
       cover,
       artifact,
-      previewHtml: wrapWechatPreview(metadata.title, artifact.html),
+      previewHtml: wrapWechatPreview(metadata.title, previewArtifact.html),
     };
   }
 

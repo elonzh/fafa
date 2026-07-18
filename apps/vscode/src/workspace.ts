@@ -24,6 +24,7 @@ import {
   isPathInside,
   type ProjectSnapshot,
   type ProjectTarget,
+  setFrontmatterTheme,
 } from "./model.js";
 const SELECTED_ACCOUNTS_KEY = "fafa.selectedAccounts";
 const ACTIVE_PROJECT_KEY = "fafa.activeProjectRoot";
@@ -244,6 +245,10 @@ export class FaFaWorkspace implements vscode.Disposable {
           };
         }
       }
+      if (isUri(argument)) {
+        void vscode.window.showWarningMessage("所选 Markdown 不是带非空 title front matter 的 FaFa 源文稿。");
+        return undefined;
+      }
     }
 
     if (!allowPick) return undefined;
@@ -293,6 +298,20 @@ export class FaFaWorkspace implements vscode.Disposable {
       vscode.Uri.file(join(target.root, target.articlePath)),
     );
     await vscode.window.showTextDocument(document);
+  }
+
+  async revealArticleLine(target: ArticleTarget, line: number): Promise<void> {
+    const uri = vscode.Uri.file(join(target.root, target.articlePath));
+    const document = await vscode.workspace.openTextDocument(uri);
+    const editor =
+      vscode.window.visibleTextEditors.find((candidate) => candidate.document.uri.fsPath === uri.fsPath) ??
+      (await vscode.window.showTextDocument(document, {
+        viewColumn: vscode.ViewColumn.One,
+        preserveFocus: true,
+        preview: false,
+      }));
+    const position = new vscode.Position(Math.max(0, Math.min(document.lineCount - 1, line - 1)), 0);
+    editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.AtTop);
   }
 
   async openConfig(argument?: ProjectArgument): Promise<void> {
@@ -482,49 +501,46 @@ export class FaFaWorkspace implements vscode.Disposable {
   async selectTheme(argument?: ProjectArgument): Promise<void> {
     const root = await this.chooseProject(argument);
     if (!root) return;
-    const presets = listWechatThemePresets();
-    const selected = await vscode.window.showQuickPick(
-      [
-        ...presets.map((preset) => ({
-          label: preset.name,
-          description: preset.id,
-          detail: preset.description,
-          reference: preset.id,
-          custom: false,
-        })),
-        {
-          label: "选择工作区目录内的 CSS 文件…",
-          description: "自定义主题",
-          detail: "主题文件必须位于当前工作区目录内",
-          reference: "",
-          custom: true,
-        },
-      ],
-      { placeHolder: "设置工作区默认微信主题" },
-    );
-    if (!selected) return;
-
-    let reference = selected.reference;
-    if (selected.custom) {
-      const picked = await vscode.window.showOpenDialog({
-        title: "选择工作区目录内的 CSS 主题",
-        defaultUri: vscode.Uri.file(root),
-        canSelectFiles: true,
-        canSelectFolders: false,
-        canSelectMany: false,
-        filters: { CSS: ["css"] },
-      });
-      const themePath = picked?.[0]?.fsPath;
-      if (!themePath) return;
-      resolveInsideProject(root, themePath);
-      if (!isPathInside(root, themePath))
-        throw new FaFaError("CONFIG_INVALID", "主题文件必须位于当前工作区目录内");
-      reference = relative(root, themePath);
-    }
+    const reference = await this.chooseThemeReference(root, "设置工作区默认微信主题");
+    if (!reference) return;
     const theme = await resolveWechatTheme(root, reference);
     await setProjectDefaultTheme(root, theme.reference);
     this.emitter.fire();
     void vscode.window.showInformationMessage(`工作区默认主题已设为 ${theme.name}`);
+  }
+
+  async selectArticleTheme(argument?: ArticleArgument): Promise<BuildResult | undefined> {
+    const target = await this.resolveArticle(argument);
+    if (!target) return undefined;
+    const reference = await this.chooseThemeReference(target.root, `设置“${target.name}”的微信主题`);
+    if (!reference) return undefined;
+    return this.setArticleTheme(target, reference);
+  }
+
+  async setArticleTheme(target: ArticleTarget, reference: string): Promise<BuildResult> {
+    const theme = await resolveWechatTheme(target.root, reference);
+    const uri = vscode.Uri.file(join(target.root, target.articlePath));
+    const document = await vscode.workspace.openTextDocument(uri);
+    const current = document.getText();
+    const updated = setFrontmatterTheme(current, theme.reference);
+    if (updated !== current) {
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(
+        uri,
+        new vscode.Range(document.positionAt(0), document.positionAt(current.length)),
+        updated,
+      );
+      if (!(await vscode.workspace.applyEdit(edit))) {
+        throw new FaFaError("CONFIG_INVALID", `无法更新文章主题：${target.articlePath}`);
+      }
+      if (!(await document.save())) {
+        throw new FaFaError("CONFIG_INVALID", `无法保存文章主题：${target.articlePath}`);
+      }
+    }
+    const build = await this.build(target);
+    this.emitter.fire();
+    void vscode.window.setStatusBarMessage(`$(symbol-color) 文章主题已设为 ${theme.name}`, 4000);
+    return build;
   }
 
   async initializeLibrary(): Promise<void> {
@@ -596,6 +612,46 @@ export class FaFaWorkspace implements vscode.Disposable {
 
   dispose(): void {
     this.emitter.dispose();
+  }
+
+  private async chooseThemeReference(root: string, placeHolder: string): Promise<string | undefined> {
+    const selected = await vscode.window.showQuickPick(
+      [
+        ...listWechatThemePresets().map((preset) => ({
+          label: preset.name,
+          description: preset.id,
+          detail: preset.description,
+          reference: preset.id,
+          custom: false,
+        })),
+        {
+          label: "选择工作区目录内的 CSS 文件…",
+          description: "自定义主题",
+          detail: "主题文件必须位于当前工作区目录内",
+          reference: "",
+          custom: true,
+        },
+      ],
+      { placeHolder },
+    );
+    if (!selected) return undefined;
+    if (!selected.custom) return selected.reference;
+
+    const picked = await vscode.window.showOpenDialog({
+      title: "选择工作区目录内的 CSS 主题",
+      defaultUri: vscode.Uri.file(root),
+      canSelectFiles: true,
+      canSelectFolders: false,
+      canSelectMany: false,
+      filters: { CSS: ["css"] },
+    });
+    const themePath = picked?.[0]?.fsPath;
+    if (!themePath) return undefined;
+    resolveInsideProject(root, themePath);
+    if (!isPathInside(root, themePath)) {
+      throw new FaFaError("CONFIG_INVALID", "主题文件必须位于当前工作区目录内");
+    }
+    return relative(root, themePath);
   }
 
   private async withService<T>(root: string, action: (service: FaFaService) => Promise<T> | T): Promise<T> {
