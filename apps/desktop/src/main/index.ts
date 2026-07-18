@@ -15,15 +15,18 @@ import { FaFaError } from "@fafa/domain";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, shell } from "electron";
 import type { DesktopBuild, IpcResult, ProjectSnapshot, SaveAccountInput } from "../shared.js";
+import { resolveDesktopThemeDirectory } from "./theme-directory.js";
 
 let mainWindow: BrowserWindow | undefined;
 let service: FaFaService | undefined;
 let projectWatcher: FSWatcher | undefined;
 const home = getFaFaHome();
 
-if (app.isPackaged) {
-  process.env.FAFA_INTERNAL_THEMES_DIR = join(process.resourcesPath, "themes");
-}
+process.env.FAFA_INTERNAL_THEMES_DIR = resolveDesktopThemeDirectory({
+  appPath: app.getAppPath(),
+  isPackaged: app.isPackaged,
+  resourcesPath: process.resourcesPath,
+});
 
 function requireService(): FaFaService {
   if (!service) throw new FaFaError("PROJECT_NOT_FOUND", "Choose a FaFa project first");
