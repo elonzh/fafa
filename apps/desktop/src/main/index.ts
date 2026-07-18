@@ -15,12 +15,14 @@ import { FaFaError } from "@fafa/domain";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, shell } from "electron";
 import type { DesktopBuild, IpcResult, ProjectSnapshot, SaveAccountInput } from "../shared.js";
+import { DesktopStateStore } from "./desktop-state.js";
 import { resolveDesktopThemeDirectory } from "./theme-directory.js";
 
 let mainWindow: BrowserWindow | undefined;
 let service: FaFaService | undefined;
 let projectWatcher: FSWatcher | undefined;
 const home = getFaFaHome();
+const desktopState = new DesktopStateStore(join(app.getPath("userData"), "desktop-state.json"));
 
 process.env.FAFA_INTERNAL_THEMES_DIR = resolveDesktopThemeDirectory({
   appPath: app.getAppPath(),
@@ -122,8 +124,12 @@ function registerIpc(): void {
     service?.close();
     service = next;
     watchProject(next);
-    return snapshot(next);
+    const result = await snapshot(next);
+    await desktopState.rememberProject(next.project.root);
+    return result;
   });
+  handle("project:recent", () => desktopState.listRecentProjects());
+  handle("project:forget", (path: string) => desktopState.forgetProject(path));
   handle("project:refresh", () => snapshot(requireService()));
   handle("project:build", async (article: string, account?: string) =>
     desktopBuild(await requireService().build(article, account || undefined)),

@@ -20,6 +20,11 @@ export interface ProjectSnapshot {
   operations: OperationRecord[];
 }
 
+export interface RecentProject {
+  path: string;
+  openedAt: string;
+}
+
 export interface SaveAccountInput {
   id: string;
   name: string;
@@ -31,6 +36,8 @@ export interface SaveAccountInput {
 export interface DesktopApi {
   chooseProject(): Promise<string | undefined>;
   openProject(path: string): Promise<ProjectSnapshot>;
+  listRecentProjects(): Promise<RecentProject[]>;
+  forgetRecentProject(path: string): Promise<RecentProject[]>;
   refreshProject(): Promise<ProjectSnapshot>;
   listAccounts(): Promise<{ accounts: AccountConfig[]; defaultAccount?: string }>;
   build(article: string, account?: string): Promise<DesktopBuild>;

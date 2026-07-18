@@ -14,6 +14,8 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 const api: DesktopApi = {
   chooseProject: () => invoke("project:choose"),
   openProject: (path) => invoke("project:open", path),
+  listRecentProjects: () => invoke("project:recent"),
+  forgetRecentProject: (path) => invoke("project:forget", path),
   refreshProject: () => invoke("project:refresh"),
   listAccounts: () => invoke("accounts:list"),
   build: (article, account) => invoke("project:build", article, account),
