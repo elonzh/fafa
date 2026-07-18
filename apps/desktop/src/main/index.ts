@@ -13,7 +13,13 @@ import {
 import { FaFaError } from "@fafa/domain";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, shell } from "electron";
-import type { DesktopBuild, IpcResult, ProjectSnapshot, SaveAccountInput } from "../shared.js";
+import type {
+  ContentLibrarySnapshot,
+  DesktopBuild,
+  IpcResult,
+  ProjectSnapshot,
+  SaveAccountInput,
+} from "../shared.js";
 import { listContentDocuments, readContentDocument, saveContentDocument } from "./content-library.js";
 import { DesktopStateStore } from "./desktop-state.js";
 import { resolveDesktopThemeDirectory } from "./theme-directory.js";
@@ -49,19 +55,39 @@ function desktopBuild(build: BuildResult): DesktopBuild {
 
 async function snapshot(current: FaFaService): Promise<ProjectSnapshot> {
   const [articles, config] = await Promise.all([current.listArticles(), loadUserConfig(home)]);
-  const documents = await listContentDocuments(
-    current.project,
-    new Set(articles.map((article) => article.path)),
+  const library = await contentLibrarySnapshot(
+    current,
+    articles.map((article) => article.path),
   );
   const publicConfig = toPublicUserConfig(config);
   return {
-    root: current.project.root,
+    ...library,
     articles,
-    documents,
     accounts: publicConfig.accounts,
     operations: current.state.listOperations(),
     ...(publicConfig.defaultAccount ? { defaultAccount: publicConfig.defaultAccount } : {}),
   };
+}
+
+async function contentLibrarySnapshot(
+  current: FaFaService,
+  publishablePaths?: readonly string[],
+): Promise<ContentLibrarySnapshot> {
+  const articlePaths = publishablePaths ?? (await current.listArticles()).map((article) => article.path);
+  return {
+    root: current.project.root,
+    contentDir: current.project.config.contentDir,
+    documents: await listContentDocuments(current.project, new Set(articlePaths)),
+  };
+}
+
+async function inspectProject(path: string): Promise<ContentLibrarySnapshot> {
+  const inspected = await FaFaService.open(path);
+  try {
+    return await contentLibrarySnapshot(inspected);
+  } finally {
+    inspected.close();
+  }
 }
 
 function watchProject(current: FaFaService): void {
@@ -133,6 +159,7 @@ function registerIpc(): void {
     await desktopState.rememberProject(next.project.root);
     return result;
   });
+  handle("project:inspect", (path: string) => inspectProject(path));
   handle("project:recent", () => desktopState.listRecentProjects());
   handle("project:forget", (path: string) => desktopState.forgetProject(path));
   handle("project:refresh", () => snapshot(requireService()));

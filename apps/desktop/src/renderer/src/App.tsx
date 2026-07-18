@@ -7,7 +7,6 @@ import {
   CheckCircle2Icon,
   ExternalLinkIcon,
   FileTextIcon,
-  FolderIcon,
   FolderOpenIcon,
   HistoryIcon,
   LibraryIcon,
@@ -23,16 +22,16 @@ import {
   XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ContentTree } from "@/components/content-tree";
+import { ContentTree, type ContentTreeTarget } from "@/components/content-tree";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import type {
+  ContentLibrarySnapshot,
   DesktopBuild,
   ProjectSnapshot,
   RecentProject,
@@ -53,15 +52,6 @@ function shortHash(hash: string): string {
   return hash.slice(0, 10);
 }
 
-function projectName(path: string): string {
-  const segments = path.split(/[\\/]/);
-  for (let index = segments.length - 1; index >= 0; index -= 1) {
-    const segment = segments[index];
-    if (segment) return segment;
-  }
-  return path;
-}
-
 function initialSidebarWidth(): number {
   const stored = Number.parseInt(localStorage.getItem("fafa.sidebarWidth") ?? "", 10);
   return Number.isFinite(stored)
@@ -72,6 +62,7 @@ function initialSidebarWidth(): number {
 export function App(): React.JSX.Element {
   const [project, setProject] = useState<ProjectSnapshot>();
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
+  const [libraries, setLibraries] = useState<Record<string, ContentLibrarySnapshot>>({});
   const [accounts, setAccounts] = useState<AccountConfig[]>([]);
   const [selectedDocument, setSelectedDocument] = useState("");
   const [selectedAccount, setSelectedAccount] = useState("");
@@ -120,34 +111,62 @@ export function App(): React.JSX.Element {
     }
   }, []);
 
-  const openProjectPath = useCallback(async (path: string, automatic = false) => {
-    if (
-      !automatic &&
-      dirtyRef.current &&
-      !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换内容库吗？")
-    ) {
-      return;
-    }
-    setWorking(automatic ? "正在恢复上次内容库…" : "正在打开内容库…");
-    setError("");
-    try {
-      const next = await window.fafa.openProject(path);
-      setProject(next);
-      setAccounts(next.accounts);
-      setOperations(next.operations);
-      setSelectedAccount(next.defaultAccount ?? "");
-      setSelectedDocument(next.documents[0]?.path ?? "");
-      setBuild(undefined);
-      setPlan(undefined);
-      setReceipt(undefined);
-      setRecentProjects(await window.fafa.listRecentProjects());
-    } catch (cause) {
-      setRecentProjects(await window.fafa.forgetRecentProject(path));
-      setError(automatic ? `无法自动打开上次内容库 ${path}：${errorMessage(cause)}` : errorMessage(cause));
-    } finally {
-      setWorking("");
-    }
-  }, []);
+  const inspectRecentProjects = useCallback(
+    async (items: RecentProject[], active?: ContentLibrarySnapshot) => {
+      const inspected = await Promise.allSettled(
+        items.map((item) =>
+          active?.root === item.path ? Promise.resolve(active) : window.fafa.inspectProject(item.path),
+        ),
+      );
+      const next: Record<string, ContentLibrarySnapshot> = {};
+      for (const result of inspected) {
+        if (result.status === "fulfilled") next[result.value.root] = result.value;
+      }
+      setLibraries(next);
+    },
+    [],
+  );
+
+  const openProjectPath = useCallback(
+    async (path: string, automatic = false, documentPath?: string, discardAlreadyConfirmed = false) => {
+      if (
+        !automatic &&
+        !discardAlreadyConfirmed &&
+        dirtyRef.current &&
+        !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换内容库吗？")
+      ) {
+        return;
+      }
+      setWorking(automatic ? "正在恢复上次内容库…" : "正在打开内容库…");
+      setError("");
+      try {
+        const next = await window.fafa.openProject(path);
+        setProject(next);
+        setAccounts(next.accounts);
+        setOperations(next.operations);
+        setSelectedAccount(next.defaultAccount ?? "");
+        setSelectedDocument(
+          next.documents.some((document) => document.path === documentPath)
+            ? (documentPath ?? "")
+            : (next.documents[0]?.path ?? ""),
+        );
+        setBuild(undefined);
+        setPlan(undefined);
+        setReceipt(undefined);
+        const recent = await window.fafa.listRecentProjects();
+        setRecentProjects(recent);
+        void inspectRecentProjects(recent, next);
+      } catch (cause) {
+        const recent = await window.fafa.forgetRecentProject(path);
+        setRecentProjects(recent);
+        void inspectRecentProjects(recent);
+        setError(automatic ? `无法自动打开上次内容库 ${path}：${errorMessage(cause)}` : errorMessage(cause));
+      } finally {
+        setWorking("");
+      }
+    },
+    [inspectRecentProjects],
+  );
 
   const refreshAccounts = useCallback(async () => {
     const next = await window.fafa.listAccounts();
@@ -182,6 +201,7 @@ export function App(): React.JSX.Element {
         setAccounts(configuredAccounts.accounts);
         if (configuredAccounts.defaultAccount) setSelectedAccount(configuredAccounts.defaultAccount);
         if (recent[0]) await openProjectPath(recent[0].path, true);
+        else setLibraries({});
       } catch (cause) {
         setError(errorMessage(cause));
       } finally {
@@ -229,6 +249,7 @@ export function App(): React.JSX.Element {
         try {
           const next = await window.fafa.refreshProject();
           setProject(next);
+          setLibraries((current) => ({ ...current, [next.root]: next }));
           setOperations(next.operations);
           const nextPath = next.documents.some((item) => item.path === selectedDocument)
             ? selectedDocument
@@ -269,6 +290,17 @@ export function App(): React.JSX.Element {
       return false;
     }
     setSelectedDocument(path);
+    return true;
+  }
+
+  function selectTreeTarget(target: ContentTreeTarget): boolean {
+    if (target.projectRoot === project?.root) {
+      return target.documentPath ? selectDocument(target.documentPath) : true;
+    }
+    if (dirty && !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换内容库吗？")) {
+      return false;
+    }
+    void openProjectPath(target.projectRoot, false, target.documentPath, true);
     return true;
   }
 
@@ -415,48 +447,23 @@ export function App(): React.JSX.Element {
           </Button>
         </div>
 
-        <div className="flex shrink-0 items-center justify-between px-3 pb-1 pt-2">
+        <div className="flex h-9 shrink-0 items-center px-3">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             内容库
           </span>
-          <Badge variant="secondary">{recentProjects.length}</Badge>
         </div>
-        <ScrollArea className="max-h-40 shrink-0">
-          <div className="space-y-0.5 px-2 pb-2">
-            {recentProjects.map((item) => (
-              <Button
-                key={item.path}
-                variant={project?.root === item.path ? "secondary" : "ghost"}
-                size="sm"
-                className="w-full justify-start px-2"
-                title={item.path}
-                onClick={() => void openProjectPath(item.path)}
-              >
-                {project?.root === item.path ? <FolderOpenIcon /> : <FolderIcon />}
-                <span className="truncate">{projectName(item.path)}</span>
-              </Button>
-            ))}
-            {!recentProjects.length && (
-              <p className="px-2 py-2 text-xs text-muted-foreground">点击 ＋ 打开内容库</p>
-            )}
-          </div>
-        </ScrollArea>
-
-        <Separator />
-        <div className="flex h-9 shrink-0 items-center justify-between px-3">
-          <span className="truncate text-xs font-medium">{project ? projectName(project.root) : "文件"}</span>
-          {project && <span className="text-[11px] text-muted-foreground">{project.documents.length}</span>}
-        </div>
-        <div className="min-h-0 flex-1">
-          {project ? (
+        <div className="min-h-0 flex-1 px-1 pb-2">
+          {recentProjects.length ? (
             <ContentTree
-              documents={project.documents}
+              projects={recentProjects}
+              libraries={libraries}
+              activeRoot={project?.root}
               selectedPath={selectedDocument}
-              onSelect={selectDocument}
+              onSelect={selectTreeTarget}
             />
           ) : (
             <div className="flex h-full items-center justify-center px-5 text-center text-xs leading-5 text-muted-foreground">
-              打开内容库后，这里会显示 Markdown 目录树。
+              点击 ＋ 打开内容库
             </div>
           )}
         </div>

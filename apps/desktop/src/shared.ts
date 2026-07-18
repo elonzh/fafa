@@ -12,10 +12,14 @@ export interface DesktopBuild {
   diagnostics: Diagnostic[];
 }
 
-export interface ProjectSnapshot {
+export interface ContentLibrarySnapshot {
   root: string;
-  articles: ArticleListItem[];
+  contentDir: string;
   documents: ContentDocument[];
+}
+
+export interface ProjectSnapshot extends ContentLibrarySnapshot {
+  articles: ArticleListItem[];
   accounts: AccountConfig[];
   defaultAccount?: string;
   operations: OperationRecord[];
@@ -49,6 +53,7 @@ export interface SaveAccountInput {
 export interface DesktopApi {
   chooseProject(): Promise<string | undefined>;
   openProject(path: string): Promise<ProjectSnapshot>;
+  inspectProject(path: string): Promise<ContentLibrarySnapshot>;
   listRecentProjects(): Promise<RecentProject[]>;
   forgetRecentProject(path: string): Promise<RecentProject[]>;
   refreshProject(): Promise<ProjectSnapshot>;
