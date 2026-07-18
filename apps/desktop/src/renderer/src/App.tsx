@@ -5,38 +5,45 @@ import {
   ActivityIcon,
   AlertCircleIcon,
   CheckCircle2Icon,
-  ChevronDownIcon,
   ExternalLinkIcon,
   FileTextIcon,
+  FolderIcon,
   FolderOpenIcon,
   HistoryIcon,
+  LibraryIcon,
   LoaderCircleIcon,
   MonitorIcon,
+  PlusIcon,
   RefreshCwIcon,
+  SaveIcon,
   SendIcon,
   SettingsIcon,
   SmartphoneIcon,
   Trash2Icon,
+  XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ContentTree } from "@/components/content-tree";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import type { DesktopBuild, ProjectSnapshot, RecentProject, SaveAccountInput } from "../../shared.js";
+import { Textarea } from "@/components/ui/textarea";
+import type {
+  DesktopBuild,
+  ProjectSnapshot,
+  RecentProject,
+  SaveAccountInput,
+  SourceDocument,
+} from "../../shared.js";
 
 const emptyAccount: SaveAccountInput = { id: "", name: "", appId: "", appSecret: "", test: false };
+const DEFAULT_SIDEBAR_WIDTH = 280;
+const MIN_SIDEBAR_WIDTH = 220;
+const MAX_SIDEBAR_WIDTH = 440;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
@@ -55,74 +62,49 @@ function projectName(path: string): string {
   return path;
 }
 
-function applySnapshot(
-  next: ProjectSnapshot,
-  setters: {
-    setProject: (project: ProjectSnapshot) => void;
-    setAccounts: (accounts: AccountConfig[]) => void;
-    setOperations: (operations: OperationRecord[]) => void;
-    setSelectedAccount: (account: string) => void;
-    setSelectedArticle: (article: string) => void;
-  },
-): void {
-  setters.setProject(next);
-  setters.setAccounts(next.accounts);
-  setters.setOperations(next.operations);
-  setters.setSelectedAccount(next.defaultAccount ?? "");
-  setters.setSelectedArticle(next.articles[0]?.path ?? "");
+function initialSidebarWidth(): number {
+  const stored = Number.parseInt(localStorage.getItem("fafa.sidebarWidth") ?? "", 10);
+  return Number.isFinite(stored)
+    ? Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, stored))
+    : DEFAULT_SIDEBAR_WIDTH;
 }
 
 export function App(): React.JSX.Element {
   const [project, setProject] = useState<ProjectSnapshot>();
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
   const [accounts, setAccounts] = useState<AccountConfig[]>([]);
-  const [selectedArticle, setSelectedArticle] = useState("");
+  const [selectedDocument, setSelectedDocument] = useState("");
   const [selectedAccount, setSelectedAccount] = useState("");
+  const [source, setSource] = useState<SourceDocument>();
+  const [markdown, setMarkdown] = useState("");
   const [build, setBuild] = useState<DesktopBuild>();
   const [plan, setPlan] = useState<DraftPushPlan>();
   const [receipt, setReceipt] = useState<DraftReceipt>();
   const [operations, setOperations] = useState<OperationRecord[]>([]);
   const [previewWidth, setPreviewWidth] = useState<360 | 720>(360);
+  const [sidebarWidth, setSidebarWidth] = useState(initialSidebarWidth);
   const [working, setWorking] = useState("");
   const [error, setError] = useState("");
   const [initialized, setInitialized] = useState(false);
+  const [accountPanelOpen, setAccountPanelOpen] = useState(false);
   const [accountForm, setAccountForm] = useState<SaveAccountInput>(emptyAccount);
   const changeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const sourceLoadToken = useRef(0);
 
-  const article = useMemo(
-    () => project?.articles.find((candidate) => candidate.path === selectedArticle),
-    [project, selectedArticle],
+  const currentDocument = useMemo(
+    () => project?.documents.find((candidate) => candidate.path === selectedDocument),
+    [project, selectedDocument],
   );
-
-  const openProjectPath = useCallback(async (path: string, automatic = false) => {
-    setWorking(automatic ? "正在恢复上次项目…" : "正在打开项目…");
-    setError("");
-    try {
-      const next = await window.fafa.openProject(path);
-      applySnapshot(next, {
-        setProject,
-        setAccounts,
-        setOperations,
-        setSelectedAccount,
-        setSelectedArticle,
-      });
-      setRecentProjects(await window.fafa.listRecentProjects());
-    } catch (cause) {
-      setRecentProjects(await window.fafa.forgetRecentProject(path));
-      setError(automatic ? `无法自动打开上次项目 ${path}：${errorMessage(cause)}` : errorMessage(cause));
-    } finally {
-      setWorking("");
-    }
-  }, []);
-
-  const refreshAccounts = useCallback(async () => {
-    const next = await window.fafa.listAccounts();
-    setAccounts(next.accounts);
-    if (!selectedAccount && next.defaultAccount) setSelectedAccount(next.defaultAccount);
-  }, [selectedAccount]);
+  const article = useMemo(
+    () => project?.articles.find((candidate) => candidate.path === selectedDocument),
+    [project, selectedDocument],
+  );
+  const dirty = Boolean(source && markdown !== source.markdown);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const projectRoot = project?.root;
 
   const runBuild = useCallback(async (articlePath: string, accountId: string) => {
-    if (!articlePath) return;
     setWorking("正在重建预览…");
     setError("");
     try {
@@ -137,6 +119,57 @@ export function App(): React.JSX.Element {
       setWorking("");
     }
   }, []);
+
+  const openProjectPath = useCallback(async (path: string, automatic = false) => {
+    if (
+      !automatic &&
+      dirtyRef.current &&
+      !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换内容库吗？")
+    ) {
+      return;
+    }
+    setWorking(automatic ? "正在恢复上次内容库…" : "正在打开内容库…");
+    setError("");
+    try {
+      const next = await window.fafa.openProject(path);
+      setProject(next);
+      setAccounts(next.accounts);
+      setOperations(next.operations);
+      setSelectedAccount(next.defaultAccount ?? "");
+      setSelectedDocument(next.documents[0]?.path ?? "");
+      setBuild(undefined);
+      setPlan(undefined);
+      setReceipt(undefined);
+      setRecentProjects(await window.fafa.listRecentProjects());
+    } catch (cause) {
+      setRecentProjects(await window.fafa.forgetRecentProject(path));
+      setError(automatic ? `无法自动打开上次内容库 ${path}：${errorMessage(cause)}` : errorMessage(cause));
+    } finally {
+      setWorking("");
+    }
+  }, []);
+
+  const refreshAccounts = useCallback(async () => {
+    const next = await window.fafa.listAccounts();
+    setAccounts(next.accounts);
+    if (!selectedAccount && next.defaultAccount) setSelectedAccount(next.defaultAccount);
+  }, [selectedAccount]);
+
+  const saveMarkdown = useCallback(async () => {
+    if (!source || markdown === source.markdown) return;
+    setWorking("正在保存 Markdown…");
+    setError("");
+    try {
+      const saved = await window.fafa.saveSource(source.path, markdown, source.revision);
+      setSource(saved);
+      setMarkdown(saved.markdown);
+      if (article) await runBuild(article.path, selectedAccount);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWorking("");
+    }
+  }, [article, markdown, runBuild, selectedAccount, source]);
 
   useEffect(() => {
     void (async () => {
@@ -158,8 +191,36 @@ export function App(): React.JSX.Element {
   }, [openProjectPath]);
 
   useEffect(() => {
-    if (project && selectedArticle) void runBuild(selectedArticle, selectedAccount);
-  }, [project, runBuild, selectedAccount, selectedArticle]);
+    if (!projectRoot || !selectedDocument) {
+      setSource(undefined);
+      setMarkdown("");
+      return;
+    }
+    const token = ++sourceLoadToken.current;
+    setWorking("正在读取 Markdown…");
+    void window.fafa
+      .readSource(selectedDocument)
+      .then((next) => {
+        if (sourceLoadToken.current !== token) return;
+        setSource(next);
+        setMarkdown(next.markdown);
+      })
+      .catch((cause: unknown) => {
+        if (sourceLoadToken.current === token) setError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (sourceLoadToken.current === token) setWorking("");
+      });
+  }, [projectRoot, selectedDocument]);
+
+  useEffect(() => {
+    if (article) void runBuild(article.path, selectedAccount);
+    else {
+      setBuild(undefined);
+      setPlan(undefined);
+      setReceipt(undefined);
+    }
+  }, [article, runBuild, selectedAccount]);
 
   useEffect(() => {
     return window.fafa.onProjectChanged(() => {
@@ -169,25 +230,93 @@ export function App(): React.JSX.Element {
           const next = await window.fafa.refreshProject();
           setProject(next);
           setOperations(next.operations);
-          if (selectedArticle) await runBuild(selectedArticle, selectedAccount);
+          const nextPath = next.documents.some((item) => item.path === selectedDocument)
+            ? selectedDocument
+            : (next.documents[0]?.path ?? "");
+          if (nextPath !== selectedDocument) {
+            setSelectedDocument(nextPath);
+          } else if (nextPath && !dirtyRef.current) {
+            const nextSource = await window.fafa.readSource(nextPath);
+            setSource(nextSource);
+            setMarkdown(nextSource.markdown);
+          }
         } catch (cause) {
           setError(errorMessage(cause));
         }
       }, 450);
     });
-  }, [runBuild, selectedAccount, selectedArticle]);
+  }, [selectedDocument]);
+
+  useEffect(() => {
+    function handleSaveShortcut(event: KeyboardEvent): void {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void saveMarkdown();
+      }
+    }
+    window.addEventListener("keydown", handleSaveShortcut);
+    return () => window.removeEventListener("keydown", handleSaveShortcut);
+  }, [saveMarkdown]);
 
   async function chooseProject(): Promise<void> {
     const path = await window.fafa.chooseProject();
     if (path) await openProjectPath(path);
   }
 
+  function selectDocument(path: string): boolean {
+    if (path === selectedDocument) return true;
+    if (dirty && !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换文档吗？")) {
+      return false;
+    }
+    setSelectedDocument(path);
+    return true;
+  }
+
+  function beginSidebarResize(event: React.PointerEvent<HTMLButtonElement>): void {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = sidebarWidth;
+    document.body.classList.add("resizing-sidebar");
+
+    function move(moveEvent: PointerEvent): void {
+      const width = Math.min(
+        MAX_SIDEBAR_WIDTH,
+        Math.max(MIN_SIDEBAR_WIDTH, startWidth + moveEvent.clientX - startX),
+      );
+      setSidebarWidth(width);
+    }
+
+    function finish(): void {
+      document.body.classList.remove("resizing-sidebar");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      setSidebarWidth((width) => {
+        localStorage.setItem("fafa.sidebarWidth", String(width));
+        return width;
+      });
+    }
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish, { once: true });
+  }
+
+  function resizeSidebarWithKeyboard(event: React.KeyboardEvent<HTMLButtonElement>): void {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const delta = event.key === "ArrowLeft" ? -16 : 16;
+    setSidebarWidth((width) => {
+      const next = Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, width + delta));
+      localStorage.setItem("fafa.sidebarWidth", String(next));
+      return next;
+    });
+  }
+
   async function planDraft(): Promise<void> {
-    if (!selectedArticle) return;
+    if (!article) return;
     setWorking("正在执行无副作用预检…");
     setError("");
     try {
-      setPlan(await window.fafa.planDraft(selectedArticle, selectedAccount || undefined));
+      setPlan(await window.fafa.planDraft(article.path, selectedAccount || undefined));
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -196,11 +325,11 @@ export function App(): React.JSX.Element {
   }
 
   async function pushDraft(): Promise<void> {
-    if (!selectedArticle || !plan || plan.buildHash !== build?.buildHash) return;
+    if (!article || !plan || plan.buildHash !== build?.buildHash) return;
     setWorking("正在推入公众号草稿箱…");
     setError("");
     try {
-      const next = await window.fafa.pushDraft(selectedArticle, selectedAccount || undefined);
+      const next = await window.fafa.pushDraft(article.path, selectedAccount || undefined);
       setReceipt(next);
       setPlan(undefined);
       setOperations(await window.fafa.listOperations());
@@ -230,7 +359,6 @@ export function App(): React.JSX.Element {
     setError("");
     try {
       const result = await window.fafa.probeAccount(id);
-      setReceipt(undefined);
       setError(result.ok ? `账号 ${id} 的 Token 与草稿接口可用（${result.checkedAt}）` : `账号 ${id} 不可用`);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -255,304 +383,308 @@ export function App(): React.JSX.Element {
   }
 
   async function openSource(): Promise<void> {
-    if (!selectedArticle) return;
+    if (!selectedDocument) return;
     try {
-      await window.fafa.openSource(selectedArticle);
+      await window.fafa.openSource(selectedDocument);
     } catch (cause) {
       setError(errorMessage(cause));
     }
   }
 
   return (
-    <main className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground">
-      <header className="app-drag flex h-14 shrink-0 items-center justify-between border-b bg-background px-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <SendIcon className="size-4" />
-          </div>
-          <div className="flex shrink-0 items-baseline gap-2">
+    <main
+      className="grid h-full min-h-0 overflow-hidden bg-background text-foreground"
+      style={{ gridTemplateColumns: `${sidebarWidth}px 4px minmax(0, 1fr)` }}
+    >
+      <aside className="relative flex min-h-0 flex-col bg-muted/30">
+        <div className="app-drag flex h-12 shrink-0 items-center justify-between pb-1 pl-20 pr-3 pt-2">
+          <div className="flex items-center gap-2">
+            <div className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <SendIcon className="size-3.5" />
+            </div>
             <strong className="text-sm font-semibold">FaFa</strong>
-            <span className="text-xs text-muted-foreground">公众号内容工作台</span>
           </div>
-          {project && (
-            <>
-              <Separator orientation="vertical" className="mx-1 h-5" />
-              <span className="max-w-[36vw] truncate text-xs text-muted-foreground" title={project.root}>
-                {project.root}
-              </span>
-            </>
+          <Button
+            className="app-no-drag"
+            variant="ghost"
+            size="icon-sm"
+            title="打开内容库"
+            onClick={() => void chooseProject()}
+          >
+            <PlusIcon />
+          </Button>
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between px-3 pb-1 pt-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            内容库
+          </span>
+          <Badge variant="secondary">{recentProjects.length}</Badge>
+        </div>
+        <ScrollArea className="max-h-40 shrink-0">
+          <div className="space-y-0.5 px-2 pb-2">
+            {recentProjects.map((item) => (
+              <Button
+                key={item.path}
+                variant={project?.root === item.path ? "secondary" : "ghost"}
+                size="sm"
+                className="w-full justify-start px-2"
+                title={item.path}
+                onClick={() => void openProjectPath(item.path)}
+              >
+                {project?.root === item.path ? <FolderOpenIcon /> : <FolderIcon />}
+                <span className="truncate">{projectName(item.path)}</span>
+              </Button>
+            ))}
+            {!recentProjects.length && (
+              <p className="px-2 py-2 text-xs text-muted-foreground">点击 ＋ 打开内容库</p>
+            )}
+          </div>
+        </ScrollArea>
+
+        <Separator />
+        <div className="flex h-9 shrink-0 items-center justify-between px-3">
+          <span className="truncate text-xs font-medium">{project ? projectName(project.root) : "文件"}</span>
+          {project && <span className="text-[11px] text-muted-foreground">{project.documents.length}</span>}
+        </div>
+        <div className="min-h-0 flex-1">
+          {project ? (
+            <ContentTree
+              documents={project.documents}
+              selectedPath={selectedDocument}
+              onSelect={selectDocument}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center px-5 text-center text-xs leading-5 text-muted-foreground">
+              打开内容库后，这里会显示 Markdown 目录树。
+            </div>
           )}
         </div>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="app-no-drag max-w-64">
-              <FolderOpenIcon />
-              <span className="truncate">{project ? projectName(project.root) : "打开项目"}</span>
-              <ChevronDownIcon className="opacity-60" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-96">
-            <DropdownMenuLabel>最近打开</DropdownMenuLabel>
-            {recentProjects.map((item) => (
-              <DropdownMenuItem
-                key={item.path}
-                className="flex-col items-start gap-0.5 py-2"
-                onSelect={() => void openProjectPath(item.path)}
-              >
-                <span className="font-medium">{projectName(item.path)}</span>
-                <span className="max-w-full truncate text-xs text-muted-foreground">{item.path}</span>
-              </DropdownMenuItem>
-            ))}
-            {!recentProjects.length && (
-              <div className="px-2 py-3 text-sm text-muted-foreground">尚无最近项目</div>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => void chooseProject()}>
-              <FolderOpenIcon />
-              选择其他项目…
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </header>
-
-      {error && (
-        <output className={`notice ${error.startsWith("账号 ") ? "notice-success" : "notice-error"}`}>
-          {error.startsWith("账号 ") ? <CheckCircle2Icon /> : <AlertCircleIcon />}
-          <span>{error}</span>
-          <Button variant="ghost" size="icon-sm" onClick={() => setError("")} aria-label="关闭提示">
-            ×
-          </Button>
-        </output>
-      )}
-
-      {working && (
-        <div className="working-indicator">
-          <LoaderCircleIcon className="animate-spin" />
-          {working}
-        </div>
-      )}
-
-      {!initialized ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">
-          <LoaderCircleIcon className="mr-2 size-4 animate-spin" />
-          正在载入工作区
-        </div>
-      ) : !project ? (
-        <section className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-8">
-          <Card className="w-full max-w-xl">
-            <CardHeader className="items-center border-0 pb-0 text-center">
-              <div className="mb-2 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <FileTextIcon className="size-6" />
-              </div>
-              <CardTitle className="text-xl">打开 FaFa 项目</CardTitle>
-              <p className="max-w-md text-sm leading-6 text-muted-foreground">
-                选择包含 fafa.config.yaml 的目录。文章、图片与平台稿始终保存在本地项目中。
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-5">
-              <Button className="w-full" onClick={() => void chooseProject()}>
-                <FolderOpenIcon />
-                选择项目目录
+        {accountPanelOpen && (
+          <Card className="absolute bottom-14 left-2 right-2 z-50 max-h-[70%] overflow-hidden shadow-xl">
+            <CardHeader className="flex flex-row items-center justify-between py-2">
+              <CardTitle className="text-sm">公众号账号</CardTitle>
+              <Button variant="ghost" size="icon-sm" onClick={() => setAccountPanelOpen(false)}>
+                <XIcon />
               </Button>
-              {recentProjects.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-medium text-muted-foreground">最近打开</div>
-                  {recentProjects.slice(0, 5).map((item) => (
-                    <Button
-                      key={item.path}
-                      variant="outline"
-                      className="h-auto w-full justify-start px-3 py-2 text-left"
-                      onClick={() => void openProjectPath(item.path)}
-                    >
-                      <FolderOpenIcon className="shrink-0" />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{projectName(item.path)}</span>
-                        <span className="block truncate text-xs font-normal text-muted-foreground">
-                          {item.path}
-                        </span>
-                      </span>
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </section>
-      ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-[252px_minmax(0,1fr)] overflow-hidden">
-          <aside className="flex min-h-0 flex-col border-r bg-muted/30">
-            <div className="flex h-11 shrink-0 items-center justify-between px-3">
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                文章
-              </span>
-              <Badge variant="secondary">{project.articles.length}</Badge>
-            </div>
-            <Separator />
-            <ScrollArea className="min-h-0 flex-1">
-              <nav className="space-y-1 p-2">
-                {project.articles.map((item) => (
-                  <Button
-                    key={item.id}
-                    variant={selectedArticle === item.path ? "secondary" : "ghost"}
-                    className="h-auto w-full justify-start px-3 py-2 text-left"
-                    onClick={() => setSelectedArticle(item.path)}
-                  >
-                    <FileTextIcon className="shrink-0 self-start text-muted-foreground" />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{item.name}</span>
-                      <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">
-                        {item.path}
-                      </span>
-                    </span>
-                  </Button>
-                ))}
-              </nav>
-
-              <Separator className="my-2" />
-              <details className="account-panel group px-2 pb-3">
-                <summary className="flex cursor-pointer list-none items-center justify-between rounded-md px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-accent">
-                  <span className="flex items-center gap-2">
-                    <SettingsIcon className="size-4" />
-                    公众号账号
-                  </span>
-                  <Badge variant="secondary">{accounts.length}</Badge>
-                </summary>
-                <div className="space-y-3 px-1 pt-2">
-                  {accounts.map((item) => (
-                    <div className="rounded-md border bg-background p-2" key={item.id}>
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-medium">{item.name}</div>
-                        <div className="truncate text-[11px] text-muted-foreground">
-                          {item.id} · {item.appId}
-                        </div>
-                      </div>
-                      <div className="mt-2 flex gap-1">
-                        <Button variant="ghost" size="sm" onClick={() => void probeAccount(item.id)}>
-                          <ActivityIcon />
-                          探测
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => void removeConfiguredAccount(item.id)}
-                        >
-                          <Trash2Icon />
-                          移除
-                        </Button>
-                      </div>
+            </CardHeader>
+            <ScrollArea className="min-h-0">
+              <CardContent className="max-h-[480px] space-y-3">
+                {accounts.map((item) => (
+                  <div className="rounded-md border p-2" key={item.id}>
+                    <div className="truncate text-xs font-medium">{item.name}</div>
+                    <div className="truncate text-[11px] text-muted-foreground">
+                      {item.id} · {item.appId}
                     </div>
-                  ))}
-                  <div className="space-y-2 rounded-md border bg-background p-2">
-                    <Input
-                      className="h-8 text-xs"
-                      placeholder="账号 ID"
-                      value={accountForm.id}
-                      onChange={(event) => setAccountForm({ ...accountForm, id: event.target.value })}
-                    />
-                    <Input
-                      className="h-8 text-xs"
-                      placeholder="显示名称"
-                      value={accountForm.name}
-                      onChange={(event) => setAccountForm({ ...accountForm, name: event.target.value })}
-                    />
-                    <Input
-                      className="h-8 text-xs"
-                      placeholder="微信 AppID"
-                      value={accountForm.appId}
-                      onChange={(event) => setAccountForm({ ...accountForm, appId: event.target.value })}
-                    />
-                    <Input
-                      className="h-8 text-xs"
-                      type="password"
-                      placeholder="AppSecret（保存到本地）"
-                      value={accountForm.appSecret ?? ""}
-                      onChange={(event) => setAccountForm({ ...accountForm, appSecret: event.target.value })}
-                    />
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <input
-                        type="checkbox"
-                        className="size-4 rounded border-input accent-primary"
-                        checked={accountForm.test}
-                        onChange={(event) => setAccountForm({ ...accountForm, test: event.target.checked })}
-                      />
-                      测试账号
-                    </label>
-                    <Button
-                      size="sm"
-                      className="w-full"
-                      disabled={
-                        !accountForm.id || !accountForm.name || !accountForm.appId || !accountForm.appSecret
-                      }
-                      onClick={() => void saveAccount()}
-                    >
-                      保存账号
-                    </Button>
+                    <div className="mt-2 flex gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => void probeAccount(item.id)}>
+                        <ActivityIcon />
+                        探测
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => void removeConfiguredAccount(item.id)}
+                      >
+                        <Trash2Icon />
+                        移除
+                      </Button>
+                    </div>
                   </div>
+                ))}
+                <div className="space-y-2 border-t pt-3">
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="账号 ID"
+                    value={accountForm.id}
+                    onChange={(event) => setAccountForm({ ...accountForm, id: event.target.value })}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="显示名称"
+                    value={accountForm.name}
+                    onChange={(event) => setAccountForm({ ...accountForm, name: event.target.value })}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    placeholder="微信 AppID"
+                    value={accountForm.appId}
+                    onChange={(event) => setAccountForm({ ...accountForm, appId: event.target.value })}
+                  />
+                  <Input
+                    className="h-8 text-xs"
+                    type="password"
+                    placeholder="AppSecret（保存到本地）"
+                    value={accountForm.appSecret ?? ""}
+                    onChange={(event) => setAccountForm({ ...accountForm, appSecret: event.target.value })}
+                  />
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      className="size-4 rounded border-input accent-primary"
+                      checked={accountForm.test}
+                      onChange={(event) => setAccountForm({ ...accountForm, test: event.target.checked })}
+                    />
+                    测试账号
+                  </label>
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    disabled={
+                      !accountForm.id || !accountForm.name || !accountForm.appId || !accountForm.appSecret
+                    }
+                    onClick={() => void saveAccount()}
+                  >
+                    保存账号
+                  </Button>
                 </div>
-              </details>
+              </CardContent>
             </ScrollArea>
-          </aside>
+          </Card>
+        )}
 
-          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-muted/20">
-            <div className="flex min-h-20 shrink-0 items-center justify-between gap-4 border-b bg-background px-5 py-3">
-              <div className="min-w-0">
-                <div className="mb-1 flex items-center gap-2">
-                  <Badge variant="outline">{article?.id ?? "ARTICLE"}</Badge>
-                  {build && (
-                    <span className="text-xs text-muted-foreground">构建 {shortHash(build.buildHash)}</span>
-                  )}
-                </div>
-                <h1 className="truncate text-lg font-semibold">
-                  {build?.title ?? article?.name ?? "选择文章"}
-                </h1>
-                <p className="truncate text-xs text-muted-foreground">{build?.sourcePath ?? article?.path}</p>
+        <div className="flex shrink-0 items-center gap-1 border-t bg-background p-2">
+          <Select
+            value={selectedAccount || "__auto"}
+            onValueChange={(value) => setSelectedAccount(value === "__auto" ? "" : value)}
+          >
+            <SelectTrigger className="min-w-0 flex-1">
+              <SelectValue placeholder="选择公众号账号" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__auto">自动选择平台稿</SelectItem>
+              {accounts.map((item) => (
+                <SelectItem value={item.id} key={item.id}>
+                  {item.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            variant={accountPanelOpen ? "secondary" : "ghost"}
+            size="icon"
+            title="管理公众号账号"
+            onClick={() => setAccountPanelOpen((open) => !open)}
+          >
+            <SettingsIcon />
+          </Button>
+        </div>
+      </aside>
+
+      <button
+        type="button"
+        className="sidebar-resizer"
+        aria-label="调整侧边栏宽度"
+        title={`侧边栏宽度 ${sidebarWidth} 像素`}
+        onPointerDown={beginSidebarResize}
+        onKeyDown={resizeSidebarWithKeyboard}
+      />
+
+      <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+        {error && (
+          <output className={`notice ${error.startsWith("账号 ") ? "notice-success" : "notice-error"}`}>
+            {error.startsWith("账号 ") ? <CheckCircle2Icon /> : <AlertCircleIcon />}
+            <span>{error}</span>
+            <Button variant="ghost" size="icon-sm" onClick={() => setError("")} aria-label="关闭提示">
+              <XIcon />
+            </Button>
+          </output>
+        )}
+
+        {working && (
+          <div className="working-indicator">
+            <LoaderCircleIcon className="animate-spin" />
+            {working}
+          </div>
+        )}
+
+        {!initialized ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">
+            <LoaderCircleIcon className="mr-2 size-4 animate-spin" />
+            正在载入内容库
+          </div>
+        ) : !project ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/20 p-8">
+            <div className="max-w-md text-center">
+              <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <LibraryIcon className="size-6" />
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Select
-                  value={selectedAccount || "__auto"}
-                  onValueChange={(value) => setSelectedAccount(value === "__auto" ? "" : value)}
-                >
-                  <SelectTrigger className="w-44">
-                    <SelectValue placeholder="选择账号" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__auto">自动选择平台稿</SelectItem>
-                    {accounts.map((item) => (
-                      <SelectItem value={item.id} key={item.id}>
-                        {item.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <h1 className="text-lg font-semibold">打开内容库开始写作</h1>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                内容库会平铺在左侧。选择任意 Markdown 后，可直接编辑并查看微信预览。
+              </p>
+              <Button className="mt-5" onClick={() => void chooseProject()}>
+                <FolderOpenIcon />
+                打开内容库
+              </Button>
+            </div>
+          </div>
+        ) : !currentDocument ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">
+            从左侧目录树选择 Markdown 文档
+          </div>
+        ) : (
+          <>
+            <div className="app-drag flex h-12 shrink-0 items-center justify-between gap-4 border-b px-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate text-sm font-medium">{currentDocument.path}</span>
+                  {currentDocument.publishable ? (
+                    <Badge variant="secondary">公众号文章</Badge>
+                  ) : (
+                    <Badge variant="outline">共享文档</Badge>
+                  )}
+                  {dirty && <Badge variant="destructive">未保存</Badge>}
+                </div>
+              </div>
+              <div className="app-no-drag flex shrink-0 items-center gap-1">
                 <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!selectedArticle}
+                  variant="ghost"
+                  size="icon-sm"
+                  title="用外部编辑器打开"
                   onClick={() => void openSource()}
                 >
                   <ExternalLinkIcon />
-                  打开源文稿
                 </Button>
                 <Button
-                  variant="outline"
-                  size="icon-sm"
-                  title="重新构建"
-                  disabled={!selectedArticle}
-                  onClick={() => void runBuild(selectedArticle, selectedAccount)}
+                  size="sm"
+                  disabled={!dirty}
+                  title="保存 Markdown（⌘S）"
+                  onClick={() => void saveMarkdown()}
                 >
-                  <RefreshCwIcon />
+                  <SaveIcon />
+                  保存
                 </Button>
               </div>
             </div>
 
-            <div className="grid min-h-0 flex-1 grid-cols-[minmax(480px,1fr)_300px] gap-3 overflow-hidden p-3">
-              <Card className="min-h-0 overflow-hidden">
-                <CardHeader className="flex h-12 shrink-0 flex-row items-center justify-between py-0">
+            <div className="workbench-grid min-h-0 flex-1 bg-border">
+              <section className="editor-pane flex min-h-0 flex-col bg-background">
+                <div className="flex h-10 shrink-0 items-center justify-between border-b px-3">
+                  <span className="text-xs font-medium">Markdown</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {markdown.length.toLocaleString()} 字符
+                  </span>
+                </div>
+                <Textarea
+                  aria-label="Markdown 编辑器"
+                  className="markdown-editor min-h-0 flex-1 resize-none rounded-none border-0 shadow-none focus-visible:border-0 focus-visible:ring-0"
+                  value={markdown}
+                  spellCheck={false}
+                  onChange={(event) => setMarkdown(event.target.value)}
+                />
+              </section>
+
+              <section className="preview-pane flex min-h-0 flex-col bg-background">
+                <div className="flex h-10 shrink-0 items-center justify-between border-b px-3">
                   <div className="flex items-center gap-2">
-                    <CardTitle className="text-sm">本地预览</CardTitle>
-                    <span className="text-xs text-muted-foreground">微信兼容 HTML</span>
+                    <span className="text-xs font-medium">微信预览</span>
+                    {build && (
+                      <span className="text-[11px] text-muted-foreground">{shortHash(build.buildHash)}</span>
+                    )}
                   </div>
                   <div className="flex rounded-md bg-muted p-0.5">
                     <Button
@@ -562,7 +694,6 @@ export function App(): React.JSX.Element {
                       onClick={() => setPreviewWidth(360)}
                     >
                       <SmartphoneIcon />
-                      手机
                     </Button>
                     <Button
                       variant={previewWidth === 720 ? "secondary" : "ghost"}
@@ -571,10 +702,19 @@ export function App(): React.JSX.Element {
                       onClick={() => setPreviewWidth(720)}
                     >
                       <MonitorIcon />
-                      宽屏
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7"
+                      disabled={!article}
+                      title="重建预览"
+                      onClick={() => article && void runBuild(article.path, selectedAccount)}
+                    >
+                      <RefreshCwIcon />
                     </Button>
                   </div>
-                </CardHeader>
+                </div>
                 <div className="preview-stage min-h-0 flex-1">
                   {build ? (
                     <iframe
@@ -584,26 +724,28 @@ export function App(): React.JSX.Element {
                       style={{ width: previewWidth }}
                     />
                   ) : (
-                    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                      选择文章后生成预览
+                    <div className="flex h-full items-center justify-center px-8 text-center text-sm leading-6 text-muted-foreground">
+                      {currentDocument.publishable
+                        ? "正在生成微信预览…"
+                        : "共享文档没有平台稿，可在文章中通过 Obsidian 块引用使用。"}
                     </div>
                   )}
                 </div>
-              </Card>
+              </section>
 
-              <ScrollArea className="min-h-0">
-                <aside className="space-y-3 pr-2">
-                  <Card>
-                    <CardHeader className="flex flex-row items-center justify-between">
-                      <CardTitle className="flex items-center gap-2 text-sm">
-                        <AlertCircleIcon className="size-4 text-muted-foreground" />
-                        构建问题
-                      </CardTitle>
-                      <Badge variant={build?.diagnostics.length ? "destructive" : "secondary"}>
-                        {build?.diagnostics.length ?? 0}
-                      </Badge>
-                    </CardHeader>
-                    <CardContent className="space-y-2">
+              <div className="inspector-grid min-h-0 bg-muted/20 p-2">
+                <Card className="min-h-0 overflow-hidden">
+                  <CardHeader className="flex h-10 shrink-0 flex-row items-center justify-between py-0">
+                    <CardTitle className="flex items-center gap-2 text-xs">
+                      <AlertCircleIcon className="size-3.5 text-muted-foreground" />
+                      构建问题
+                    </CardTitle>
+                    <Badge variant={build?.diagnostics.length ? "destructive" : "secondary"}>
+                      {build?.diagnostics.length ?? 0}
+                    </Badge>
+                  </CardHeader>
+                  <ScrollArea className="min-h-0 flex-1">
+                    <CardContent className="space-y-2 p-2">
                       {build?.diagnostics.length ? (
                         build.diagnostics.map((item) => (
                           <div
@@ -611,93 +753,94 @@ export function App(): React.JSX.Element {
                             key={JSON.stringify([item.code, item.message, item.location])}
                           >
                             <div className="font-medium">{item.code}</div>
-                            <p className="mt-1 leading-5 text-muted-foreground">{item.message}</p>
+                            <p className="mt-1 leading-4 text-muted-foreground">{item.message}</p>
                           </div>
                         ))
                       ) : (
-                        <p className="text-xs text-muted-foreground">当前构建没有发现问题。</p>
-                      )}
-                    </CardContent>
-                  </Card>
-
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="flex items-center justify-between text-sm">
-                        <span className="flex items-center gap-2">
-                          <SendIcon className="size-4 text-muted-foreground" />
-                          草稿交付
-                        </span>
-                        <span className="text-xs font-normal text-muted-foreground">不会正式发布</span>
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-2">
-                      <Button
-                        variant="outline"
-                        className="w-full"
-                        disabled={!build}
-                        onClick={() => void planDraft()}
-                      >
-                        1. 无副作用预检
-                      </Button>
-                      {plan && (
-                        <div className="rounded-md border border-blue-200 bg-blue-50 p-2 text-xs text-blue-900">
-                          <div className="font-medium">
-                            {plan.action === "create" ? "将新建草稿" : "将更新已有草稿"}
-                          </div>
-                          <div className="mt-1 text-blue-700">
-                            上传 {plan.uploads} · 复用 {plan.reusedUploads}
-                          </div>
-                        </div>
-                      )}
-                      <Button
-                        className="w-full"
-                        disabled={!plan || plan.buildHash !== build?.buildHash}
-                        onClick={() => void pushDraft()}
-                      >
-                        2. 确认推入草稿箱
-                      </Button>
-                      {receipt && (
-                        <p className="break-all text-xs text-emerald-700">
-                          {receipt.action === "created" ? "已创建" : "已更新"}草稿 {receipt.mediaId}
+                        <p className="p-1 text-xs text-muted-foreground">
+                          {currentDocument.publishable ? "当前构建没有发现问题。" : "共享文档无需单独构建。"}
                         </p>
                       )}
                     </CardContent>
-                  </Card>
+                  </ScrollArea>
+                </Card>
 
-                  <Card>
-                    <CardHeader className="flex flex-row items-center justify-between">
-                      <CardTitle className="flex items-center gap-2 text-sm">
-                        <HistoryIcon className="size-4 text-muted-foreground" />
-                        最近操作
-                      </CardTitle>
-                      <Badge variant="secondary">{operations.length}</Badge>
-                    </CardHeader>
+                <Card className="min-h-0 overflow-hidden">
+                  <CardHeader className="flex h-10 shrink-0 flex-row items-center justify-between py-0">
+                    <CardTitle className="flex items-center gap-2 text-xs">
+                      <SendIcon className="size-3.5 text-muted-foreground" />
+                      草稿交付
+                    </CardTitle>
+                    <span className="text-[10px] text-muted-foreground">不会正式发布</span>
+                  </CardHeader>
+                  <CardContent className="space-y-2 p-2">
+                    <div className="grid grid-cols-2 gap-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!build || dirty}
+                        onClick={() => void planDraft()}
+                      >
+                        1. 预检
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={!plan || plan.buildHash !== build?.buildHash || dirty}
+                        onClick={() => void pushDraft()}
+                      >
+                        2. 推入草稿
+                      </Button>
+                    </div>
+                    {dirty && <p className="text-[11px] text-amber-700">保存 Markdown 后才能交付。</p>}
+                    {plan && (
+                      <p className="text-[11px] text-blue-700">
+                        {plan.action === "create" ? "新建" : "更新"} · 上传 {plan.uploads} · 复用{" "}
+                        {plan.reusedUploads}
+                      </p>
+                    )}
+                    {receipt && (
+                      <p className="break-all text-[11px] text-emerald-700">
+                        {receipt.action === "created" ? "已创建" : "已更新"} {receipt.mediaId}
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="min-h-0 overflow-hidden">
+                  <CardHeader className="flex h-10 shrink-0 flex-row items-center justify-between py-0">
+                    <CardTitle className="flex items-center gap-2 text-xs">
+                      <HistoryIcon className="size-3.5 text-muted-foreground" />
+                      最近操作
+                    </CardTitle>
+                    <Badge variant="secondary">{operations.length}</Badge>
+                  </CardHeader>
+                  <ScrollArea className="min-h-0 flex-1">
                     <CardContent className="divide-y p-0">
                       {operations.slice(0, 8).map((item) => (
-                        <div className="flex items-center gap-2 px-4 py-2" key={item.id}>
+                        <div className="flex items-center gap-2 px-3 py-1.5" key={item.id}>
                           <span
                             className={`size-2 shrink-0 rounded-full operation-${item.status}`}
                             aria-label={item.status}
                           />
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-medium">{item.type}</div>
-                            <div className="text-[11px] text-muted-foreground">
+                            <div className="truncate text-[11px] font-medium">{item.type}</div>
+                            <div className="text-[10px] text-muted-foreground">
                               {new Date(item.startedAt).toLocaleString()}
                             </div>
                           </div>
                         </div>
                       ))}
                       {!operations.length && (
-                        <p className="px-4 py-3 text-xs text-muted-foreground">暂无远端操作。</p>
+                        <p className="px-3 py-2 text-xs text-muted-foreground">暂无远端操作。</p>
                       )}
                     </CardContent>
-                  </Card>
-                </aside>
-              </ScrollArea>
+                  </ScrollArea>
+                </Card>
+              </div>
             </div>
-          </section>
-        </div>
-      )}
+          </>
+        )}
+      </section>
     </main>
   );
 }

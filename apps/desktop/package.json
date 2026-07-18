@@ -23,6 +23,7 @@
     "@fafa/config": "workspace:*",
     "@fafa/domain": "workspace:*",
     "@fafa/wechat-adapter": "workspace:*",
+    "@pierre/trees": "catalog:",
     "@radix-ui/react-dropdown-menu": "catalog:",
     "@radix-ui/react-scroll-area": "catalog:",
     "@radix-ui/react-select": "catalog:",

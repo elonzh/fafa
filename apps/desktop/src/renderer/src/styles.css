@@ -90,6 +90,70 @@
   -webkit-app-region: no-drag;
 }
 
+.sidebar-resizer {
+  position: relative;
+  z-index: 30;
+  width: 4px;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  cursor: col-resize;
+  background: var(--border);
+  outline: none;
+  transition: background 120ms ease;
+}
+
+.sidebar-resizer::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 10px;
+  content: "";
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer:focus-visible,
+.resizing-sidebar .sidebar-resizer {
+  background: var(--primary);
+}
+
+.resizing-sidebar,
+.resizing-sidebar * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.85fr) minmax(360px, 1fr);
+  grid-template-rows: minmax(0, 1fr) 204px;
+  gap: 1px;
+  overflow: hidden;
+}
+
+.editor-pane {
+  grid-row: 1 / 3;
+}
+
+.inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  overflow: hidden;
+}
+
+.markdown-editor {
+  padding: 1rem 1.125rem;
+  overflow: auto;
+  font-family:
+    "SFMono-Regular", "Cascadia Code", "Roboto Mono", "Noto Sans Mono CJK SC", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.75;
+  tab-size: 2;
+  white-space: pre-wrap;
+}
+
 .notice {
   position: fixed;
   z-index: 70;
@@ -211,5 +275,9 @@
 @media (max-width: 1180px) {
   body {
     min-width: 920px;
+  }
+
+  .workbench-grid {
+    grid-template-columns: minmax(280px, 0.75fr) minmax(340px, 1fr);
   }
 }

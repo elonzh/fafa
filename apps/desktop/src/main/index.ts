@@ -192,7 +192,9 @@ function createWindow(): void {
     height: 920,
     minWidth: 1040,
     minHeight: 680,
-    backgroundColor: "#f4f0e8",
+    backgroundColor: "#ffffff",
+    titleBarStyle: "hiddenInset",
+    trafficLightPosition: { x: 14, y: 16 },
     webPreferences: {
       preload: join(__dirname, "../preload/index.cjs"),
       contextIsolation: true,
