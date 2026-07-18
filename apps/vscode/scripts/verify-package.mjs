@@ -52,6 +52,7 @@ try {
   const bundle = await readFile(join(extension, "dist", "extension.cjs"), "utf8");
   for (const marker of [
     "data-fafa-line",
+    "data-fafa-device",
     "fafa-preview-fab",
     "fafa-code-theme",
     "beautiful-mermaid-png",
