@@ -15,9 +15,22 @@ export interface DesktopBuild {
 export interface ProjectSnapshot {
   root: string;
   articles: ArticleListItem[];
+  documents: ContentDocument[];
   accounts: AccountConfig[];
   defaultAccount?: string;
   operations: OperationRecord[];
+}
+
+export interface ContentDocument {
+  path: string;
+  name: string;
+  publishable: boolean;
+}
+
+export interface SourceDocument {
+  path: string;
+  markdown: string;
+  revision: string;
 }
 
 export interface RecentProject {
@@ -47,7 +60,9 @@ export interface DesktopApi {
   saveAccount(input: SaveAccountInput): Promise<AccountConfig>;
   removeAccount(id: string): Promise<void>;
   probeAccount(id: string): Promise<{ ok: boolean; draftApi: boolean; checkedAt: string }>;
-  openSource(article: string): Promise<void>;
+  readSource(path: string): Promise<SourceDocument>;
+  saveSource(path: string, markdown: string, expectedRevision: string): Promise<SourceDocument>;
+  openSource(path: string): Promise<void>;
   onProjectChanged(listener: () => void): () => void;
 }
 

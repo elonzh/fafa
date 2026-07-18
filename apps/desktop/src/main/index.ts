@@ -5,7 +5,6 @@ import {
   getFaFaHome,
   loadUserConfig,
   removeAccount,
-  resolveArticleSource,
   resolveInsideProject,
   resolveWechatCredential,
   toPublicUserConfig,
@@ -15,6 +14,7 @@ import { FaFaError } from "@fafa/domain";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, shell } from "electron";
 import type { DesktopBuild, IpcResult, ProjectSnapshot, SaveAccountInput } from "../shared.js";
+import { listContentDocuments, readContentDocument, saveContentDocument } from "./content-library.js";
 import { DesktopStateStore } from "./desktop-state.js";
 import { resolveDesktopThemeDirectory } from "./theme-directory.js";
 
@@ -49,10 +49,15 @@ function desktopBuild(build: BuildResult): DesktopBuild {
 
 async function snapshot(current: FaFaService): Promise<ProjectSnapshot> {
   const [articles, config] = await Promise.all([current.listArticles(), loadUserConfig(home)]);
+  const documents = await listContentDocuments(
+    current.project,
+    new Set(articles.map((article) => article.path)),
+  );
   const publicConfig = toPublicUserConfig(config);
   return {
     root: current.project.root,
     articles,
+    documents,
     accounts: publicConfig.accounts,
     operations: current.state.listOperations(),
     ...(publicConfig.defaultAccount ? { defaultAccount: publicConfig.defaultAccount } : {}),
@@ -141,10 +146,14 @@ function registerIpc(): void {
     requireService().pushDraft(article, account || undefined),
   );
   handle("operations:list", () => requireService().state.listOperations());
-  handle("source:open", async (article: string) => {
+  handle("source:read", (path: string) => readContentDocument(requireService().project, path));
+  handle("source:save", (path: string, markdown: string, expectedRevision: string) =>
+    saveContentDocument(requireService().project, path, markdown, expectedRevision),
+  );
+  handle("source:open", async (path: string) => {
     const current = requireService();
-    const source = await resolveArticleSource(current.project, article);
-    const error = await shell.openPath(source.sourcePath);
+    const source = await readContentDocument(current.project, path);
+    const error = await shell.openPath(join(current.project.root, source.path));
     if (error) throw new FaFaError("ARTICLE_NOT_FOUND", error);
   });
   handle("accounts:list", async () => {

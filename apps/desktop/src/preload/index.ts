@@ -25,7 +25,9 @@ const api: DesktopApi = {
   saveAccount: (input) => invoke("accounts:save", input),
   removeAccount: (id) => invoke("accounts:remove", id),
   probeAccount: (id) => invoke("accounts:probe", id),
-  openSource: (article) => invoke("source:open", article),
+  readSource: (path) => invoke("source:read", path),
+  saveSource: (path, markdown, expectedRevision) => invoke("source:save", path, markdown, expectedRevision),
+  openSource: (path) => invoke("source:open", path),
   onProjectChanged: (listener) => {
     const wrapped = (): void => listener();
     ipcRenderer.on("project:changed", wrapped);
