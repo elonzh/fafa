@@ -294,6 +294,9 @@ importers:
       '@fafa/domain':
         specifier: workspace:*
         version: link:../domain
+      gray-matter:
+        specifier: 'catalog:'
+        version: 4.0.3
       yaml:
         specifier: 'catalog:'
         version: 2.9.0

@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@fafa/domain": "workspace:*",
+    "gray-matter": "catalog:",
     "yaml": "catalog:",
     "zod": "catalog:"
   }

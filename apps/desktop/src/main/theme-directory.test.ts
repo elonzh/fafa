@@ -38,7 +38,7 @@ describe("resolveDesktopThemeDirectory", () => {
     let service: FaFaService | undefined;
     try {
       service = await FaFaService.open(projectRoot);
-      const build = await service.build("content/hello-fafa.md", "demo");
+      const build = await service.build("content/hello-fafa.md");
 
       expect(build.theme.id).toBe("default");
       expect(build.previewHtml).toContain("从 Markdown 到公众号草稿");

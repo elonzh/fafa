@@ -44,8 +44,7 @@ function requireService(): FaFaService {
 function desktopBuild(build: BuildResult): DesktopBuild {
   return {
     articleId: build.artifact.articleId,
-    accountId: build.artifact.accountId,
-    title: build.variant.title,
+    title: build.metadata.title,
     sourcePath: build.parsed.manuscript.sourcePath,
     buildHash: build.artifact.buildHash,
     previewHtml: build.previewHtml,
@@ -163,9 +162,7 @@ function registerIpc(): void {
   handle("project:recent", () => desktopState.listRecentProjects());
   handle("project:forget", (path: string) => desktopState.forgetProject(path));
   handle("project:refresh", () => snapshot(requireService()));
-  handle("project:build", async (article: string, account?: string) =>
-    desktopBuild(await requireService().build(article, account || undefined)),
-  );
+  handle("project:build", async (article: string) => desktopBuild(await requireService().build(article)));
   handle("draft:plan", (article: string, account?: string) =>
     requireService().planDraftPush(article, account || undefined),
   );

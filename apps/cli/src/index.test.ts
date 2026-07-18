@@ -39,10 +39,9 @@ async function projectFixture(): Promise<{ root: string }> {
   const sourcePath = join(contentDir, "hello.md");
   await mkdir(join(contentDir, "hello"), { recursive: true });
   await writeFile(join(contentDir, "hello", "cover.png"), TINY_PNG);
-  await writeFile(sourcePath, "---\nid: hello\n---\n# Hello\n\n![cover](hello/cover.png)\n");
   await writeFile(
-    join(contentDir, "hello.wechat.main.yaml"),
-    "platform: wechat\naccount: main\ntitle: Hello\ncomments:\n  open: false\n  fansOnly: false\n",
+    sourcePath,
+    "---\nid: hello\ntitle: Hello\ncomments:\n  open: false\n  fansOnly: false\n---\n# Hello\n\n![cover](hello/cover.png)\n",
   );
   return { root };
 }
@@ -93,18 +92,7 @@ describe("fafa CLI", () => {
     const render = capture();
     const output = join(root, "preview.html");
     const renderCode = await runCli(
-      [
-        process.execPath,
-        "fafa",
-        "--project",
-        root,
-        "render",
-        "content/hello.md",
-        "--account",
-        "main",
-        "--out",
-        output,
-      ],
+      [process.execPath, "fafa", "--project", root, "render", "content/hello.md", "--out", output],
       render.io,
     );
 
@@ -138,34 +126,14 @@ describe("fafa CLI", () => {
     const { root } = await projectFixture();
     const check = capture();
     const checkCode = await runCli(
-      [
-        process.execPath,
-        "fafa",
-        "--project",
-        root,
-        "--json",
-        "check",
-        "content/hello.md",
-        "--account",
-        "main",
-      ],
+      [process.execPath, "fafa", "--project", root, "--json", "check", "content/hello.md"],
       check.io,
     );
     const checked = JSON.parse(check.stdout.join(""));
 
     const render = capture();
     const renderCode = await runCli(
-      [
-        process.execPath,
-        "fafa",
-        "--project",
-        root,
-        "--json",
-        "render",
-        "content/hello.md",
-        "--account",
-        "main",
-      ],
+      [process.execPath, "fafa", "--project", root, "--json", "render", "content/hello.md"],
       render.io,
     );
     const rendered = JSON.parse(render.stdout.join(""));
@@ -174,7 +142,7 @@ describe("fafa CLI", () => {
     expect(checked).toMatchObject({ ok: true, command: "check", data: { articleId: "hello" } });
     expect(renderCode).toBe(0);
     expect(rendered).toMatchObject({ ok: true, command: "render", data: { articleId: "hello" } });
-    expect(rendered.data.output).toContain(".fafa/previews/hello.main.html");
+    expect(rendered.data.output).toContain(".fafa/previews/hello.html");
 
     const dryRun = capture();
     const dryRunCode = await runCli(
@@ -203,7 +171,8 @@ describe("fafa CLI", () => {
 
   it("supports stdin only with an explicit source note identity", async () => {
     const { root } = await projectFixture();
-    const markdown = "---\nid: stdin-article\n---\n# From stdin\n\n![cover](hello/cover.png)\n";
+    const markdown =
+      "---\nid: stdin-article\ntitle: From stdin\n---\n# From stdin\n\n![cover](hello/cover.png)\n";
     const command = capture(markdown);
     const code = await runCli(
       [
@@ -216,8 +185,6 @@ describe("fafa CLI", () => {
         "-",
         "--source-path",
         "content/hello.md",
-        "--account",
-        "main",
       ],
       command.io,
     );

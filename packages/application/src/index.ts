@@ -6,18 +6,19 @@ import {
   discoverArticles,
   getFaFaHome,
   type LoadedProject,
-  loadPlatformVariant,
   loadProject,
+  loadUserConfig,
+  parseArticleMetadata,
   resolveArticleSource,
   resolveWechatCredential,
 } from "@fafa/config";
 import {
+  type ArticleMetadata,
   type Diagnostic,
   type DraftReceipt,
   FaFaError,
   hasErrors,
   type Platform,
-  type PlatformVariant,
   type RenderArtifact,
   type ResolvedAsset,
 } from "@fafa/domain";
@@ -293,7 +294,7 @@ export interface BuildResult {
   project: LoadedProject;
   articleDir: string;
   parsed: ParsedArticle;
-  variant: PlatformVariant;
+  metadata: ArticleMetadata;
   theme: WechatTheme;
   assets: ResolvedAsset[];
   cover: ResolvedAsset;
@@ -357,33 +358,29 @@ export class FaFaService {
     );
   }
 
-  async build(articleInput: string, accountId?: string): Promise<BuildResult> {
+  async build(articleInput: string): Promise<BuildResult> {
     const source = await resolveArticleSource(this.project, articleInput);
-    const [parsed, loadedVariant] = await Promise.all([
-      parseArticle(this.project.root, source.sourcePath),
-      loadPlatformVariant(source, accountId),
-    ]);
-    return this.buildParsed(source.articleDir, parsed, loadedVariant.variant);
+    const parsed = await parseArticle(this.project.root, source.sourcePath);
+    return this.buildParsed(source.articleDir, parsed);
   }
 
-  async buildSource(markdown: string, sourceInput: string, accountId?: string): Promise<BuildResult> {
+  async buildSource(markdown: string, sourceInput: string): Promise<BuildResult> {
     const source = await resolveArticleSource(this.project, sourceInput);
-    const [parsed, loadedVariant] = await Promise.all([
-      parseArticleContent(this.project.root, source.articleDir, markdown, source.sourcePath),
-      loadPlatformVariant(source, accountId),
-    ]);
-    return this.buildParsed(source.articleDir, parsed, loadedVariant.variant);
+    const parsed = await parseArticleContent(
+      this.project.root,
+      source.articleDir,
+      markdown,
+      source.sourcePath,
+    );
+    return this.buildParsed(source.articleDir, parsed);
   }
 
-  private async buildParsed(
-    articleDir: string,
-    parsed: ParsedArticle,
-    loadedVariant: PlatformVariant,
-  ): Promise<BuildResult> {
-    const variant: PlatformVariant = {
-      ...loadedVariant,
-      theme: loadedVariant.theme ?? this.project.config.defaults.theme,
-      ...(loadedVariant.author
+  private async buildParsed(articleDir: string, parsed: ParsedArticle): Promise<BuildResult> {
+    const loadedMetadata = parseArticleMetadata(parsed.manuscript.frontmatter, parsed.manuscript.sourcePath);
+    const metadata: ArticleMetadata = {
+      ...loadedMetadata,
+      theme: loadedMetadata.theme ?? this.project.config.defaults.theme,
+      ...(loadedMetadata.author
         ? {}
         : this.project.config.defaults.author
           ? { author: this.project.config.defaults.author }
@@ -391,14 +388,14 @@ export class FaFaService {
     };
 
     const firstInline = parsed.assets[0];
-    if (!variant.cover && !firstInline) {
+    if (!metadata.cover && !firstInline) {
       throw new FaFaError(
         "CHECK_FAILED",
         `Article ${parsed.manuscript.id} has no explicit cover or inline image`,
       );
     }
-    const coverReference = variant.cover
-      ? createCoverReference(this.project.root, articleDir, variant.cover)
+    const coverReference = metadata.cover
+      ? createCoverReference(this.project.root, articleDir, metadata.cover)
       : {
           ...(firstInline as NonNullable<typeof firstInline>),
           id: `cover-fallback-${firstInline?.id}`,
@@ -411,7 +408,7 @@ export class FaFaService {
           resolveAsset(reference, this.assetFetcher ? { fetcher: this.assetFetcher } : {}),
         ),
       ),
-      resolveWechatTheme(this.project.root, variant.theme ?? "default"),
+      resolveWechatTheme(this.project.root, metadata.theme ?? "default"),
     ]);
     const cover = assets.at(-1);
     if (!cover) throw new FaFaError("CHECK_FAILED", "Cover resolution produced no asset");
@@ -420,7 +417,7 @@ export class FaFaService {
     const previewUrls = new Map(
       assets.filter((asset) => asset.purpose === "inline").map((asset) => [asset.id, dataUrl(asset)]),
     );
-    const artifact = renderWechatArticle(parsed, variant, {
+    const artifact = renderWechatArticle(parsed, metadata, {
       theme,
       assetUrls: previewUrls,
       assetHashes: hashes,
@@ -429,27 +426,38 @@ export class FaFaService {
       project: this.project,
       articleDir,
       parsed,
-      variant,
+      metadata,
       theme,
       assets,
       cover,
       artifact,
-      previewHtml: wrapWechatPreview(variant.title, artifact.html),
+      previewHtml: wrapWechatPreview(metadata.title, artifact.html),
     };
   }
 
+  private async resolveDeliveryAccountId(accountId?: string): Promise<string> {
+    const config = await loadUserConfig(this.home);
+    const resolved = accountId ?? config.defaultAccount;
+    if (!resolved) {
+      throw new FaFaError(
+        "CREDENTIAL_MISSING",
+        "No WeChat account selected and no default account is configured",
+      );
+    }
+    return resolved;
+  }
+
   async planDraftPush(articleInput: string, accountId?: string): Promise<DraftPushPlan> {
-    const build = await this.build(articleInput, accountId);
-    const previous = this.state.getDraftDelivery(
-      build.parsed.manuscript.id,
-      "wechat",
-      build.variant.accountId,
-    );
+    const [build, targetAccountId] = await Promise.all([
+      this.build(articleInput),
+      this.resolveDeliveryAccountId(accountId),
+    ]);
+    const previous = this.state.getDraftDelivery(build.parsed.manuscript.id, "wechat", targetAccountId);
     let uploads = 0;
     let reusedUploads = 0;
     for (const asset of build.assets) {
       const cached = this.state.getAssetUpload(
-        build.variant.accountId,
+        targetAccountId,
         asset.hash,
         asset.purpose,
         asset.transformKey,
@@ -459,7 +467,7 @@ export class FaFaService {
     }
     return {
       articleId: build.parsed.manuscript.id,
-      accountId: build.variant.accountId,
+      accountId: targetAccountId,
       buildHash: build.artifact.buildHash,
       action: previous ? "update" : "create",
       uploads,
@@ -474,7 +482,10 @@ export class FaFaService {
   }
 
   async pushDraft(articleInput: string, accountId?: string): Promise<DraftReceipt> {
-    const build = await this.build(articleInput, accountId);
+    const [build, targetAccountId] = await Promise.all([
+      this.build(articleInput),
+      this.resolveDeliveryAccountId(accountId),
+    ]);
     if (hasErrors(build.artifact.diagnostics)) {
       throw new FaFaError("CHECK_FAILED", "Article failed validation", {
         diagnostics: build.artifact.diagnostics,
@@ -486,16 +497,16 @@ export class FaFaService {
       id: operationId,
       type: "wechat.draft.push",
       articleId: build.parsed.manuscript.id,
-      accountId: build.variant.accountId,
+      accountId: targetAccountId,
     });
 
     try {
-      const credential = await resolveWechatCredential(build.variant.accountId, this.home);
+      const credential = await resolveWechatCredential(targetAccountId, this.home);
       const inlineUrls = new Map<string, string>();
       let coverMediaId: string | undefined;
       for (const asset of build.assets) {
         const cached = this.state.getAssetUpload(
-          build.variant.accountId,
+          targetAccountId,
           asset.hash,
           asset.purpose,
           asset.transformKey,
@@ -509,7 +520,7 @@ export class FaFaService {
           }));
         if (!cached) {
           this.state.saveAssetUpload({
-            accountId: build.variant.accountId,
+            accountId: targetAccountId,
             hash: asset.hash,
             purpose: asset.purpose,
             transformKey: asset.transformKey,
@@ -524,7 +535,7 @@ export class FaFaService {
       if (!coverMediaId) throw new FaFaError("DELIVERY_FAILED", "Cover upload produced no media_id");
 
       const hashes = new Map(build.assets.map((asset) => [asset.id, asset.hash]));
-      const finalArtifact = renderWechatArticle(build.parsed, build.variant, {
+      const finalArtifact = renderWechatArticle(build.parsed, build.metadata, {
         theme: build.theme,
         assetUrls: inlineUrls,
         final: true,
@@ -536,25 +547,21 @@ export class FaFaService {
         });
       }
 
-      const current = await this.build(articleInput, accountId);
+      const current = await this.build(articleInput);
       if (current.artifact.buildHash !== build.artifact.buildHash) {
         throw new FaFaError("STALE_BUILD", "Source content or assets changed while the draft was uploading");
       }
 
-      const previous = this.state.getDraftDelivery(
-        build.parsed.manuscript.id,
-        "wechat",
-        build.variant.accountId,
-      );
+      const previous = this.state.getDraftDelivery(build.parsed.manuscript.id, "wechat", targetAccountId);
       const article = {
-        title: build.variant.title,
+        title: build.metadata.title,
         content: finalArtifact.html,
         thumbMediaId: coverMediaId,
-        needOpenComment: build.variant.comments.open,
-        onlyFansCanComment: build.variant.comments.fansOnly,
-        ...(build.variant.author ? { author: build.variant.author } : {}),
-        ...(build.variant.summary ? { digest: build.variant.summary } : {}),
-        ...(build.variant.sourceUrl ? { contentSourceUrl: build.variant.sourceUrl } : {}),
+        needOpenComment: build.metadata.comments.open,
+        onlyFansCanComment: build.metadata.comments.fansOnly,
+        ...(build.metadata.author ? { author: build.metadata.author } : {}),
+        ...(build.metadata.summary ? { digest: build.metadata.summary } : {}),
+        ...(build.metadata.sourceUrl ? { contentSourceUrl: build.metadata.sourceUrl } : {}),
       };
       let mediaId: string;
       let action: DraftReceipt["action"];
@@ -570,7 +577,7 @@ export class FaFaService {
       const receipt: DraftReceipt = {
         operationId,
         articleId: build.parsed.manuscript.id,
-        accountId: build.variant.accountId,
+        accountId: targetAccountId,
         platform: "wechat",
         mediaId,
         buildHash: finalArtifact.buildHash,

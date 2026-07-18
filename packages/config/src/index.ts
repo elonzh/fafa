@@ -1,7 +1,8 @@
 import { access, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { FaFaError, type PlatformVariant } from "@fafa/domain";
+import { type ArticleMetadata, FaFaError } from "@fafa/domain";
+import matter from "gray-matter";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 
@@ -21,9 +22,7 @@ const projectConfigSchema = z
   })
   .strict();
 
-const platformVariantSchema = z.object({
-  platform: z.literal("wechat").default("wechat"),
-  account: z.string().min(1),
+const articleMetadataSchema = z.object({
   title: z.string().min(1).max(64),
   author: z.string().max(16).optional(),
   cover: z.string().min(1).optional(),
@@ -168,15 +167,6 @@ export function resolveInsideProject(projectRoot: string, candidate: string): st
   return resolved;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function variantPattern(sourcePath: string): RegExp {
-  const stem = basename(sourcePath, extname(sourcePath));
-  return new RegExp(`^${escapeRegExp(stem)}\\.wechat\\.[a-z0-9-]+\\.yaml$`);
-}
-
 function articleSource(project: LoadedProject, sourcePath: string): ArticleSource {
   const relativeSource = relative(project.root, sourcePath);
   return {
@@ -192,11 +182,11 @@ export async function discoverArticles(project: LoadedProject): Promise<ArticleS
 
   async function walk(directory: string): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
-    const filenames = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
-    for (const filename of filenames) {
-      if (!filename.endsWith(".md") || filename.startsWith(".")) continue;
-      const sourcePath = join(directory, filename);
-      if (filenames.some((candidate) => variantPattern(sourcePath).test(candidate))) {
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".md") || entry.name.startsWith(".")) continue;
+      const sourcePath = join(directory, entry.name);
+      const frontmatter = matter(await readFile(sourcePath, "utf8")).data as Record<string, unknown>;
+      if (typeof frontmatter.title === "string" && frontmatter.title.trim()) {
         found.push(articleSource(project, sourcePath));
       }
     }
@@ -235,62 +225,29 @@ export async function resolveArticleSource(project: LoadedProject, input: string
   return articleSource(project, sourcePath);
 }
 
-export function platformVariantFilename(accountId: string, sourcePath: string): string {
-  return `${basename(sourcePath, extname(sourcePath))}.wechat.${accountId}.yaml`;
-}
-
-export async function loadPlatformVariant(
-  source: Pick<ArticleSource, "articleDir" | "sourcePath">,
-  accountId?: string,
-): Promise<{ path: string; variant: PlatformVariant }> {
-  const { articleDir, sourcePath } = source;
-  const entries = (await readdir(articleDir)).filter((name) => variantPattern(sourcePath).test(name));
-  let filename: string;
-
-  if (accountId) {
-    filename = platformVariantFilename(accountId, sourcePath);
-    if (!entries.includes(filename)) {
-      throw new FaFaError(
-        "PLATFORM_VARIANT_NOT_FOUND",
-        `No platform variant for account ${accountId} in ${articleDir}`,
-      );
-    }
-  } else if (entries.length === 1) {
-    filename = entries[0] as string;
-  } else if (entries.length === 0) {
-    throw new FaFaError("PLATFORM_VARIANT_NOT_FOUND", `No platform variant found for ${sourcePath}`);
-  } else {
-    throw new FaFaError(
-      "PLATFORM_VARIANT_AMBIGUOUS",
-      `Multiple platform variants found in ${articleDir}; select an account`,
-      {
-        accounts: entries.map((entry) => {
-          const prefix = `${basename(sourcePath, extname(sourcePath))}.wechat.`;
-          return entry.slice(prefix.length, -".yaml".length);
-        }),
-      },
-    );
+export function parseArticleMetadata(
+  frontmatter: Record<string, unknown>,
+  sourcePath: string,
+): ArticleMetadata {
+  const accountFields = ["account", "accountId", "accounts"].filter((field) => field in frontmatter);
+  if (accountFields.length) {
+    throw configError(`Article metadata in ${sourcePath} must not depend on an account`, {
+      fields: accountFields,
+    });
   }
-
-  const path = join(articleDir, filename);
-  const result = platformVariantSchema.safeParse(parse(await readFile(path, "utf8")));
+  const result = articleMetadataSchema.safeParse(frontmatter);
   if (!result.success) {
-    throw configError(`Invalid platform variant ${path}`, { issues: result.error.issues });
+    throw configError(`Invalid article metadata in ${sourcePath}`, { issues: result.error.issues });
   }
 
   return {
-    path,
-    variant: {
-      platform: result.data.platform,
-      accountId: result.data.account,
-      title: result.data.title,
-      comments: result.data.comments,
-      ...(result.data.author ? { author: result.data.author } : {}),
-      ...(result.data.cover ? { cover: result.data.cover } : {}),
-      ...(result.data.summary ? { summary: result.data.summary } : {}),
-      ...(result.data.sourceUrl ? { sourceUrl: result.data.sourceUrl } : {}),
-      ...(result.data.theme ? { theme: result.data.theme } : {}),
-    },
+    title: result.data.title,
+    comments: result.data.comments,
+    ...(result.data.author ? { author: result.data.author } : {}),
+    ...(result.data.cover ? { cover: result.data.cover } : {}),
+    ...(result.data.summary ? { summary: result.data.summary } : {}),
+    ...(result.data.sourceUrl ? { sourceUrl: result.data.sourceUrl } : {}),
+    ...(result.data.theme ? { theme: result.data.theme } : {}),
   };
 }
 
@@ -371,4 +328,4 @@ export async function resolveWechatCredential(
   return { appId: account.appId, appSecret: account.appSecret };
 }
 
-export { CONFIG_FILENAME, platformVariantSchema, projectConfigSchema, userConfigSchema };
+export { articleMetadataSchema, CONFIG_FILENAME, projectConfigSchema, userConfigSchema };

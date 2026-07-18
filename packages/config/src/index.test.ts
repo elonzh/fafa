@@ -8,6 +8,7 @@ import {
   getFaFaHome,
   loadProject,
   loadUserConfig,
+  parseArticleMetadata,
   resolveInsideProject,
   resolveWechatCredential,
   saveUserConfig,
@@ -52,11 +53,7 @@ describe("project configuration", () => {
     await mkdir(join(root, ".obsidian"));
     const project = await createProject(root);
     await writeFile(join(root, "普通笔记.md"), "# 不发布\n");
-    await writeFile(join(root, "公众号文章.md"), "---\nid: vault-post\n---\n# 正文\n");
-    await writeFile(
-      join(root, "公众号文章.wechat.main.yaml"),
-      "platform: wechat\naccount: main\ntitle: 公众号文章\n",
-    );
+    await writeFile(join(root, "公众号文章.md"), "---\nid: vault-post\ntitle: 公众号文章\n---\n# 正文\n");
     expect(project.config.contentDir).toBe(".");
     await expect(discoverArticles(project)).resolves.toMatchObject([
       { inputPath: "公众号文章.md", sourcePath: join(root, "公众号文章.md") },
@@ -65,6 +62,30 @@ describe("project configuration", () => {
 
   it("rejects paths outside the project", () => {
     expect(() => resolveInsideProject("/tmp/project", "../secret")).toThrow("escapes project root");
+  });
+
+  it("loads account-independent article metadata from front matter", () => {
+    expect(
+      parseArticleMetadata(
+        {
+          title: "公众号文章",
+          author: "FaFa",
+          tags: ["wechat"],
+          comments: { open: true, fansOnly: false },
+        },
+        "/vault/公众号文章.md",
+      ),
+    ).toEqual({
+      title: "公众号文章",
+      author: "FaFa",
+      comments: { open: true, fansOnly: false },
+    });
+  });
+
+  it("rejects account-specific fields in article metadata", () => {
+    expect(() =>
+      parseArticleMetadata({ title: "公众号文章", account: "main" }, "/vault/公众号文章.md"),
+    ).toThrow("must not depend on an account");
   });
 });
 

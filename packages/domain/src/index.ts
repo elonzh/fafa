@@ -25,9 +25,7 @@ export interface SourceManuscript {
   frontmatter: Record<string, unknown>;
 }
 
-export interface PlatformVariant {
-  platform: Platform;
-  accountId: string;
+export interface ArticleMetadata {
   title: string;
   author?: string;
   cover?: string;
@@ -63,7 +61,6 @@ export interface ResolvedAsset extends AssetReference {
 
 export interface RenderArtifact {
   articleId: string;
-  accountId: string;
   platform: Platform;
   html: string;
   buildHash: string;
@@ -87,8 +84,6 @@ export type FaFaErrorCode =
   | "PROJECT_NOT_FOUND"
   | "CONFIG_INVALID"
   | "ARTICLE_NOT_FOUND"
-  | "PLATFORM_VARIANT_NOT_FOUND"
-  | "PLATFORM_VARIANT_AMBIGUOUS"
   | "CHECK_FAILED"
   | "ASSET_INVALID"
   | "CREDENTIAL_MISSING"

@@ -44,11 +44,7 @@ async function fixture(): Promise<{ root: string }> {
   await writeFile(join(contentDir, "hello", "cover.png"), TINY_PNG);
   await writeFile(
     join(contentDir, "hello.md"),
-    "---\nid: hello\nname: Hello\n---\n# Hello\n\n![cover](./hello/cover.png)\n",
-  );
-  await writeFile(
-    join(contentDir, "hello.wechat.main.yaml"),
-    "platform: wechat\naccount: main\ntitle: Hello WeChat\ncomments:\n  open: false\n  fansOnly: false\n",
+    "---\nid: hello\ntitle: Hello WeChat\ncomments:\n  open: false\n  fansOnly: false\n---\n# Hello\n\n![cover](./hello/cover.png)\n",
   );
   return { root };
 }
@@ -59,10 +55,11 @@ describe("FaFaService", () => {
     const wechat = new FakeWechatClient();
     const service = await FaFaService.open(root, { wechat, home: join(root, ".home") });
 
-    const build = await service.build("content/hello.md", "main");
+    const build = await service.build("content/hello.md");
     const plan = await service.planDraftPush("content/hello.md", "main");
 
     expect(service.state.path).toBe(join(root, ".fafa", "state.json"));
+    expect(build.metadata.title).toBe("Hello WeChat");
     expect(build.previewHtml).toContain("data:image/png;base64,");
     expect(plan).toMatchObject({ articleId: "hello", accountId: "main", action: "create", uploads: 2 });
     service.close();
@@ -77,21 +74,14 @@ describe("FaFaService", () => {
     await writeFile(join(root, "关注.md"), "欢迎关注 FaFa。 ^follow\n");
     await writeFile(
       join(root, "公众号文章.md"),
-      "---\nid: obsidian-post\n---\n# 正文\n\n![[关注#^follow]]\n\n![[cover.png]]\n",
-    );
-    await writeFile(
-      join(root, "公众号文章.wechat.main.yaml"),
-      "platform: wechat\naccount: main\ntitle: Obsidian 文章\ncomments:\n  open: false\n  fansOnly: false\n",
+      "---\nid: obsidian-post\ntitle: Obsidian 文章\ncomments:\n  open: false\n  fansOnly: false\n---\n# 正文\n\n![[关注#^follow]]\n\n![[cover.png]]\n",
     );
     const service = await FaFaService.open(root, {
       wechat: new FakeWechatClient(),
       home: join(root, ".home"),
     });
 
-    const [articles, build] = await Promise.all([
-      service.listArticles(),
-      service.build("公众号文章.md", "main"),
-    ]);
+    const [articles, build] = await Promise.all([service.listArticles(), service.build("公众号文章.md")]);
 
     expect(articles).toMatchObject([{ id: "obsidian-post", path: "公众号文章.md" }]);
     expect(build.previewHtml).toContain("欢迎关注 FaFa");
@@ -99,7 +89,7 @@ describe("FaFaService", () => {
     service.close();
   });
 
-  it("creates once, updates thereafter, and reuses uploaded assets", async () => {
+  it("reuses account-independent metadata while tracking deliveries per account", async () => {
     const { root } = await fixture();
     const wechat = new FakeWechatClient();
     const home = join(root, ".home");
@@ -114,6 +104,17 @@ describe("FaFaService", () => {
       },
       home,
     );
+    await upsertAccount(
+      {
+        id: "second",
+        platform: "wechat",
+        name: "Second",
+        appId: "wx-second",
+        appSecret: "secret-2",
+        test: true,
+      },
+      home,
+    );
     const service = await FaFaService.open(root, {
       wechat,
       home,
@@ -121,13 +122,15 @@ describe("FaFaService", () => {
 
     const first = await service.pushDraft("content/hello.md", "main");
     const second = await service.pushDraft("content/hello.md", "main");
+    const otherAccount = await service.pushDraft("content/hello.md", "second");
 
     expect(first.action).toBe("created");
     expect(second.action).toBe("updated");
-    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(2);
-    expect(wechat.createDraft).toHaveBeenCalledTimes(1);
+    expect(otherAccount).toMatchObject({ accountId: "second", action: "created" });
+    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(4);
+    expect(wechat.createDraft).toHaveBeenCalledTimes(2);
     expect(wechat.updateDraft).toHaveBeenCalledTimes(1);
-    expect(service.state.listOperations()).toHaveLength(2);
+    expect(service.state.listOperations()).toHaveLength(3);
     service.close();
   });
 });

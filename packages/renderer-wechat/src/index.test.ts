@@ -28,9 +28,7 @@ function article(markdown: string): ParsedArticle {
   };
 }
 
-const variant = {
-  platform: "wechat" as const,
-  accountId: "main",
+const metadata = {
   title: "Hello",
   comments: { open: false, fansOnly: false },
 };
@@ -38,7 +36,7 @@ const variant = {
 describe("wechat renderer", () => {
   it("renders preset CSS as deterministic inline HTML", async () => {
     const theme = await resolveWechatTheme("/project", "default");
-    const result = renderWechatArticle(article("## Hello\n\nA **strong** paragraph."), variant, {
+    const result = renderWechatArticle(article("## Hello\n\nA **strong** paragraph."), metadata, {
       theme,
     });
 
@@ -62,7 +60,7 @@ describe("wechat renderer", () => {
   it("resolves every preset to valid inline HTML", async () => {
     for (const preset of listWechatThemePresets()) {
       const theme = await resolveWechatTheme("/project", preset.id);
-      const result = renderWechatArticle(article("## Theme\n\nParagraph."), variant, { theme });
+      const result = renderWechatArticle(article("## Theme\n\nParagraph."), metadata, { theme });
       expect(result.diagnostics, preset.id).toEqual([]);
       expect(result.html, preset.id).toContain('style="');
       expect(result.html, preset.id).not.toContain("class=");
@@ -78,7 +76,7 @@ describe("wechat renderer", () => {
     try {
       process.env.FAFA_INTERNAL_THEMES_DIR = root;
       const theme = await resolveWechatTheme("/project", "default");
-      const result = renderWechatArticle(article("Paragraph."), variant, { theme });
+      const result = renderWechatArticle(article("Paragraph."), metadata, { theme });
 
       expect(result.html).toContain("color: #112233");
       expect(result.html).toContain("padding-left: 23px");
@@ -112,7 +110,7 @@ describe("wechat renderer", () => {
       ].join("\n"),
     );
     const theme = await resolveWechatTheme(root, "brand.css");
-    const result = renderWechatArticle(article("## Hello\n\nParagraph."), variant, { theme });
+    const result = renderWechatArticle(article("## Hello\n\nParagraph."), metadata, { theme });
 
     expect(result.html).toContain("color: #123456");
     expect(result.html).toContain("padding-left: 17px");
@@ -140,15 +138,15 @@ describe("wechat renderer", () => {
     const parsed = article("Hello");
     const defaultTheme = await resolveWechatTheme("/project", "default");
     const minimalTheme = await resolveWechatTheme("/project", "minimal");
-    const first = renderWechatArticle(parsed, variant, {
+    const first = renderWechatArticle(parsed, metadata, {
       theme: defaultTheme,
       assetHashes: new Map([["cover", "hash-a"]]),
     });
-    const second = renderWechatArticle(parsed, variant, {
+    const second = renderWechatArticle(parsed, metadata, {
       theme: defaultTheme,
       assetHashes: new Map([["cover", "hash-b"]]),
     });
-    const themed = renderWechatArticle(parsed, variant, { theme: minimalTheme });
+    const themed = renderWechatArticle(parsed, metadata, { theme: minimalTheme });
 
     expect(first.buildHash).not.toBe(second.buildHash);
     expect(first.buildHash).not.toBe(themed.buildHash);

@@ -95,11 +95,11 @@ export function App(): React.JSX.Element {
   dirtyRef.current = dirty;
   const projectRoot = project?.root;
 
-  const runBuild = useCallback(async (articlePath: string, accountId: string) => {
+  const runBuild = useCallback(async (articlePath: string) => {
     setWorking("正在重建预览…");
     setError("");
     try {
-      const next = await window.fafa.build(articlePath, accountId || undefined);
+      const next = await window.fafa.build(articlePath);
       setBuild(next);
       setPlan(undefined);
       setReceipt(undefined);
@@ -182,13 +182,13 @@ export function App(): React.JSX.Element {
       const saved = await window.fafa.saveSource(source.path, markdown, source.revision);
       setSource(saved);
       setMarkdown(saved.markdown);
-      if (article) await runBuild(article.path, selectedAccount);
+      if (article) await runBuild(article.path);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
       setWorking("");
     }
-  }, [article, markdown, runBuild, selectedAccount, source]);
+  }, [article, markdown, runBuild, source]);
 
   useEffect(() => {
     void (async () => {
@@ -234,13 +234,13 @@ export function App(): React.JSX.Element {
   }, [projectRoot, selectedDocument]);
 
   useEffect(() => {
-    if (article) void runBuild(article.path, selectedAccount);
+    if (article) void runBuild(article.path);
     else {
       setBuild(undefined);
       setPlan(undefined);
       setReceipt(undefined);
     }
-  }, [article, runBuild, selectedAccount]);
+  }, [article, runBuild]);
 
   useEffect(() => {
     return window.fafa.onProjectChanged(() => {
@@ -561,7 +561,7 @@ export function App(): React.JSX.Element {
               <SelectValue placeholder="选择公众号账号" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__auto">自动选择平台稿</SelectItem>
+              <SelectItem value="__auto">使用默认公众号账号</SelectItem>
               {accounts.map((item) => (
                 <SelectItem value={item.id} key={item.id}>
                   {item.name}
@@ -716,7 +716,7 @@ export function App(): React.JSX.Element {
                       className="h-7"
                       disabled={!article}
                       title="重建预览"
-                      onClick={() => article && void runBuild(article.path, selectedAccount)}
+                      onClick={() => article && void runBuild(article.path)}
                     >
                       <RefreshCwIcon />
                     </Button>
@@ -734,7 +734,7 @@ export function App(): React.JSX.Element {
                     <div className="flex h-full items-center justify-center px-8 text-center text-sm leading-6 text-muted-foreground">
                       {currentDocument.publishable
                         ? "正在生成微信预览…"
-                        : "共享文档没有平台稿，可在文章中通过 Obsidian 块引用使用。"}
+                        : "共享文档没有文章元信息，可在文章中通过 Obsidian 块引用使用。"}
                     </div>
                   )}
                 </div>

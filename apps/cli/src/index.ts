@@ -118,15 +118,14 @@ async function withService<T>(
 async function buildInput(
   service: FaFaService,
   article: string,
-  account: string | undefined,
   sourcePath: string | undefined,
   io: CliIo,
 ): Promise<BuildResult> {
-  if (article !== "-") return service.build(article, account);
+  if (article !== "-") return service.build(article);
   if (!sourcePath) {
     throw new FaFaError("CONFIG_INVALID", "Reading Markdown from stdin requires --source-path");
   }
-  return service.buildSource(await io.readStdin(), sourcePath, account);
+  return service.buildSource(await io.readStdin(), sourcePath);
 }
 
 function assertValid(build: BuildResult): void {
@@ -229,14 +228,12 @@ export function createCli(io: CliIo = defaultIo): Command {
   });
 
   const check = program.command("check <article>").description("validate an article without network access");
-  check
-    .option("--account <id>", "platform account variant")
-    .option("--source-path <path>", "existing note identity and asset base for stdin");
+  check.option("--source-path <path>", "existing note identity and asset base for stdin");
   check.action(async (article: string) => {
-    const options = check.opts<{ account?: string; sourcePath?: string }>();
+    const options = check.opts<{ sourcePath?: string }>();
     const start = serviceStart(article === "-" ? options.sourcePath : article);
     await withService(start, globals().home, async (service) => {
-      const build = await buildInput(service, article, options.account, options.sourcePath, io);
+      const build = await buildInput(service, article, options.sourcePath, io);
       emitDiagnostics(io, build.artifact.diagnostics);
       assertValid(build);
       success(
@@ -245,7 +242,6 @@ export function createCli(io: CliIo = defaultIo): Command {
         "check",
         {
           articleId: build.artifact.articleId,
-          accountId: build.artifact.accountId,
           buildHash: build.artifact.buildHash,
           diagnostics: build.artifact.diagnostics,
         },
@@ -256,24 +252,18 @@ export function createCli(io: CliIo = defaultIo): Command {
 
   const render = program.command("render <article>").description("render an offline WeChat preview");
   render
-    .option("--account <id>", "platform account variant")
     .option("--source-path <path>", "existing note identity and asset base for stdin")
     .option("--out <path>", "preview output path");
   render.action(async (article: string) => {
-    const options = render.opts<{ account?: string; sourcePath?: string; out?: string }>();
+    const options = render.opts<{ sourcePath?: string; out?: string }>();
     const start = serviceStart(article === "-" ? options.sourcePath : article);
     await withService(start, globals().home, async (service) => {
-      const build = await buildInput(service, article, options.account, options.sourcePath, io);
+      const build = await buildInput(service, article, options.sourcePath, io);
       emitDiagnostics(io, build.artifact.diagnostics);
       assertValid(build);
       const output = options.out
         ? resolve(options.out)
-        : join(
-            build.project.root,
-            ".fafa",
-            "previews",
-            `${safeFilename(build.artifact.articleId)}.${safeFilename(build.artifact.accountId)}.html`,
-          );
+        : join(build.project.root, ".fafa", "previews", `${safeFilename(build.artifact.articleId)}.html`);
       await mkdir(dirname(output), { recursive: true });
       await writeFile(output, build.previewHtml, "utf8");
       success(
@@ -282,7 +272,6 @@ export function createCli(io: CliIo = defaultIo): Command {
         "render",
         {
           articleId: build.artifact.articleId,
-          accountId: build.artifact.accountId,
           buildHash: build.artifact.buildHash,
           output,
           diagnostics: build.artifact.diagnostics,
@@ -294,7 +283,7 @@ export function createCli(io: CliIo = defaultIo): Command {
 
   const draft = program.command("draft").description("manage platform drafts");
   const push = draft.command("push <article>").description("create or update a WeChat draft");
-  push.option("--account <id>", "platform account variant").option("--dry-run", "plan without remote calls");
+  push.option("--account <id>", "target WeChat account").option("--dry-run", "plan without remote calls");
   push.action(async (article: string) => {
     const options = push.opts<{ account?: string; dryRun?: boolean }>();
     await withService(serviceStart(article), globals().home, async (service) => {

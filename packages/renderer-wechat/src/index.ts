@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { AssetReference, Diagnostic, PlatformVariant, RenderArtifact } from "@fafa/domain";
+import type { ArticleMetadata, AssetReference, Diagnostic, RenderArtifact } from "@fafa/domain";
 import type { ParsedArticle } from "@fafa/markdown";
 import type { Nodes, Parent, Root } from "mdast";
 import { inlineWechatTheme, type WechatTheme } from "./theme.js";
@@ -140,7 +140,7 @@ export function validateWechatHtml(html: string, final = false): Diagnostic[] {
 
 function stableHash(
   article: ParsedArticle,
-  variant: PlatformVariant,
+  metadata: ArticleMetadata,
   assets: AssetReference[],
   theme: WechatTheme,
   assetHashes: Map<string, string>,
@@ -151,7 +151,7 @@ function stableHash(
         renderer: RENDERER_VERSION,
         markdown: article.manuscript.markdown,
         frontmatter: article.manuscript.frontmatter,
-        variant,
+        metadata,
         theme: { id: theme.id, css: theme.css },
         assets: assets.map((asset) => ({
           id: asset.id,
@@ -173,7 +173,7 @@ export interface RenderWechatOptions {
 
 export function renderWechatArticle(
   article: ParsedArticle,
-  variant: PlatformVariant,
+  metadata: ArticleMetadata,
   options: RenderWechatOptions,
 ): RenderArtifact {
   const { theme, assetUrls = new Map(), final = false, assetHashes = new Map() } = options;
@@ -191,10 +191,9 @@ export function renderWechatArticle(
   }
   return {
     articleId: article.manuscript.id,
-    accountId: variant.accountId,
     platform: "wechat",
     html,
-    buildHash: stableHash(article, variant, article.assets, theme, assetHashes),
+    buildHash: stableHash(article, metadata, article.assets, theme, assetHashes),
     assets: article.assets,
     diagnostics,
     generatedAt: new Date().toISOString(),

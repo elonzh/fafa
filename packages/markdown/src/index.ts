@@ -417,7 +417,7 @@ export function createCoverReference(
 }
 
 export function manuscriptDisplayName(article: ParsedArticle): string {
-  return typeof article.manuscript.frontmatter.name === "string"
-    ? article.manuscript.frontmatter.name
+  return typeof article.manuscript.frontmatter.title === "string"
+    ? article.manuscript.frontmatter.title
     : basename(article.manuscript.sourcePath, extname(article.manuscript.sourcePath));
 }

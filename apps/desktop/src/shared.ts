@@ -4,7 +4,6 @@ import type { Diagnostic, DraftReceipt } from "@fafa/domain";
 
 export interface DesktopBuild {
   articleId: string;
-  accountId: string;
   title: string;
   sourcePath: string;
   buildHash: string;
@@ -58,7 +57,7 @@ export interface DesktopApi {
   forgetRecentProject(path: string): Promise<RecentProject[]>;
   refreshProject(): Promise<ProjectSnapshot>;
   listAccounts(): Promise<{ accounts: AccountConfig[]; defaultAccount?: string }>;
-  build(article: string, account?: string): Promise<DesktopBuild>;
+  build(article: string): Promise<DesktopBuild>;
   planDraft(article: string, account?: string): Promise<DraftPushPlan>;
   pushDraft(article: string, account?: string): Promise<DraftReceipt>;
   listOperations(): Promise<OperationRecord[]>;

@@ -1,6 +1,13 @@
 ---
 id: obsidian-example
-name: Obsidian 示例
+title: 用 Obsidian 维护 FaFa 内容库
+author: FaFa
+cover: ../素材/cover.svg
+summary: 普通 Obsidian 笔记、共享块和图片如何进入微信公众号草稿流程。
+comments:
+  open: false
+  fansOnly: false
+theme: default
 tags:
   - fafa
   - wechat
@@ -8,7 +15,7 @@ tags:
 
 # 用 Obsidian 维护 FaFa 内容库
 
-这是一篇普通 Obsidian 笔记，只有同目录存在同名平台稿 sidecar 时才会进入 FaFa 文章列表。
+这是一篇普通 Obsidian 笔记，在 front matter 声明 `title` 后就会进入 FaFa 文章列表。
 
 ![[共享片段/关注引导#^follow-us]]
 
