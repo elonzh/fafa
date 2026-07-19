@@ -27,11 +27,14 @@ catalog:
   gray-matter: ^4.0.3
   juice: ^12.1.1
   lucide-react: ^1.24.0
+  mathjax: ^4.1.2
+  mdast-util-math: ^3.0.0
   oxfmt: ^0.59.0
   oxlint: ^1.74.0
   react: ^19.2.7
   react-dom: ^19.2.7
   remark-gfm: ^4.0.1
+  remark-math: ^6.0.0
   remark-parse: ^11.0.0
   sharp: ^0.34.5
   shiki: ^4.3.1

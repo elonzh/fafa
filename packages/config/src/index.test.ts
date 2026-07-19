@@ -13,6 +13,7 @@ import {
   resolveWechatCredential,
   saveUserConfig,
   setProjectDefaultCodeTheme,
+  setProjectDefaultImageCaption,
   setProjectDefaultTheme,
   toPublicUserConfig,
   upsertAccount,
@@ -27,6 +28,7 @@ describe("project configuration", () => {
     const projectConfig = await readFile(join(root, "fafa.config.yaml"), "utf8");
     expect(projectConfig).toContain("contentDir: content");
     expect(projectConfig).toContain("codeTheme: github-light");
+    expect(projectConfig).toContain("imageCaption: none");
     expect(projectConfig).not.toContain("state");
   });
 
@@ -60,6 +62,16 @@ describe("project configuration", () => {
     expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("codeTheme: github-dark");
   });
 
+  it("updates the project default image caption mode", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-config-image-caption-"));
+    await createProject(root);
+
+    const updated = await setProjectDefaultImageCaption(root, "alt-first");
+
+    expect(updated.config.defaults.imageCaption).toBe("alt-first");
+    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("imageCaption: alt-first");
+  });
+
   it("uses an existing Obsidian vault as the content root and discovers publishable notes", async () => {
     const root = await mkdtemp(join(tmpdir(), "fafa-vault-"));
     await mkdir(join(root, ".obsidian"));
@@ -84,6 +96,7 @@ describe("project configuration", () => {
           author: "FaFa",
           tags: ["wechat"],
           codeTheme: "nord",
+          imageCaption: "title-first",
           comments: { open: true, fansOnly: false },
         },
         "/vault/公众号文章.md",
@@ -92,6 +105,7 @@ describe("project configuration", () => {
       title: "公众号文章",
       author: "FaFa",
       codeTheme: "nord",
+      imageCaption: "title-first",
       comments: { open: true, fansOnly: false },
     });
   });

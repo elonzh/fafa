@@ -1,7 +1,7 @@
 import { access, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { type ArticleMetadata, FaFaError } from "@fafa/domain";
+import { type ArticleMetadata, FaFaError, IMAGE_CAPTION_MODES, type ImageCaptionMode } from "@fafa/domain";
 import matter from "gray-matter";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
@@ -17,9 +17,10 @@ const projectConfigSchema = z
       .object({
         theme: z.string().min(1).default("default"),
         codeTheme: z.string().min(1).default("github-light"),
+        imageCaption: z.enum(IMAGE_CAPTION_MODES).default("none"),
         author: z.string().min(1).optional(),
       })
-      .default({ theme: "default", codeTheme: "github-light" }),
+      .default({ theme: "default", codeTheme: "github-light", imageCaption: "none" }),
   })
   .strict();
 
@@ -37,6 +38,7 @@ const articleMetadataSchema = z.object({
     .default({ open: false, fansOnly: false }),
   theme: z.string().min(1).optional(),
   codeTheme: z.string().min(1).optional(),
+  imageCaption: z.enum(IMAGE_CAPTION_MODES).optional(),
 });
 
 const storedAccountSchema = z.object({
@@ -175,6 +177,21 @@ export async function setProjectDefaultCodeTheme(
   return { ...project, config };
 }
 
+export async function setProjectDefaultImageCaption(
+  startPath: string,
+  imageCaption: ImageCaptionMode,
+): Promise<LoadedProject> {
+  const project = await loadProject(startPath);
+  const config = projectConfigSchema.parse({
+    ...project.config,
+    defaults: { ...project.config.defaults, imageCaption },
+  });
+  const temporaryPath = `${project.configPath}.${process.pid}.tmp`;
+  await writeFile(temporaryPath, stringify(config), "utf8");
+  await rename(temporaryPath, project.configPath);
+  return { ...project, config };
+}
+
 export function resolveInsideProject(projectRoot: string, candidate: string): string {
   const resolved = resolve(projectRoot, candidate);
   const normalizedRoot = `${resolve(projectRoot)}${sep}`;
@@ -266,6 +283,7 @@ export function parseArticleMetadata(
     ...(result.data.sourceUrl ? { sourceUrl: result.data.sourceUrl } : {}),
     ...(result.data.theme ? { theme: result.data.theme } : {}),
     ...(result.data.codeTheme ? { codeTheme: result.data.codeTheme } : {}),
+    ...(result.data.imageCaption ? { imageCaption: result.data.imageCaption } : {}),
   };
 }
 

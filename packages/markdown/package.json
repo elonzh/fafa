@@ -19,6 +19,7 @@
     "@fafa/domain": "workspace:*",
     "gray-matter": "catalog:",
     "remark-gfm": "catalog:",
+    "remark-math": "catalog:",
     "remark-parse": "catalog:",
     "unified": "catalog:"
   },

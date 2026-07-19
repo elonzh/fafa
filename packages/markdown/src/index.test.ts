@@ -13,12 +13,13 @@ describe("parseArticle", () => {
     const sourcePath = join(contentDir, "hello.md");
     await writeFile(
       sourcePath,
-      "---\nid: hello\n---\n\n# Hello\n\n![local](./hello/assets/image.png)\n\n![](https://example.com/a.png)\n",
+      '---\nid: hello\n---\n\n# Hello\n\n![local](./hello/assets/image.png "本地图片")\n\n![](https://example.com/a.png)\n',
     );
     const parsed = await parseArticle(root, sourcePath);
     expect(parsed.manuscript.id).toBe("hello");
     expect(parsed.sourceLineOffset).toBe(3);
     expect(parsed.assets.map((asset) => asset.origin)).toEqual(["article", "remote"]);
+    expect(parsed.assets[0]).toMatchObject({ alt: "local", title: "本地图片" });
     expect(parsed.diagnostics).toEqual([]);
   });
 
@@ -80,5 +81,38 @@ describe("parseArticle", () => {
 
     expect(parsed.manuscript.markdown).toContain("`![[不存在]]`");
     expect(parsed.manuscript.markdown).toContain("![[仍然不存在]]");
+  });
+
+  it("parses inline and display LaTeX formulas without treating currency as math", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-markdown-math-"));
+    const sourcePath = join(root, "Math.md");
+    await writeFile(
+      sourcePath,
+      [
+        "# 公式",
+        "",
+        "质能方程 $E = mc^2$，商品价格是 $5。",
+        "",
+        "$$",
+        "\\int_0^1 x^2\\,dx = \\frac{1}{3}",
+        "$$",
+      ].join("\n"),
+    );
+
+    const parsed = await parseArticle(root, sourcePath);
+    const nodes: Array<{ type: string; value?: string }> = [];
+    const visit = (node: { type: string; value?: string; children?: unknown[] }) => {
+      nodes.push(node);
+      for (const child of node.children ?? []) {
+        visit(child as { type: string; value?: string; children?: unknown[] });
+      }
+    };
+    visit(parsed.tree);
+
+    expect(nodes).toContainEqual(expect.objectContaining({ type: "inlineMath", value: "E = mc^2" }));
+    expect(nodes).toContainEqual(
+      expect.objectContaining({ type: "math", value: "\\int_0^1 x^2\\,dx = \\frac{1}{3}" }),
+    );
+    expect(nodes).toContainEqual(expect.objectContaining({ type: "text", value: "，商品价格是 $5。" }));
   });
 });

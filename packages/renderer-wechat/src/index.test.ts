@@ -1,13 +1,14 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ParsedArticle } from "@fafa/markdown";
+import { type ParsedArticle, parseArticleContent } from "@fafa/markdown";
 import remarkParse from "remark-parse";
 import sharp from "sharp";
 import { unified } from "unified";
 import { describe, expect, it } from "vitest";
 import {
   listCodeHighlightThemes,
+  listImageCaptionModes,
   listWechatThemePresets,
   prepareWechatRichContent,
   renderWechatArticle,
@@ -59,6 +60,75 @@ describe("wechat renderer", () => {
       { id: "elegant", name: "雅致金棕" },
       { id: "green", name: "自然绿" },
     ]);
+    expect(listWechatThemePresets("en")).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "default", name: "Classic Blue" }),
+        expect.objectContaining({ id: "minimal", name: "Minimal Monochrome" }),
+      ]),
+    );
+    expect(listCodeHighlightThemes("en")[0]?.description).toBe("A clear, neutral light code theme.");
+    expect(listImageCaptionModes("en")).toContainEqual(
+      expect.objectContaining({ id: "none", name: "Hidden" }),
+    );
+  });
+
+  it("renders standalone image captions with all supported selection modes", async () => {
+    const parsed = article('# 示例\n\n![替代文字](asset://photo "标题文字")');
+    parsed.assets.push({
+      id: "photo",
+      source: "./images/photo.png",
+      origin: "article",
+      purpose: "inline",
+      alt: "替代文字",
+      title: "标题文字",
+      filename: "asset-hash.png",
+    });
+    const theme = await resolveWechatTheme("/project", "default");
+    const assetUrls = new Map([["photo", "data:image/png;base64,photo"]]);
+    const expected = new Map([
+      ["title-first", "标题文字"],
+      ["alt-first", "替代文字"],
+      ["title-only", "标题文字"],
+      ["alt-only", "替代文字"],
+      ["filename", "photo.png"],
+    ]);
+    const hashes = new Set<string>();
+
+    expect(listImageCaptionModes().map(({ id }) => id)).toEqual([
+      "title-first",
+      "alt-first",
+      "title-only",
+      "alt-only",
+      "filename",
+      "none",
+    ]);
+    for (const mode of listImageCaptionModes()) {
+      const result = await renderWechatArticle(
+        parsed,
+        { ...metadata, imageCaption: mode.id },
+        { theme, assetUrls },
+      );
+      hashes.add(result.buildHash);
+      const caption = expected.get(mode.id);
+      if (caption) {
+        expect(result.html, mode.id).toContain(`<span leaf="">${caption}</span></p>`);
+        expect(result.html, mode.id).toContain("font-size: 0.85em");
+      } else {
+        expect(result.html.match(/<p\b/g) ?? [], mode.id).toHaveLength(0);
+      }
+      expect(result.html, mode.id).not.toContain("class=");
+      expect(result.diagnostics, mode.id).toEqual([]);
+    }
+    expect(hashes.size).toBe(6);
+
+    const fallback = article("# 示例\n\n![替代文字](asset://photo)");
+    fallback.assets.push(parsed.assets[0]!);
+    const titleFallback = await renderWechatArticle(
+      fallback,
+      { ...metadata, imageCaption: "title-first" },
+      { theme, assetUrls },
+    );
+    expect(titleFallback.html).toContain('<span leaf="">替代文字</span></p>');
   });
 
   it("highlights fenced code with a selectable Shiki theme", async () => {
@@ -136,6 +206,17 @@ describe("wechat renderer", () => {
     expect(result.html).not.toContain("flowchart LR");
     expect(result.assets).toContainEqual(diagram);
     expect(result.diagnostics).toEqual([]);
+
+    const filenameCaption = await renderWechatArticle(
+      parsed,
+      { ...metadata, imageCaption: "filename" },
+      {
+        theme,
+        preparation,
+        assetUrls: new Map([[diagram?.id ?? "", "data:image/png;base64,diagram"]]),
+      },
+    );
+    expect(filenameCaption.html).toContain(`<span leaf="">${diagram?.filename ?? ""}</span></p>`);
   });
 
   it("reports invalid Mermaid syntax without emitting an unsafe diagram", async () => {
@@ -146,6 +227,78 @@ describe("wechat renderer", () => {
     expect(preparation.diagnostics).toContainEqual(
       expect.objectContaining({ code: "MERMAID_RENDER_FAILED", severity: "error" }),
     );
+  });
+
+  it("renders inline and display LaTeX formulas to deterministic PNG assets", async () => {
+    const parsed = await parseArticleContent(
+      "/project",
+      "/project/content",
+      [
+        "---",
+        "title: Math",
+        "---",
+        "",
+        "Inline $E = mc^2$ formula.",
+        "",
+        "$$",
+        "\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}",
+        "$$",
+      ].join("\n"),
+      "/project/content/math.md",
+    );
+    const preparation = await prepareWechatRichContent(parsed, "github-light");
+
+    expect(preparation.diagnostics).toEqual([]);
+    expect(preparation.assets).toHaveLength(2);
+    for (const formula of preparation.assets) {
+      expect(formula).toMatchObject({
+        mimeType: "image/png",
+        purpose: "inline",
+        transformKey: expect.stringMatching(/^mathjax-4\./),
+      });
+      expect(formula.bytes.subarray(1, 4)).toEqual(new Uint8Array([0x50, 0x4e, 0x47]));
+      const stats = await sharp(formula.bytes).stats();
+      expect(stats.channels.slice(0, 3).every((channel) => channel.max > channel.min)).toBe(true);
+      expect(stats.channels[3]?.min).toBe(0);
+    }
+
+    const repeated = await prepareWechatRichContent(parsed, "github-light");
+    expect(repeated.assets.map(({ hash }) => hash)).toEqual(preparation.assets.map(({ hash }) => hash));
+
+    const theme = await resolveWechatTheme("/project", "default");
+    const assetUrls = new Map(
+      preparation.assets.map((asset, index) => [asset.id, `data:image/png;base64,formula-${index}`]),
+    );
+    const result = await renderWechatArticle(parsed, metadata, {
+      theme,
+      preparation,
+      assetUrls,
+    });
+
+    expect(result.html).toContain('alt="LaTeX: E = mc^2"');
+    expect(result.html).toContain("vertical-align:");
+    expect(result.html).toContain("text-align: center");
+    expect(result.html).not.toContain('<span leaf="">\\frac');
+    expect(result.html).not.toContain("class=");
+    expect(result.assets).toEqual(expect.arrayContaining(preparation.assets));
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("reports invalid or externally extensible LaTeX without emitting assets", async () => {
+    for (const source of [String.raw`$\badcommand{x}$`, String.raw`$\href{https://example.com}{x}$`]) {
+      const parsed = await parseArticleContent(
+        "/project",
+        "/project/content",
+        `---\ntitle: Broken\n---\n\n${source}\n`,
+        "/project/content/broken-math.md",
+      );
+      const preparation = await prepareWechatRichContent(parsed, "github-light");
+
+      expect(preparation.assets).toEqual([]);
+      expect(preparation.diagnostics).toContainEqual(
+        expect.objectContaining({ code: "LATEX_RENDER_FAILED", severity: "error" }),
+      );
+    }
   });
 
   it("adds source line markers only when requested for an interactive preview", async () => {

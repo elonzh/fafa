@@ -17,14 +17,17 @@
   },
   "dependencies": {
     "@fafa/domain": "workspace:*",
+    "@fafa/i18n": "workspace:*",
     "@fafa/markdown": "workspace:*",
     "beautiful-mermaid": "catalog:",
     "juice": "catalog:",
+    "mathjax": "catalog:",
     "sharp": "catalog:",
     "shiki": "catalog:"
   },
   "devDependencies": {
     "@types/mdast": "catalog:",
+    "mdast-util-math": "catalog:",
     "remark-parse": "catalog:",
     "unified": "catalog:"
   }

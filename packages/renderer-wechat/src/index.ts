@@ -1,16 +1,63 @@
 import { createHash } from "node:crypto";
-import type { ArticleMetadata, AssetReference, Diagnostic, RenderArtifact } from "@fafa/domain";
+import {
+  type ArticleMetadata,
+  type AssetReference,
+  type Diagnostic,
+  FaFaError,
+  IMAGE_CAPTION_MODES,
+  type ImageCaptionMode,
+  type RenderArtifact,
+} from "@fafa/domain";
+import { type SupportedLocale, createTranslator } from "@fafa/i18n";
 import type { ParsedArticle } from "@fafa/markdown";
-import type { Nodes, Parent, Root } from "mdast";
+import type { Image, Nodes, Parent, Root } from "mdast";
 import {
   type PreparedCodeBlock,
   type PreparedCodeToken,
+  type PreparedLatexFormula,
   prepareWechatRichContent,
   type WechatRenderPreparation,
 } from "./rich-content.js";
 import { inlineWechatTheme, type WechatTheme } from "./theme.js";
 
-const RENDERER_VERSION = "wechat-v3";
+const RENDERER_VERSION = "wechat-v5";
+
+export interface ImageCaptionModeSummary {
+  id: ImageCaptionMode;
+  name: string;
+  description: string;
+}
+
+const imageCaptionMessages = {
+  en: {
+    "title-first.name": "title first",
+    "title-first.description": "Use the image title, falling back to alt text.",
+    "alt-first.name": "alt first",
+    "alt-first.description": "Use the image alt text, falling back to the title.",
+    "title-only.name": "title only",
+    "title-only.description": "Show only the Markdown image title.",
+    "alt-only.name": "alt only",
+    "alt-only.description": "Show only the Markdown image alt text.",
+    "filename.name": "Filename",
+    "filename.description": "Show the filename from the image URL or local path.",
+    "none.name": "Hidden",
+    "none.description": "Do not generate image captions.",
+  },
+  "zh-CN": {
+    "title-first.name": "title 优先",
+    "title-first.description": "优先使用图片 title，缺失时使用 alt。",
+    "alt-first.name": "alt 优先",
+    "alt-first.description": "优先使用图片 alt，缺失时使用 title。",
+    "title-only.name": "仅 title",
+    "title-only.description": "只显示 Markdown 图片 title。",
+    "alt-only.name": "仅 alt",
+    "alt-only.description": "只显示 Markdown 图片 alt。",
+    "filename.name": "文件名",
+    "filename.description": "显示图片 URL 或本地路径中的文件名。",
+    "none.name": "不显示",
+    "none.description": "不生成图片图注。",
+  },
+} as const;
 
 function escapeHtml(value: string): string {
   return value
@@ -27,6 +74,8 @@ function leaf(value: string): string {
 
 interface RenderContext {
   assetUrls: Map<string, string>;
+  assets: Map<string, AssetReference>;
+  imageCaption: ImageCaptionMode;
   includeSourceLocations: boolean;
   sourceLineOffset: number;
   preparation: WechatRenderPreparation;
@@ -50,6 +99,85 @@ function safeLink(url: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function nonEmpty(value: string | null | undefined): string | undefined {
+  const normalized = value?.trim();
+  return normalized || undefined;
+}
+
+function assetFilename(asset: AssetReference | undefined): string | undefined {
+  const source = asset?.source.startsWith("mermaid:") ? asset.filename : asset?.source;
+  if (!source) return undefined;
+  let path = source;
+  try {
+    if (/^https:\/\//i.test(source)) path = new URL(source).pathname;
+  } catch {
+    return undefined;
+  }
+  const clean = path.split(/[?#]/, 1)[0] ?? path;
+  const name = clean.split(/[\\/]/).at(-1);
+  if (!name) return undefined;
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
+function imageCaption(
+  mode: ImageCaptionMode,
+  title: string | null | undefined,
+  alt: string | null | undefined,
+  asset: AssetReference | undefined,
+): string | undefined {
+  const normalizedTitle = nonEmpty(title);
+  const normalizedAlt = nonEmpty(alt);
+  if (mode === "title-first") return normalizedTitle ?? normalizedAlt;
+  if (mode === "alt-first") return normalizedAlt ?? normalizedTitle;
+  if (mode === "title-only") return normalizedTitle;
+  if (mode === "alt-only") return normalizedAlt;
+  if (mode === "filename") return assetFilename(asset);
+  return undefined;
+}
+
+function renderImage(
+  url: string,
+  alt: string | null | undefined,
+  title: string | null | undefined,
+  asset: AssetReference | undefined,
+  className: string,
+  location: string,
+  context: RenderContext,
+  allowCaption: boolean,
+): string {
+  const normalizedTitle = nonEmpty(title);
+  const titleAttribute = normalizedTitle ? ` title="${escapeHtml(normalizedTitle)}"` : "";
+  const caption = allowCaption ? imageCaption(context.imageCaption, title, alt, asset) : undefined;
+  const image = `<img class="${className}"${caption ? "" : location} src="${escapeHtml(url)}" alt="${escapeHtml(alt ?? "")}"${titleAttribute}>`;
+  return caption
+    ? `<section class="fafa-image-figure"${location}>${image}<p class="fafa-image-caption">${leaf(caption)}</p></section>`
+    : image;
+}
+
+function renderMarkdownImage(
+  image: Image,
+  context: RenderContext,
+  location: string,
+  allowCaption: boolean,
+): string {
+  const id = image.url.startsWith("asset://") ? image.url.slice("asset://".length) : image.url;
+  const url = context.assetUrls.get(id) ?? `asset://${id}`;
+  return renderImage(
+    url,
+    image.alt,
+    image.title,
+    context.assets.get(id),
+    "fafa-image",
+    location,
+    context,
+    allowCaption,
+  );
 }
 
 function tokenStyle(token: PreparedCodeToken): string {
@@ -80,6 +208,20 @@ function renderCodeBlock(block: PreparedCodeBlock, location: string): string {
   return `<section class="fafa-code-block"${location} style="${escapeHtml(style)}">${language}${lines.join("")}</section>`;
 }
 
+function formulaNumber(value: number): string {
+  return Number(value.toFixed(3)).toString();
+}
+
+function renderFormula(formula: PreparedLatexFormula, location: string, context: RenderContext): string {
+  const url = context.assetUrls.get(formula.asset.id) ?? `asset://${formula.asset.id}`;
+  const size = `width: ${formulaNumber(Math.max(0, formula.width))}px; height: auto; max-width: 100%`;
+  const style = formula.display
+    ? `${size}; display: inline-block`
+    : `${size}; display: inline-block; vertical-align: ${formulaNumber(formula.verticalAlign)}em`;
+  const image = `<img class="fafa-math fafa-math-${formula.display ? "display" : "inline"}"${formula.display ? "" : location} src="${escapeHtml(url)}" alt="${escapeHtml(formula.asset.alt ?? "LaTeX formula")}" style="${escapeHtml(style)}">`;
+  return formula.display ? `<section class="fafa-math-block"${location}>${image}</section>` : image;
+}
+
 function renderNode(node: Nodes, context: RenderContext): string {
   const location = sourceLocation(node, context);
   switch (node.type) {
@@ -88,6 +230,9 @@ function renderNode(node: Nodes, context: RenderContext): string {
     case "text":
       return leaf(node.value);
     case "paragraph":
+      if (node.children.length === 1 && node.children[0]?.type === "image") {
+        return renderMarkdownImage(node.children[0], context, location, true);
+      }
       return `<p class="fafa-paragraph"${location}>${children(node, context)}</p>`;
     case "heading": {
       const depth = node.depth;
@@ -101,11 +246,32 @@ function renderNode(node: Nodes, context: RenderContext): string {
       return `<span class="fafa-delete">${children(node, context)}</span>`;
     case "inlineCode":
       return `<code class="fafa-inline-code">${leaf(node.value)}</code>`;
+    case "inlineMath": {
+      const prepared = context.preparation.blocks.get(node);
+      return prepared?.kind === "math"
+        ? renderFormula(prepared, location, context)
+        : `<code class="fafa-inline-code"${location}>${leaf(`$${node.value}$`)}</code>`;
+    }
+    case "math": {
+      const prepared = context.preparation.blocks.get(node);
+      return prepared?.kind === "math"
+        ? renderFormula(prepared, location, context)
+        : `<p class="fafa-paragraph"${location}>${leaf(`$$${node.value}$$`)}</p>`;
+    }
     case "code": {
       const prepared = context.preparation.blocks.get(node);
       if (prepared?.kind === "mermaid") {
         const url = context.assetUrls.get(prepared.asset.id) ?? `asset://${prepared.asset.id}`;
-        return `<img class="fafa-image fafa-diagram"${location} src="${escapeHtml(url)}" alt="${escapeHtml(prepared.alt)}">`;
+        return renderImage(
+          url,
+          prepared.alt,
+          undefined,
+          prepared.asset,
+          "fafa-image fafa-diagram",
+          location,
+          context,
+          true,
+        );
       }
       if (prepared?.kind === "code") return renderCodeBlock(prepared, location);
       return renderCodeBlock(
@@ -134,12 +300,8 @@ function renderNode(node: Nodes, context: RenderContext): string {
         ? `<a class="fafa-link" href="${escapeHtml(url)}">${children(node, context)}</a>`
         : children(node, context);
     }
-    case "image": {
-      const image = node;
-      const id = image.url.startsWith("asset://") ? image.url.slice("asset://".length) : image.url;
-      const url = context.assetUrls.get(id) ?? `asset://${id}`;
-      return `<img class="fafa-image"${location} src="${escapeHtml(url)}" alt="${escapeHtml(image.alt ?? "")}">`;
-    }
+    case "image":
+      return renderMarkdownImage(node, context, location, false);
     case "thematicBreak":
       return `<hr class="fafa-divider"${location}>`;
     case "break":
@@ -234,6 +396,23 @@ export interface RenderWechatOptions {
   assets?: AssetReference[];
 }
 
+export function listImageCaptionModes(locale: SupportedLocale = "zh-CN"): ImageCaptionModeSummary[] {
+  const t = createTranslator(locale, imageCaptionMessages);
+  return IMAGE_CAPTION_MODES.map((id) => ({
+    id,
+    name: t(`${id}.name`),
+    description: t(`${id}.description`),
+  }));
+}
+
+export function resolveImageCaptionMode(reference: string): ImageCaptionMode {
+  const id = reference.trim() as ImageCaptionMode;
+  if (!IMAGE_CAPTION_MODES.includes(id)) {
+    throw new FaFaError("CONFIG_INVALID", `Unknown image caption mode: ${reference}`);
+  }
+  return id;
+}
+
 export async function renderWechatArticle(
   article: ParsedArticle,
   metadata: ArticleMetadata,
@@ -249,8 +428,11 @@ export async function renderWechatArticle(
   const preparation =
     options.preparation ?? (await prepareWechatRichContent(article, metadata.codeTheme ?? "github-light"));
   const assets = options.assets ?? [...article.assets, ...preparation.assets];
+  const imageCaptionMode = resolveImageCaptionMode(metadata.imageCaption ?? "none");
   const body = renderNode(article.tree as Root, {
     assetUrls,
+    assets: new Map(assets.map((asset) => [asset.id, asset])),
+    imageCaption: imageCaptionMode,
     includeSourceLocations,
     sourceLineOffset: article.sourceLineOffset,
     preparation,

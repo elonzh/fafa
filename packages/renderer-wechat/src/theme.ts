@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FaFaError } from "@fafa/domain";
+import { type SupportedLocale, createTranslator } from "@fafa/i18n";
 import juice from "juice";
 
 export interface WechatTheme {
@@ -20,16 +21,41 @@ export interface WechatThemePresetSummary {
 }
 
 const MAX_THEME_CSS_BYTES = 256 * 1024;
-const presetMetadata: WechatThemePresetSummary[] = [
-  { id: "default", name: "经典蓝", description: "清晰稳重，适合通用文章和长文阅读。" },
-  { id: "minimal", name: "极简黑白", description: "弱化装饰，适合观点、随笔和诊断排版。" },
-  { id: "warm", name: "暖橙人文", description: "温暖亲和，适合生活、成长和人物故事。" },
-  { id: "tech", name: "科技青", description: "高对比的青蓝色调，适合技术文章和产品解析。" },
-  { id: "elegant", name: "雅致金棕", description: "克制典雅，适合文化、读书和品牌内容。" },
-  { id: "green", name: "自然绿", description: "清爽平和，适合健康、自然和可持续主题。" },
-];
+const presetIds = ["default", "minimal", "warm", "tech", "elegant", "green"] as const;
+const themeMessages = {
+  en: {
+    "default.name": "Classic Blue",
+    "default.description": "Clear and composed, suited to general articles and long-form reading.",
+    "minimal.name": "Minimal Monochrome",
+    "minimal.description": "Restrained decoration for essays, opinions, and analytical writing.",
+    "warm.name": "Warm Orange",
+    "warm.description": "Warm and approachable for life, growth, and people stories.",
+    "tech.name": "Tech Cyan",
+    "tech.description": "High-contrast cyan and blue for technology and product analysis.",
+    "elegant.name": "Elegant Gold",
+    "elegant.description": "Refined and restrained for culture, books, and brand content.",
+    "green.name": "Natural Green",
+    "green.description": "Fresh and calm for health, nature, and sustainability.",
+    "custom.description": "Project theme file {path}",
+  },
+  "zh-CN": {
+    "default.name": "经典蓝",
+    "default.description": "清晰稳重，适合通用文章和长文阅读。",
+    "minimal.name": "极简黑白",
+    "minimal.description": "弱化装饰，适合观点、随笔和诊断排版。",
+    "warm.name": "暖橙人文",
+    "warm.description": "温暖亲和，适合生活、成长和人物故事。",
+    "tech.name": "科技青",
+    "tech.description": "高对比的青蓝色调，适合技术文章和产品解析。",
+    "elegant.name": "雅致金棕",
+    "elegant.description": "克制典雅，适合文化、读书和品牌内容。",
+    "green.name": "自然绿",
+    "green.description": "清爽平和，适合健康、自然和可持续主题。",
+    "custom.description": "项目主题文件 {path}",
+  },
+} as const;
 
-const presetIds = new Set(presetMetadata.map(({ id }) => id));
+const presetIdSet = new Set<string>(presetIds);
 const inlineOptions: juice.Options = {
   applyAttributesTableElements: false,
   applyHeightAttributes: false,
@@ -109,14 +135,23 @@ async function baseCss(): Promise<string> {
   return readCss(themeAssetPath("base.css"), "base.css");
 }
 
-export function listWechatThemePresets(): WechatThemePresetSummary[] {
-  return presetMetadata.map((theme) => ({ ...theme }));
+export function listWechatThemePresets(locale: SupportedLocale = "zh-CN"): WechatThemePresetSummary[] {
+  const t = createTranslator(locale, themeMessages);
+  return presetIds.map((id) => ({
+    id,
+    name: t(`${id}.name`),
+    description: t(`${id}.description`),
+  }));
 }
 
-export async function resolveWechatTheme(projectRoot: string, reference: string): Promise<WechatTheme> {
+export async function resolveWechatTheme(
+  projectRoot: string,
+  reference: string,
+  locale: SupportedLocale = "zh-CN",
+): Promise<WechatTheme> {
   const base = await baseCss();
-  if (presetIds.has(reference)) {
-    const metadata = presetMetadata.find(({ id }) => id === reference);
+  if (presetIdSet.has(reference)) {
+    const metadata = listWechatThemePresets(locale).find(({ id }) => id === reference);
     if (!metadata) throw themeError(`Unknown built-in WeChat theme: ${reference}`);
     const preset = await readCss(themeAssetPath(`${reference}.css`), reference);
     const css = `${base}\n${preset}`;
@@ -136,10 +171,11 @@ export async function resolveWechatTheme(projectRoot: string, reference: string)
   const custom = await readCss(path, reference);
   validateThemeCss(custom, reference);
   const relativePath = relative(root, path).split(sep).join("/");
+  const t = createTranslator(locale, themeMessages);
   return {
     id: `file:${relativePath}`,
     name: basename(relativePath, extname(relativePath)),
-    description: `项目主题文件 ${relativePath}`,
+    description: t("custom.description", { path: relativePath }),
     source: "file",
     reference: relativePath,
     css: `${base}\n${custom}`,

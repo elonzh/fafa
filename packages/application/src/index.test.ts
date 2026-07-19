@@ -60,10 +60,29 @@ describe("FaFaService", () => {
 
     expect(service.state.path).toBe(join(root, ".fafa", "state.json"));
     expect(build.metadata.title).toBe("Hello WeChat");
+    expect(build.metadata.imageCaption).toBe("none");
     expect(build.previewHtml).toContain("data:image/png;base64,");
     expect(build.previewHtml).toContain('data-fafa-line="8"');
     expect(build.artifact.html).not.toContain("data-fafa-line");
     expect(plan).toMatchObject({ articleId: "hello", accountId: "main", action: "create", uploads: 2 });
+    service.close();
+  });
+
+  it("applies an article image caption override to preview and delivery HTML", async () => {
+    const { root } = await fixture();
+    const sourcePath = join(root, "content", "hello.md");
+    const source = await readFile(sourcePath, "utf8");
+    await writeFile(sourcePath, source.replace("comments:", "imageCaption: alt-only\ncomments:"));
+    const service = await FaFaService.open(root, {
+      wechat: new FakeWechatClient(),
+      home: join(root, ".home"),
+    });
+
+    const build = await service.build("content/hello.md");
+
+    expect(build.metadata.imageCaption).toBe("alt-only");
+    expect(build.previewHtml).toContain('<span leaf="">cover</span></p>');
+    expect(build.artifact.html).toContain('<span leaf="">cover</span></p>');
     service.close();
   });
 
@@ -91,7 +110,7 @@ describe("FaFaService", () => {
     service.close();
   });
 
-  it("uses generated Mermaid images in previews, covers, and draft uploads", async () => {
+  it("uses generated Mermaid and LaTeX images in previews, covers, and draft uploads", async () => {
     const root = await mkdtemp(join(tmpdir(), "fafa-mermaid-service-"));
     temporaryDirectories.push(root);
     await createProject(root);
@@ -109,6 +128,12 @@ describe("FaFaService", () => {
         "flowchart LR",
         "  A[Markdown] --> B[FaFa] --> C[Draft]",
         "```",
+        "",
+        "Inline $E = mc^2$ formula.",
+        "",
+        "$$",
+        "\\frac{1}{2} + \\frac{1}{3} = \\frac{5}{6}",
+        "$$",
         "",
         "```typescript",
         "const ready: boolean = true",
@@ -133,14 +158,15 @@ describe("FaFaService", () => {
 
     const build = await service.build("content/diagram.md");
     expect(build.codeTheme.id).toBe("github-dark");
-    expect(build.assets).toHaveLength(2);
+    expect(build.assets).toHaveLength(4);
     expect(build.cover.id).toContain("cover-fallback-diagram-");
     expect(build.previewHtml).toContain("data:image/png;base64,");
+    expect(build.previewHtml).toContain("LaTeX: E = mc^2");
     expect(build.previewHtml).toContain("background-color: #24292e");
 
     const receipt = await service.pushDraft("content/diagram.md", "main");
     expect(receipt.action).toBe("created");
-    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(2);
+    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(4);
     expect(wechat.createDraft).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({

@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
 import { type Diagnostic, FaFaError, type ResolvedAsset } from "@fafa/domain";
+import { type SupportedLocale, createTranslator } from "@fafa/i18n";
 import type { ParsedArticle } from "@fafa/markdown";
 import { type DiagramColors, fromShikiTheme, renderMermaidSVG } from "beautiful-mermaid";
 import type { Code, Node } from "mdast";
+import type { InlineMath, Math } from "mdast-util-math";
 import sharp from "sharp";
 import { createBundledHighlighter } from "shiki/core";
 import { createOnigurumaEngine } from "shiki/engine/oniguruma";
 import { bundledLanguages, bundledLanguagesAlias } from "shiki/langs";
 import { bundledThemes } from "shiki/themes";
+import { renderLatexPng } from "./latex.js";
 
 export interface CodeHighlightTheme {
   id: string;
@@ -36,11 +39,21 @@ export interface PreparedMermaidBlock {
   alt: string;
 }
 
-export type PreparedRichBlock = PreparedCodeBlock | PreparedMermaidBlock;
+export interface PreparedLatexFormula {
+  kind: "math";
+  asset: ResolvedAsset;
+  display: boolean;
+  source: string;
+  width: number;
+  height: number;
+  verticalAlign: number;
+}
+
+export type PreparedRichBlock = PreparedCodeBlock | PreparedMermaidBlock | PreparedLatexFormula;
 
 export interface WechatRenderPreparation {
   codeTheme: CodeHighlightTheme;
-  blocks: ReadonlyMap<Code, PreparedRichBlock>;
+  blocks: ReadonlyMap<Node, PreparedRichBlock>;
   assets: ResolvedAsset[];
   diagnostics: Diagnostic[];
 }
@@ -48,19 +61,53 @@ export interface WechatRenderPreparation {
 const MAX_HIGHLIGHTED_CODE_CHARS = 100_000;
 const MAX_MERMAID_CHARS = 50_000;
 const MAX_MERMAID_BLOCKS = 20;
+const MAX_LATEX_CHARS = 10_000;
+const MAX_LATEX_FORMULAS = 100;
 
-const codeThemePresets: CodeHighlightTheme[] = [
-  { id: "github-light", name: "GitHub Light", description: "清晰中性的浅色代码主题。" },
-  { id: "min-light", name: "Min Light", description: "低干扰的极简浅色代码主题。" },
-  { id: "light-plus", name: "Light Plus", description: "接近 VS Code 的经典浅色主题。" },
-  { id: "rose-pine-dawn", name: "Rosé Pine Dawn", description: "柔和温暖的浅色代码主题。" },
-  { id: "github-dark", name: "GitHub Dark", description: "高对比度的深色代码主题。" },
-  { id: "nord", name: "Nord", description: "冷静克制的蓝灰深色主题。" },
-  { id: "one-dark-pro", name: "One Dark Pro", description: "适合技术文章的经典深色主题。" },
-  { id: "dracula", name: "Dracula", description: "色彩鲜明的深色代码主题。" },
-];
+const codeThemeIds = [
+  "github-light",
+  "min-light",
+  "light-plus",
+  "rose-pine-dawn",
+  "github-dark",
+  "nord",
+  "one-dark-pro",
+  "dracula",
+] as const;
+const codeThemeNames: Record<(typeof codeThemeIds)[number], string> = {
+  "github-light": "GitHub Light",
+  "min-light": "Min Light",
+  "light-plus": "Light Plus",
+  "rose-pine-dawn": "Rosé Pine Dawn",
+  "github-dark": "GitHub Dark",
+  nord: "Nord",
+  "one-dark-pro": "One Dark Pro",
+  dracula: "Dracula",
+};
+const codeThemeMessages = {
+  en: {
+    "github-light": "A clear, neutral light code theme.",
+    "min-light": "A minimal light theme with low visual noise.",
+    "light-plus": "The classic light theme familiar from VS Code.",
+    "rose-pine-dawn": "A soft, warm light code theme.",
+    "github-dark": "A high-contrast dark code theme.",
+    nord: "A calm blue-gray dark theme.",
+    "one-dark-pro": "A classic dark theme for technical writing.",
+    dracula: "A vivid, colorful dark theme.",
+  },
+  "zh-CN": {
+    "github-light": "清晰中性的浅色代码主题。",
+    "min-light": "低干扰的极简浅色代码主题。",
+    "light-plus": "接近 VS Code 的经典浅色主题。",
+    "rose-pine-dawn": "柔和温暖的浅色代码主题。",
+    "github-dark": "高对比度的深色代码主题。",
+    nord: "冷静克制的蓝灰深色主题。",
+    "one-dark-pro": "适合技术文章的经典深色主题。",
+    dracula: "色彩鲜明的深色代码主题。",
+  },
+} as const;
 
-const codeThemeIds = new Set(codeThemePresets.map(({ id }) => id));
+const codeThemeIdSet = new Set<string>(codeThemeIds);
 const createHighlighter = createBundledHighlighter({
   langs: bundledLanguages,
   themes: bundledThemes,
@@ -68,7 +115,7 @@ const createHighlighter = createBundledHighlighter({
 });
 const highlighterPromise = createHighlighter({
   langs: [],
-  themes: codeThemePresets.map(({ id }) => id),
+  themes: [...codeThemeIds],
 });
 
 function sha256(value: string | Uint8Array): string {
@@ -386,14 +433,57 @@ async function renderMermaidAsset(
   };
 }
 
-export function listCodeHighlightThemes(): CodeHighlightTheme[] {
-  return codeThemePresets.map((theme) => ({ ...theme }));
+async function renderLatexAsset(
+  article: ParsedArticle,
+  node: Math | InlineMath,
+  index: number,
+): Promise<PreparedLatexFormula> {
+  const display = node.type === "math";
+  const rendered = await renderLatexPng(node.value, display);
+  const sourceHash = sha256(
+    `${article.manuscript.sourcePath}:${node.position?.start.offset ?? index}:${node.value}:${display}`,
+  ).slice(0, 12);
+  const id = `formula-${index}-${sourceHash}`;
+  const bytes = rendered.bytes;
+  const asset: ResolvedAsset = {
+    id,
+    source: `latex:${display ? "block" : "inline"}:${index + 1}`,
+    origin: "article",
+    purpose: "inline",
+    alt: `LaTeX: ${node.value.replaceAll(/\s+/g, " ").trim().slice(0, 500)}`,
+    hash: sha256(bytes),
+    mimeType: "image/png",
+    bytes,
+    filename: `${id}.png`,
+    transformKey: `mathjax-${rendered.engineVersion}-svg-png-v1`,
+  };
+  return {
+    kind: "math",
+    asset,
+    display,
+    source: node.value,
+    width: rendered.width,
+    height: rendered.height,
+    verticalAlign: rendered.verticalAlign,
+  };
 }
 
-export function resolveCodeHighlightTheme(reference: string): CodeHighlightTheme {
+export function listCodeHighlightThemes(locale: SupportedLocale = "zh-CN"): CodeHighlightTheme[] {
+  const t = createTranslator(locale, codeThemeMessages);
+  return codeThemeIds.map((id) => ({
+    id,
+    name: codeThemeNames[id],
+    description: t(id),
+  }));
+}
+
+export function resolveCodeHighlightTheme(
+  reference: string,
+  locale: SupportedLocale = "zh-CN",
+): CodeHighlightTheme {
   const id = reference.trim();
-  const theme = codeThemePresets.find((candidate) => candidate.id === id);
-  if (!theme || !codeThemeIds.has(id)) {
+  const theme = listCodeHighlightThemes(locale).find((candidate) => candidate.id === id);
+  if (!theme || !codeThemeIdSet.has(id)) {
     throw new FaFaError("CONFIG_INVALID", `Unknown built-in Shiki code theme: ${reference}`);
   }
   return { ...theme };
@@ -404,17 +494,53 @@ export async function prepareWechatRichContent(
   codeThemeReference = "github-light",
 ): Promise<WechatRenderPreparation> {
   const codeTheme = resolveCodeHighlightTheme(codeThemeReference);
-  const nodes: Code[] = [];
+  const nodes: Array<Code | Math | InlineMath> = [];
   walk(article.tree, (node) => {
-    if (node.type === "code") nodes.push(node as Code);
+    if (node.type === "code" || node.type === "math" || node.type === "inlineMath") {
+      nodes.push(node as Code | Math | InlineMath);
+    }
   });
 
-  const blocks = new Map<Code, PreparedRichBlock>();
+  const blocks = new Map<Node, PreparedRichBlock>();
   const assets: ResolvedAsset[] = [];
   const diagnostics: Diagnostic[] = [];
   let mermaidIndex = 0;
+  let latexIndex = 0;
 
   for (const node of nodes) {
+    if (node.type === "math" || node.type === "inlineMath") {
+      if (latexIndex >= MAX_LATEX_FORMULAS || node.value.length > MAX_LATEX_CHARS) {
+        diagnostics.push({
+          code: "LATEX_LIMIT_EXCEEDED",
+          severity: "error",
+          message:
+            latexIndex >= MAX_LATEX_FORMULAS
+              ? `An article may contain at most ${MAX_LATEX_FORMULAS} LaTeX formulas.`
+              : `LaTeX source exceeds ${MAX_LATEX_CHARS} characters.`,
+          location: diagnosticLocation(article, node),
+        });
+        latexIndex += 1;
+        continue;
+      }
+      try {
+        const formula = await renderLatexAsset(article, node, latexIndex);
+        assets.push(formula.asset);
+        blocks.set(node, formula);
+      } catch (error) {
+        diagnostics.push({
+          code: "LATEX_RENDER_FAILED",
+          severity: "error",
+          message: `Unable to render LaTeX formula: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          location: diagnosticLocation(article, node),
+          hint: "Check the LaTeX math syntax and use MathJax base, AMS, or newcommand features.",
+        });
+      }
+      latexIndex += 1;
+      continue;
+    }
+
     if (node.lang?.trim().toLocaleLowerCase() !== "mermaid") {
       blocks.set(
         node,

@@ -117,8 +117,45 @@
   margin: 1.2em auto;
 }
 
+.fafa-image-figure {
+  margin: 1.2em 0;
+  text-align: center;
+}
+
+.fafa-image-figure .fafa-image {
+  margin: 0 auto;
+}
+
+.fafa-image-caption {
+  margin: 0.55em 0 0;
+  color: #6b7280;
+  font-size: 0.85em;
+  line-height: 1.6;
+  text-align: center;
+}
+
 .fafa-diagram {
   border-radius: 8px;
+}
+
+.fafa-math {
+  max-width: 100%;
+  height: auto;
+}
+
+.fafa-math-inline {
+  margin: 0 0.08em;
+}
+
+.fafa-math-block {
+  margin: 1.2em 0;
+  overflow-x: auto;
+  line-height: 0;
+  text-align: center;
+}
+
+.fafa-math-display {
+  margin: 0 auto;
 }
 
 .fafa-divider {

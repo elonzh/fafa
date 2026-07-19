@@ -5,6 +5,7 @@ import { type AssetReference, type Diagnostic, FaFaError, type SourceManuscript 
 import matter from "gray-matter";
 import type { Image, Node, Root } from "mdast";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
@@ -298,7 +299,7 @@ export async function parseArticleContent(
     embedContext,
     await expandObsidianEmbeds(embedContext, sourcePath, parsedMatter.content, [`${sourcePath}#`]),
   );
-  const tree = unified().use(remarkParse).use(remarkGfm).parse(expanded) as Root;
+  const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(expanded) as Root;
   const diagnostics: Diagnostic[] = [];
   const assets: AssetReference[] = [];
   let imageIndex = 0;
@@ -332,6 +333,7 @@ export async function parseArticleContent(
         purpose: "inline",
         remoteUrl: source,
         ...(image.alt ? { alt: image.alt } : {}),
+        ...(image.title ? { title: image.title } : {}),
       });
       image.url = `asset://${id}`;
       continue;
@@ -373,6 +375,7 @@ export async function parseArticleContent(
       purpose: "inline",
       resolvedPath,
       ...(image.alt ? { alt: image.alt } : {}),
+      ...(image.title ? { title: image.title } : {}),
     });
     image.url = `asset://${id}`;
   }

@@ -386,6 +386,7 @@ export class FaFaService {
       ...loadedMetadata,
       theme: loadedMetadata.theme ?? this.project.config.defaults.theme,
       codeTheme: loadedMetadata.codeTheme ?? this.project.config.defaults.codeTheme,
+      imageCaption: loadedMetadata.imageCaption ?? this.project.config.defaults.imageCaption,
       ...(loadedMetadata.author
         ? {}
         : this.project.config.defaults.author

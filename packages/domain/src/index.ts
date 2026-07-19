@@ -2,6 +2,17 @@ export type Platform = "wechat";
 
 export type DiagnosticSeverity = "error" | "warning" | "info";
 
+export const IMAGE_CAPTION_MODES = [
+  "title-first",
+  "alt-first",
+  "title-only",
+  "alt-only",
+  "filename",
+  "none",
+] as const;
+
+export type ImageCaptionMode = (typeof IMAGE_CAPTION_MODES)[number];
+
 export interface SourceLocation {
   file: string;
   line?: number;
@@ -37,6 +48,7 @@ export interface ArticleMetadata {
   };
   theme?: string;
   codeTheme?: string;
+  imageCaption?: ImageCaptionMode;
 }
 
 export type AssetOrigin = "article" | "shared" | "remote";
@@ -48,6 +60,8 @@ export interface AssetReference {
   origin: AssetOrigin;
   purpose: AssetPurpose;
   alt?: string;
+  title?: string;
+  filename?: string;
   resolvedPath?: string;
   remoteUrl?: string;
 }

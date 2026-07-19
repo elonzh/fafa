@@ -23,6 +23,7 @@
     "@fafa/application": "workspace:*",
     "@fafa/config": "workspace:*",
     "@fafa/domain": "workspace:*",
+    "@fafa/i18n": "workspace:*",
     "@fafa/renderer-wechat": "workspace:*",
     "@fafa/wechat-adapter": "workspace:*",
     "commander": "catalog:"
