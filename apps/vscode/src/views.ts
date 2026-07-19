@@ -2,6 +2,7 @@ import { basename, join } from "node:path";
 import type { OperationRecord } from "@fafa/application";
 import type { AccountConfig, PublicUserConfig } from "@fafa/config";
 import * as vscode from "vscode";
+import { createVscodeTranslator, resolveVscodeLocale } from "./i18n.js";
 import {
   type AccountTarget,
   type ArticleTarget,
@@ -12,6 +13,9 @@ import {
   type ProjectTarget,
   type ProjectTreeTarget,
 } from "./model.js";
+
+const locale = resolveVscodeLocale(vscode.env.language);
+const t = createVscodeTranslator(vscode.env.language);
 
 function empty(label: string): EmptyTarget {
   return { kind: "empty", label };
@@ -39,12 +43,12 @@ export class ProjectTreeProvider implements vscode.TreeDataProvider<ProjectTreeT
     if (element.kind === "project") {
       const item = new vscode.TreeItem(element.name, vscode.TreeItemCollapsibleState.Expanded);
       item.contextValue = "fafa.project";
-      if (element.root === this.activeRoot()) item.description = "当前目录";
+      if (element.root === this.activeRoot()) item.description = t("tree.currentFolder");
       item.tooltip = element.root;
       item.iconPath = new vscode.ThemeIcon("folder");
       item.command = {
         command: "fafa.selectProject",
-        title: "选择工作区目录",
+        title: t("tree.selectFolder"),
         arguments: [element],
       };
       return item;
@@ -57,7 +61,7 @@ export class ProjectTreeProvider implements vscode.TreeDataProvider<ProjectTreeT
     item.tooltip = `${element.articleId}\n${resourceUri.fsPath}`;
     item.resourceUri = resourceUri;
     item.iconPath = new vscode.ThemeIcon("markdown");
-    item.command = { command: "fafa.openArticle", title: "打开源文稿", arguments: [element] };
+    item.command = { command: "fafa.openArticle", title: t("tree.openArticle"), arguments: [element] };
     return item;
   }
 
@@ -89,7 +93,7 @@ export class ProjectTreeProvider implements vscode.TreeDataProvider<ProjectTreeT
           articleId: article.id,
           name: article.name,
         }))
-      : [empty("尚无带 title 的 Markdown 源文稿")];
+      : [empty(t("tree.noArticles"))];
   }
 }
 
@@ -117,14 +121,14 @@ export class AccountTreeProvider implements vscode.TreeDataProvider<AccountTarge
     item.contextValue = "fafa.account";
     item.description = [
       account.appId,
-      element.selected ? "当前投递账号" : element.defaultAccount ? "默认账号" : "",
-      account.test ? "测试" : "",
+      element.selected ? t("account.current") : element.defaultAccount ? t("account.default") : "",
+      account.test ? t("account.test") : "",
     ]
       .filter(Boolean)
       .join(" · ");
-    item.tooltip = `${account.id}\n${account.appId}\n凭据已配置`;
+    item.tooltip = `${account.id}\n${account.appId}\n${t("account.credentials")}`;
     item.iconPath = new vscode.ThemeIcon(element.selected ? "account-filled" : "account");
-    item.command = { command: "fafa.selectAccount", title: "选择投递账号", arguments: [element] };
+    item.command = { command: "fafa.selectAccount", title: t("account.select"), arguments: [element] };
     return item;
   }
 
@@ -138,7 +142,7 @@ export class AccountTreeProvider implements vscode.TreeDataProvider<AccountTarge
           selected: account.id === selected,
           defaultAccount: account.id === config.defaultAccount,
         }))
-      : [empty("尚未配置公众号账号")];
+      : [empty(t("account.none"))];
   }
 }
 
@@ -159,13 +163,13 @@ export class OperationsTreeProvider implements vscode.TreeDataProvider<Operation
       return item;
     }
     const { operation } = element;
-    const item = new vscode.TreeItem(operationLabel(operation));
+    const item = new vscode.TreeItem(operationLabel(operation, t));
     item.contextValue = "fafa.operation";
-    item.description = new Date(operation.startedAt).toLocaleString();
+    item.description = new Date(operation.startedAt).toLocaleString(locale);
     item.tooltip = [
       operation.id,
-      operation.articleId ? `源文稿：${operation.articleId}` : "",
-      operation.accountId ? `账号：${operation.accountId}` : "",
+      operation.articleId ? t("operation.article", { article: operation.articleId }) : "",
+      operation.accountId ? t("operation.account", { account: operation.accountId }) : "",
       operation.errorMessage ?? "",
     ]
       .filter(Boolean)
@@ -177,16 +181,16 @@ export class OperationsTreeProvider implements vscode.TreeDataProvider<Operation
           ? "error"
           : "loading~spin",
     );
-    item.command = { command: "fafa.showOperation", title: "查看操作详情", arguments: [element] };
+    item.command = { command: "fafa.showOperation", title: t("operation.show"), arguments: [element] };
     return item;
   }
 
   async getChildren(): Promise<Array<OperationTarget | EmptyTarget>> {
     const { root, operations } = await this.load();
-    if (!root) return [empty("请先初始化或选择工作区目录")];
+    if (!root) return [empty(t("operation.noProject"))];
     return operations.length
       ? operations.map((operation) => ({ kind: "operation" as const, root, operation }))
-      : [empty("尚无草稿投递记录")];
+      : [empty(t("operation.none"))];
   }
 }
 

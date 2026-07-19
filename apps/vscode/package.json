@@ -1,9 +1,9 @@
 {
   "name": "fafa-vscode",
-  "displayName": "发发 FaFa",
+  "displayName": "%displayName%",
   "version": "0.1.0",
   "private": true,
-  "description": "在 VS Code 中校验、预览并安全投递本地 Markdown 到微信公众号草稿箱",
+  "description": "%description%",
   "categories": [
     "Other",
     "Visualization"
@@ -49,112 +49,124 @@
     "commands": [
       {
         "command": "fafa.initializeLibrary",
-        "title": "FaFa: 初始化当前工作区目录",
+        "title": "%command.initialize%",
         "category": "FaFa",
         "icon": "$(new-folder)"
       },
       {
         "command": "fafa.refresh",
-        "title": "FaFa: 刷新",
+        "title": "%command.refresh%",
         "category": "FaFa",
         "icon": "$(refresh)"
       },
       {
         "command": "fafa.selectProject",
-        "title": "FaFa: 选择工作区目录",
+        "title": "%command.selectProject%",
         "category": "FaFa"
       },
       {
         "command": "fafa.openConfig",
-        "title": "FaFa: 打开工作区配置",
+        "title": "%command.openConfig%",
         "category": "FaFa",
         "icon": "$(settings-gear)"
       },
       {
         "command": "fafa.openArticle",
-        "title": "FaFa: 打开源文稿",
+        "title": "%command.openArticle%",
         "category": "FaFa"
       },
       {
         "command": "fafa.checkArticle",
-        "title": "FaFa: 校验当前源文稿",
+        "title": "%command.checkArticle%",
         "category": "FaFa",
         "icon": "$(check-all)"
       },
       {
         "command": "fafa.previewArticle",
-        "title": "FaFa: 预览当前源文稿",
+        "title": "%command.previewArticle%",
         "category": "FaFa",
         "icon": "$(open-preview)"
       },
       {
         "command": "fafa.selectArticleTheme",
-        "title": "FaFa: 设置文章主题",
+        "title": "%command.articleTheme%",
         "category": "FaFa",
         "icon": "$(symbol-color)"
       },
       {
         "command": "fafa.selectArticleCodeTheme",
-        "title": "FaFa: 设置文章代码高亮主题",
+        "title": "%command.articleCodeTheme%",
         "category": "FaFa",
         "icon": "$(code)"
       },
       {
+        "command": "fafa.selectArticleImageCaption",
+        "title": "%command.articleCaption%",
+        "category": "FaFa",
+        "icon": "$(comment)"
+      },
+      {
         "command": "fafa.selectTheme",
-        "title": "FaFa: 设置工作区主题",
+        "title": "%command.workspaceTheme%",
         "category": "FaFa",
         "icon": "$(symbol-color)"
       },
       {
         "command": "fafa.selectCodeTheme",
-        "title": "FaFa: 设置工作区代码高亮主题",
+        "title": "%command.workspaceCodeTheme%",
         "category": "FaFa",
         "icon": "$(code)"
       },
       {
+        "command": "fafa.selectImageCaption",
+        "title": "%command.workspaceCaption%",
+        "category": "FaFa",
+        "icon": "$(comment)"
+      },
+      {
         "command": "fafa.selectAccount",
-        "title": "FaFa: 选择投递账号",
+        "title": "%command.selectAccount%",
         "category": "FaFa"
       },
       {
         "command": "fafa.planDraft",
-        "title": "FaFa: 草稿投递预检",
+        "title": "%command.planDraft%",
         "category": "FaFa",
         "icon": "$(inspect)"
       },
       {
         "command": "fafa.pushDraft",
-        "title": "FaFa: 投递到公众号草稿箱",
+        "title": "%command.pushDraft%",
         "category": "FaFa",
         "icon": "$(send)"
       },
       {
         "command": "fafa.addAccount",
-        "title": "FaFa: 添加公众号账号",
+        "title": "%command.addAccount%",
         "category": "FaFa",
         "icon": "$(add)"
       },
       {
         "command": "fafa.editAccount",
-        "title": "FaFa: 编辑公众号账号",
+        "title": "%command.editAccount%",
         "category": "FaFa",
         "icon": "$(edit)"
       },
       {
         "command": "fafa.probeAccount",
-        "title": "FaFa: 探测公众号能力",
+        "title": "%command.probeAccount%",
         "category": "FaFa",
         "icon": "$(pulse)"
       },
       {
         "command": "fafa.removeAccount",
-        "title": "FaFa: 移除公众号账号",
+        "title": "%command.removeAccount%",
         "category": "FaFa",
         "icon": "$(trash)"
       },
       {
         "command": "fafa.showOperation",
-        "title": "FaFa: 查看操作详情",
+        "title": "%command.showOperation%",
         "category": "FaFa"
       }
     ],
@@ -162,7 +174,7 @@
       "activitybar": [
         {
           "id": "fafa",
-          "title": "发发 FaFa",
+          "title": "%viewContainer.title%",
           "icon": "media/fafa.svg"
         }
       ]
@@ -171,15 +183,15 @@
       "fafa": [
         {
           "id": "fafa.articles",
-          "name": "源文稿"
+          "name": "%view.articles%"
         },
         {
           "id": "fafa.accounts",
-          "name": "公众号账号"
+          "name": "%view.accounts%"
         },
         {
           "id": "fafa.operations",
-          "name": "最近操作"
+          "name": "%view.operations%"
         }
       ]
     },
@@ -228,6 +240,11 @@
           "group": "fafa@2"
         },
         {
+          "command": "fafa.selectImageCaption",
+          "when": "view == fafa.articles && viewItem == fafa.project",
+          "group": "fafa@3"
+        },
+        {
           "command": "fafa.previewArticle",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "inline@1"
@@ -243,19 +260,24 @@
           "group": "fafa@2"
         },
         {
-          "command": "fafa.checkArticle",
+          "command": "fafa.selectArticleImageCaption",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@3"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.checkArticle",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@4"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@5"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "view == fafa.articles && viewItem == fafa.article",
+          "group": "fafa@6"
         },
         {
           "command": "fafa.editAccount",
@@ -290,19 +312,24 @@
           "group": "fafa@3"
         },
         {
-          "command": "fafa.checkArticle",
+          "command": "fafa.selectArticleImageCaption",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@4"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.checkArticle",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@5"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@6"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@7"
         }
       ],
       "editor/context": [
@@ -322,19 +349,24 @@
           "group": "fafa@3"
         },
         {
-          "command": "fafa.checkArticle",
+          "command": "fafa.selectArticleImageCaption",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@4"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.checkArticle",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@5"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@6"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@7"
         }
       ],
       "webview/context": [
@@ -349,14 +381,19 @@
           "group": "fafa@2"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.selectArticleImageCaption",
           "when": "webviewId == fafa.preview",
           "group": "fafa@3"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "webviewId == fafa.preview",
           "group": "fafa@4"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "webviewId == fafa.preview",
+          "group": "fafa@5"
         }
       ],
       "editor/title": [
@@ -375,7 +412,7 @@
     "viewsWelcome": [
       {
         "view": "fafa.articles",
-        "contents": "当前打开目录尚未初始化 FaFa。\n[初始化当前工作区目录](command:fafa.initializeLibrary)",
+        "contents": "%view.welcome%",
         "when": "!fafa.hasProjects"
       }
     ],
@@ -385,25 +422,25 @@
         "fafa.autoCheckOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "保存可投递的 Markdown 源文稿时自动校验并更新 Problems。"
+          "description": "%config.autoCheck%"
         },
         "fafa.autoRefreshPreview": {
           "type": "boolean",
           "default": true,
-          "description": "保存工作区目录内文件时自动重建已经打开的预览。"
+          "description": "%config.autoRefresh%"
         },
         "fafa.home": {
           "type": "string",
           "default": "",
           "scope": "window",
-          "description": "可选的 FaFa 用户配置目录；留空时与 CLI 和桌面端使用同一默认目录。"
+          "description": "%config.home%"
         },
         "fafa.operationLimit": {
           "type": "integer",
           "default": 50,
           "minimum": 1,
           "maximum": 500,
-          "description": "最近操作视图显示的最大记录数。"
+          "description": "%config.operationLimit%"
         }
       }
     }
@@ -423,7 +460,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "不受信任的工作区只能打开源文稿；校验、预览、主题处理和草稿投递需要先信任工作区。"
+      "description": "%capability.untrusted%"
     }
   }
 }

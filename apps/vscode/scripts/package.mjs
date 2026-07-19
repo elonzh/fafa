@@ -22,7 +22,7 @@ async function copyPackage(source, targetPath) {
 
 try {
   await Promise.all(
-    ["dist", "media", "themes", "README.md"].map((entry) =>
+    ["dist", "media", "themes", "README.md", "package.nls.json", "package.nls.zh-cn.json"].map((entry) =>
       cp(join(extensionRoot, entry), join(stagingRoot, entry), {
         recursive: true,
         force: true,
@@ -32,19 +32,30 @@ try {
   );
 
   const sharpSource = await realpath(join(extensionRoot, "node_modules", "sharp"));
+  const mathJaxSource = await realpath(join(extensionRoot, "node_modules", "mathjax"));
   const installedSharp = JSON.parse(await readFile(join(sharpSource, "package.json"), "utf8"));
+  const installedMathJax = JSON.parse(await readFile(join(mathJaxSource, "package.json"), "utf8"));
   const packagedManifest = {
     ...manifest,
     private: undefined,
     scripts: undefined,
     devDependencies: undefined,
-    dependencies: { sharp: installedSharp.version },
+    dependencies: {
+      mathjax: installedMathJax.version,
+      sharp: installedSharp.version,
+    },
   };
   await writeFile(join(stagingRoot, "package.json"), `${JSON.stringify(packagedManifest, null, 2)}\n`);
   await writeFile(join(stagingRoot, ".vscodeignore"), "**/*.map\n");
 
   const sharpModules = dirname(sharpSource);
+  const mathJaxModules = dirname(mathJaxSource);
   await copyPackage(sharpSource, join(stagingRoot, "node_modules", "sharp"));
+  await copyPackage(mathJaxSource, join(stagingRoot, "node_modules", "mathjax"));
+  await copyPackage(
+    join(mathJaxModules, "@mathjax", "mathjax-newcm-font"),
+    join(stagingRoot, "node_modules", "@mathjax", "mathjax-newcm-font"),
+  );
   await copyPackage(join(sharpModules, "detect-libc"), join(stagingRoot, "node_modules", "detect-libc"));
   await copyPackage(join(sharpModules, "semver"), join(stagingRoot, "node_modules", "semver"));
   for (const entry of await readdir(join(sharpModules, "@img"))) {

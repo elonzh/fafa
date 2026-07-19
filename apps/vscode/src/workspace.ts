@@ -9,6 +9,7 @@ import {
   removeAccount,
   resolveInsideProject,
   setProjectDefaultCodeTheme,
+  setProjectDefaultImageCaption,
   setProjectDefaultTheme,
   toPublicUserConfig,
   type PublicUserConfig,
@@ -17,12 +18,15 @@ import {
 import { type Diagnostic as FaFaDiagnostic, type DraftReceipt, FaFaError } from "@fafa/domain";
 import {
   listCodeHighlightThemes,
+  listImageCaptionModes,
   listWechatThemePresets,
   resolveCodeHighlightTheme,
+  resolveImageCaptionMode,
   resolveWechatTheme,
 } from "@fafa/renderer-wechat";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import * as vscode from "vscode";
+import { createVscodeTranslator, resolveVscodeLocale } from "./i18n.js";
 import {
   type AccountTarget,
   type ArticleTarget,
@@ -31,10 +35,13 @@ import {
   type ProjectSnapshot,
   type ProjectTarget,
   setFrontmatterCodeTheme,
+  setFrontmatterImageCaption,
   setFrontmatterTheme,
 } from "./model.js";
 const SELECTED_ACCOUNTS_KEY = "fafa.selectedAccounts";
 const ACTIVE_PROJECT_KEY = "fafa.activeProjectRoot";
+const locale = resolveVscodeLocale(vscode.env.language);
+const t = createVscodeTranslator(vscode.env.language);
 
 type ArticleArgument = ArticleTarget | vscode.Uri | undefined;
 type ProjectArgument = ProjectTarget | ArticleTarget | vscode.Uri | undefined;
@@ -170,13 +177,19 @@ export class FaFaWorkspace implements vscode.Disposable {
           contentDir: service.project.config.contentDir,
           theme: service.project.config.defaults.theme,
           codeTheme: service.project.config.defaults.codeTheme,
+          imageCaption: service.project.config.defaults.imageCaption,
           articles: await service.listArticles(),
         })),
       ),
     );
     return results.flatMap((result, index) => {
       if (result.status === "fulfilled") return [result.value];
-      this.output.appendLine(`读取工作区目录失败 ${this.roots[index] ?? ""}: ${errorText(result.reason)}`);
+      this.output.appendLine(
+        t("workspace.readFailed", {
+          root: this.roots[index] ?? "",
+          message: errorText(result.reason),
+        }),
+      );
       return [];
     });
   }
@@ -212,14 +225,12 @@ export class FaFaWorkspace implements vscode.Disposable {
     if (this.activeRoot && !forcePick) return this.activeRoot;
     if (this.roots.length === 1) return this.roots[0];
     if (!this.roots.length) {
-      void vscode.window.showWarningMessage(
-        "当前打开的目录尚未初始化 FaFa；请先运行“FaFa: 初始化当前工作区目录”。",
-      );
+      void vscode.window.showWarningMessage(t("workspace.notInitialized"));
       return undefined;
     }
     const selected = await vscode.window.showQuickPick(
       this.roots.map((root) => ({ label: workspaceFolderName(root), description: root, root })),
-      { placeHolder: "选择工作区目录" },
+      { placeHolder: t("workspace.pickFolder") },
     );
     if (selected) await this.setActiveProject(selected.root);
     return selected?.root;
@@ -227,7 +238,7 @@ export class FaFaWorkspace implements vscode.Disposable {
 
   async selectProject(argument?: ProjectArgument): Promise<void> {
     const root = await this.chooseProject(argument, !argument);
-    if (root) void vscode.window.showInformationMessage(`当前工作区目录：${root}`);
+    if (root) void vscode.window.showInformationMessage(t("workspace.current", { root }));
   }
 
   async resolveArticle(argument?: ArticleArgument, allowPick = true): Promise<ArticleTarget | undefined> {
@@ -254,7 +265,7 @@ export class FaFaWorkspace implements vscode.Disposable {
         }
       }
       if (isUri(argument)) {
-        void vscode.window.showWarningMessage("所选 Markdown 不是带非空 title front matter 的 FaFa 源文稿。");
+        void vscode.window.showWarningMessage(t("article.invalidSelection"));
         return undefined;
       }
     }
@@ -277,10 +288,10 @@ export class FaFaWorkspace implements vscode.Disposable {
       })),
     );
     if (!choices.length) {
-      void vscode.window.showWarningMessage("没有找到带非空 title front matter 的 Markdown 源文稿。");
+      void vscode.window.showWarningMessage(t("article.none"));
       return undefined;
     }
-    const selected = await vscode.window.showQuickPick(choices, { placeHolder: "选择源文稿" });
+    const selected = await vscode.window.showQuickPick(choices, { placeHolder: t("article.pick") });
     if (selected) await this.setActiveProject(selected.target.root);
     return selected?.target;
   }
@@ -356,11 +367,9 @@ export class FaFaWorkspace implements vscode.Disposable {
   async deliveryAccount(root: string): Promise<string | undefined> {
     const config = await this.listAccounts();
     if (!config.accounts.length) {
-      void vscode.window
-        .showWarningMessage("尚未配置公众号账号；请先在 FaFa 侧边栏添加账号。", "添加账号")
-        .then((choice) => {
-          if (choice) void vscode.commands.executeCommand("fafa.addAccount");
-        });
+      void vscode.window.showWarningMessage(t("account.configureFirst"), t("account.add")).then((choice) => {
+        if (choice) void vscode.commands.executeCommand("fafa.addAccount");
+      });
       return undefined;
     }
     const stored = this.selectedAccounts[root];
@@ -381,7 +390,7 @@ export class FaFaWorkspace implements vscode.Disposable {
         detail: account.appId,
         accountId: account.id,
       })),
-      { placeHolder: "选择公众号草稿投递账号" },
+      { placeHolder: t("account.pickDelivery") },
     );
     if (selected) await this.setSelectedAccount(root, selected.accountId);
     return selected?.accountId;
@@ -399,13 +408,13 @@ export class FaFaWorkspace implements vscode.Disposable {
           description: account.id,
           accountId: account.id,
         })),
-        { placeHolder: "选择公众号草稿投递账号" },
+        { placeHolder: t("account.pickDelivery") },
       );
       accountId = selected?.accountId;
     }
     if (!accountId) return;
     await this.setSelectedAccount(root, accountId);
-    void vscode.window.showInformationMessage(`当前投递账号：${accountId}`);
+    void vscode.window.showInformationMessage(t("account.currentInfo", { account: accountId }));
   }
 
   async saveAccount(existing?: AccountTarget): Promise<void> {
@@ -413,45 +422,44 @@ export class FaFaWorkspace implements vscode.Disposable {
     const id =
       current?.id ??
       (await vscode.window.showInputBox({
-        title: "添加公众号账号",
-        prompt: "稳定的本地账号 ID，只能使用小写字母、数字和连字符",
-        validateInput: (value) =>
-          /^[a-z0-9][a-z0-9-]*$/.test(value) ? undefined : "请输入合法账号 ID，例如 main 或 test-account",
+        title: t("account.addTitle"),
+        prompt: t("account.idPrompt"),
+        validateInput: (value) => (/^[a-z0-9][a-z0-9-]*$/.test(value) ? undefined : t("account.idInvalid")),
         ignoreFocusOut: true,
       }));
     if (!id) return;
     const name = await vscode.window.showInputBox({
-      title: current ? `编辑账号 ${id}` : "添加公众号账号",
-      prompt: "显示名称",
+      title: current ? t("account.editTitle", { id }) : t("account.addTitle"),
+      prompt: t("account.namePrompt"),
       value: current?.name ?? "",
-      validateInput: (value) => (value.trim() ? undefined : "名称不能为空"),
+      validateInput: (value) => (value.trim() ? undefined : t("account.nameEmpty")),
       ignoreFocusOut: true,
     });
     if (!name) return;
     const appId = await vscode.window.showInputBox({
-      title: current ? `编辑账号 ${id}` : "添加公众号账号",
-      prompt: "微信公众号 AppID",
+      title: current ? t("account.editTitle", { id }) : t("account.addTitle"),
+      prompt: t("account.appIdPrompt"),
       value: current?.appId ?? "",
-      validateInput: (value) => (value.trim() ? undefined : "AppID 不能为空"),
+      validateInput: (value) => (value.trim() ? undefined : t("account.appIdEmpty")),
       ignoreFocusOut: true,
     });
     if (!appId) return;
     const appSecret = await vscode.window.showInputBox({
-      title: current ? `编辑账号 ${id}` : "添加公众号账号",
-      prompt: current ? "留空则保留已有 AppSecret" : "微信公众号 AppSecret",
+      title: current ? t("account.editTitle", { id }) : t("account.addTitle"),
+      prompt: current ? t("account.secretExisting") : t("account.secretPrompt"),
       password: true,
-      validateInput: (value) => (!current && !value ? "新账号必须提供 AppSecret" : undefined),
+      validateInput: (value) => (!current && !value ? t("account.secretRequired") : undefined),
       ignoreFocusOut: true,
     });
     if (appSecret === undefined || (!current && !appSecret)) return;
     const accountTypes = [
-      { label: "正式账号", value: false },
-      { label: "测试账号", value: true },
+      { label: t("account.production"), value: false },
+      { label: t("account.testAccount"), value: true },
     ];
     if (current?.test) accountTypes.reverse();
     const accountType = await vscode.window.showQuickPick(accountTypes, {
-      title: current ? `编辑账号 ${id}` : "添加公众号账号",
-      placeHolder: "选择账号类型",
+      title: current ? t("account.editTitle", { id }) : t("account.addTitle"),
+      placeHolder: t("account.typePrompt"),
       ignoreFocusOut: true,
     });
     if (!accountType) return;
@@ -470,27 +478,27 @@ export class FaFaWorkspace implements vscode.Disposable {
     if (this.activeRoot && !this.selectedAccounts[this.activeRoot]) {
       await this.setSelectedAccount(this.activeRoot, id);
     }
-    this.output.appendLine(`已保存公众号账号 ${id}（AppSecret 未写入日志）`);
+    this.output.appendLine(t("account.savedLog", { id }));
     this.emitter.fire();
-    void vscode.window.showInformationMessage(`已保存公众号账号 ${id}`);
+    void vscode.window.showInformationMessage(t("account.saved", { id }));
   }
 
   async removeAccount(argument?: AccountTarget): Promise<void> {
     const account = await this.resolveAccount(argument);
     if (!account) return;
     const confirmation = await vscode.window.showWarningMessage(
-      `确定移除公众号账号 ${account.name}（${account.id}）及其已保存凭据吗？`,
+      t("account.removeConfirm", { name: account.name, id: account.id }),
       { modal: true },
-      "确认移除",
+      t("account.removeAction"),
     );
-    if (confirmation !== "确认移除") return;
+    if (confirmation !== t("account.removeAction")) return;
     await removeAccount(account.id, this.home);
     for (const [root, selected] of Object.entries(this.selectedAccounts)) {
       if (selected === account.id) delete this.selectedAccounts[root];
     }
     await this.persistSelectedAccounts();
     this.emitter.fire();
-    void vscode.window.showInformationMessage(`已移除公众号账号 ${account.id}`);
+    void vscode.window.showInformationMessage(t("account.removed", { id: account.id }));
   }
 
   async probeAccount(argument?: AccountTarget): Promise<void> {
@@ -500,37 +508,40 @@ export class FaFaWorkspace implements vscode.Disposable {
       appId: account.appId,
       appSecret: await this.accountSecret(account.id),
     });
-    this.output.appendLine(`账号探测 ${account.id}: ${JSON.stringify(result)}`);
+    this.output.appendLine(t("account.probeLog", { id: account.id, result: JSON.stringify(result) }));
     void vscode.window.showInformationMessage(
-      `账号 ${account.name} 的 Token 与草稿接口可用（${result.checkedAt}）`,
+      t("account.probeSuccess", { name: account.name, checkedAt: result.checkedAt }),
     );
   }
 
   async selectTheme(argument?: ProjectArgument): Promise<void> {
     const root = await this.chooseProject(argument);
     if (!root) return;
-    const reference = await this.chooseThemeReference(root, "设置工作区默认微信主题");
+    const reference = await this.chooseThemeReference(root, t("theme.workspaceTitle"));
     if (!reference) return;
-    const theme = await resolveWechatTheme(root, reference);
+    const theme = await resolveWechatTheme(root, reference, locale);
     await setProjectDefaultTheme(root, theme.reference);
     this.emitter.fire();
-    void vscode.window.showInformationMessage(`工作区默认主题已设为 ${theme.name}`);
+    void vscode.window.showInformationMessage(t("theme.workspaceSet", { name: theme.name }));
   }
 
   async selectArticleTheme(argument?: ArticleArgument): Promise<BuildResult | undefined> {
     const target = await this.resolveArticle(argument);
     if (!target) return undefined;
-    const reference = await this.chooseThemeReference(target.root, `设置“${target.name}”的微信主题`);
+    const reference = await this.chooseThemeReference(
+      target.root,
+      t("theme.articleTitle", { article: target.name }),
+    );
     if (!reference) return undefined;
     return this.setArticleTheme(target, reference);
   }
 
   async setArticleTheme(target: ArticleTarget, reference: string): Promise<BuildResult> {
-    const theme = await resolveWechatTheme(target.root, reference);
+    const theme = await resolveWechatTheme(target.root, reference, locale);
     const uri = vscode.Uri.file(join(target.root, target.articlePath));
     const document = await vscode.workspace.openTextDocument(uri);
     const current = document.getText();
-    const updated = setFrontmatterTheme(current, theme.reference);
+    const updated = setFrontmatterTheme(current, theme.reference, t);
     if (updated !== current) {
       const edit = new vscode.WorkspaceEdit();
       edit.replace(
@@ -539,42 +550,42 @@ export class FaFaWorkspace implements vscode.Disposable {
         updated,
       );
       if (!(await vscode.workspace.applyEdit(edit))) {
-        throw new FaFaError("CONFIG_INVALID", `无法更新文章主题：${target.articlePath}`);
+        throw new FaFaError("CONFIG_INVALID", t("theme.updateFailed", { path: target.articlePath }));
       }
       if (!(await document.save())) {
-        throw new FaFaError("CONFIG_INVALID", `无法保存文章主题：${target.articlePath}`);
+        throw new FaFaError("CONFIG_INVALID", t("theme.saveFailed", { path: target.articlePath }));
       }
     }
     const build = await this.build(target);
     this.emitter.fire();
-    void vscode.window.setStatusBarMessage(`$(symbol-color) 文章主题已设为 ${theme.name}`, 4000);
+    void vscode.window.setStatusBarMessage(t("theme.articleSet", { name: theme.name }), 4000);
     return build;
   }
 
   async selectCodeTheme(argument?: ProjectArgument): Promise<void> {
     const root = await this.chooseProject(argument);
     if (!root) return;
-    const selected = await this.chooseCodeTheme(`设置工作区默认代码高亮主题`);
+    const selected = await this.chooseCodeTheme(t("codeTheme.workspaceTitle"));
     if (!selected) return;
     await setProjectDefaultCodeTheme(root, selected.id);
     this.emitter.fire();
-    void vscode.window.showInformationMessage(`工作区默认代码主题已设为 ${selected.name}`);
+    void vscode.window.showInformationMessage(t("codeTheme.workspaceSet", { name: selected.name }));
   }
 
   async selectArticleCodeTheme(argument?: ArticleArgument): Promise<BuildResult | undefined> {
     const target = await this.resolveArticle(argument);
     if (!target) return undefined;
-    const selected = await this.chooseCodeTheme(`设置“${target.name}”的代码高亮主题`);
+    const selected = await this.chooseCodeTheme(t("codeTheme.articleTitle", { article: target.name }));
     if (!selected) return undefined;
     return this.setArticleCodeTheme(target, selected.id);
   }
 
   async setArticleCodeTheme(target: ArticleTarget, reference: string): Promise<BuildResult> {
-    const codeTheme = resolveCodeHighlightTheme(reference);
+    const codeTheme = resolveCodeHighlightTheme(reference, locale);
     const uri = vscode.Uri.file(join(target.root, target.articlePath));
     const document = await vscode.workspace.openTextDocument(uri);
     const current = document.getText();
-    const updated = setFrontmatterCodeTheme(current, codeTheme.id);
+    const updated = setFrontmatterCodeTheme(current, codeTheme.id, t);
     if (updated !== current) {
       const edit = new vscode.WorkspaceEdit();
       edit.replace(
@@ -583,15 +594,63 @@ export class FaFaWorkspace implements vscode.Disposable {
         updated,
       );
       if (!(await vscode.workspace.applyEdit(edit))) {
-        throw new FaFaError("CONFIG_INVALID", `无法更新代码高亮主题：${target.articlePath}`);
+        throw new FaFaError("CONFIG_INVALID", t("codeTheme.updateFailed", { path: target.articlePath }));
       }
       if (!(await document.save())) {
-        throw new FaFaError("CONFIG_INVALID", `无法保存代码高亮主题：${target.articlePath}`);
+        throw new FaFaError("CONFIG_INVALID", t("codeTheme.saveFailed", { path: target.articlePath }));
       }
     }
     const build = await this.build(target);
     this.emitter.fire();
-    void vscode.window.setStatusBarMessage(`$(code) 代码主题已设为 ${codeTheme.name}`, 4000);
+    void vscode.window.setStatusBarMessage(t("codeTheme.articleSet", { name: codeTheme.name }), 4000);
+    return build;
+  }
+
+  async selectImageCaption(argument?: ProjectArgument): Promise<void> {
+    const root = await this.chooseProject(argument);
+    if (!root) return;
+    const selected = await this.chooseImageCaption(t("caption.workspaceTitle"));
+    if (!selected) return;
+    await setProjectDefaultImageCaption(root, selected.id);
+    this.emitter.fire();
+    void vscode.window.showInformationMessage(t("caption.workspaceSet", { name: selected.name }));
+  }
+
+  async selectArticleImageCaption(argument?: ArticleArgument): Promise<BuildResult | undefined> {
+    const target = await this.resolveArticle(argument);
+    if (!target) return undefined;
+    const selected = await this.chooseImageCaption(t("caption.articleTitle", { article: target.name }));
+    if (!selected) return undefined;
+    return this.setArticleImageCaption(target, selected.id);
+  }
+
+  async setArticleImageCaption(target: ArticleTarget, reference: string): Promise<BuildResult> {
+    const imageCaption = resolveImageCaptionMode(reference);
+    const summary = listImageCaptionModes(locale).find(({ id }) => id === imageCaption);
+    const uri = vscode.Uri.file(join(target.root, target.articlePath));
+    const document = await vscode.workspace.openTextDocument(uri);
+    const current = document.getText();
+    const updated = setFrontmatterImageCaption(current, imageCaption, t);
+    if (updated !== current) {
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(
+        uri,
+        new vscode.Range(document.positionAt(0), document.positionAt(current.length)),
+        updated,
+      );
+      if (!(await vscode.workspace.applyEdit(edit))) {
+        throw new FaFaError("CONFIG_INVALID", t("caption.updateFailed", { path: target.articlePath }));
+      }
+      if (!(await document.save())) {
+        throw new FaFaError("CONFIG_INVALID", t("caption.saveFailed", { path: target.articlePath }));
+      }
+    }
+    const build = await this.build(target);
+    this.emitter.fire();
+    void vscode.window.setStatusBarMessage(
+      t("caption.articleSet", { name: summary?.name ?? imageCaption }),
+      4000,
+    );
     return build;
   }
 
@@ -600,7 +659,7 @@ export class FaFaWorkspace implements vscode.Disposable {
       (folder) => folder.uri.scheme === "file",
     );
     if (!folders.length) {
-      void vscode.window.showWarningMessage("请先用 VS Code 打开一个本地目录或工作区，再初始化 FaFa。");
+      void vscode.window.showWarningMessage(t("initialize.noFolder"));
       return;
     }
 
@@ -614,7 +673,7 @@ export class FaFaWorkspace implements vscode.Disposable {
                 description: candidate.uri.fsPath,
                 folder: candidate,
               })),
-              { placeHolder: "选择要初始化的工作区目录" },
+              { placeHolder: t("initialize.pickFolder") },
             )
             .then((selected) => selected?.folder);
     if (!folder) return;
@@ -625,7 +684,7 @@ export class FaFaWorkspace implements vscode.Disposable {
       if (stat.type === vscode.FileType.File) {
         await this.refreshProjects();
         await this.setActiveProject(resolve(folder.uri.fsPath));
-        void vscode.window.showInformationMessage(`当前工作区目录已初始化 FaFa：${folder.uri.fsPath}`);
+        void vscode.window.showInformationMessage(t("initialize.created", { root: folder.uri.fsPath }));
         return;
       }
     } catch {
@@ -635,7 +694,7 @@ export class FaFaWorkspace implements vscode.Disposable {
     const project = await createProject(folder.uri.fsPath);
     await this.refreshProjects();
     await this.setActiveProject(project.root);
-    void vscode.window.showInformationMessage(`当前工作区目录已初始化 FaFa：${project.root}`);
+    void vscode.window.showInformationMessage(t("initialize.created", { root: project.root }));
   }
 
   showOperation(root: string, operation: OperationRecord): void {
@@ -657,7 +716,7 @@ export class FaFaWorkspace implements vscode.Disposable {
     this.output.appendLine(message);
     if (error instanceof Error && error.stack) this.output.appendLine(error.stack);
     if (showMessage)
-      void vscode.window.showErrorMessage(message, "查看输出").then((choice) => {
+      void vscode.window.showErrorMessage(message, t("error.viewOutput")).then((choice) => {
         if (choice) this.output.show(true);
       });
   }
@@ -669,7 +728,7 @@ export class FaFaWorkspace implements vscode.Disposable {
   private async chooseThemeReference(root: string, placeHolder: string): Promise<string | undefined> {
     const selected = await vscode.window.showQuickPick(
       [
-        ...listWechatThemePresets().map((preset) => ({
+        ...listWechatThemePresets(locale).map((preset) => ({
           label: preset.name,
           description: preset.id,
           detail: preset.description,
@@ -677,9 +736,9 @@ export class FaFaWorkspace implements vscode.Disposable {
           custom: false,
         })),
         {
-          label: "选择工作区目录内的 CSS 文件…",
-          description: "自定义主题",
-          detail: "主题文件必须位于当前工作区目录内",
+          label: t("theme.chooseCss"),
+          description: t("theme.custom"),
+          detail: t("theme.outside"),
           reference: "",
           custom: true,
         },
@@ -690,7 +749,7 @@ export class FaFaWorkspace implements vscode.Disposable {
     if (!selected.custom) return selected.reference;
 
     const picked = await vscode.window.showOpenDialog({
-      title: "选择工作区目录内的 CSS 主题",
+      title: t("theme.pickCss"),
       defaultUri: vscode.Uri.file(root),
       canSelectFiles: true,
       canSelectFolders: false,
@@ -701,19 +760,32 @@ export class FaFaWorkspace implements vscode.Disposable {
     if (!themePath) return undefined;
     resolveInsideProject(root, themePath);
     if (!isPathInside(root, themePath)) {
-      throw new FaFaError("CONFIG_INVALID", "主题文件必须位于当前工作区目录内");
+      throw new FaFaError("CONFIG_INVALID", t("theme.outside"));
     }
     return relative(root, themePath);
   }
 
   private async chooseCodeTheme(placeHolder: string) {
     return vscode.window.showQuickPick(
-      listCodeHighlightThemes().map((theme) => ({
+      listCodeHighlightThemes(locale).map((theme) => ({
         label: theme.name,
         description: theme.id,
         detail: theme.description,
         id: theme.id,
         name: theme.name,
+      })),
+      { placeHolder },
+    );
+  }
+
+  private async chooseImageCaption(placeHolder: string) {
+    return vscode.window.showQuickPick(
+      listImageCaptionModes(locale).map((mode) => ({
+        label: mode.name,
+        description: mode.id,
+        detail: mode.description,
+        id: mode.id,
+        name: mode.name,
       })),
       { placeHolder },
     );
@@ -743,7 +815,7 @@ export class FaFaWorkspace implements vscode.Disposable {
     const config = await this.listAccounts();
     const selected = await vscode.window.showQuickPick(
       config.accounts.map((account) => ({ label: account.name, description: account.id, account })),
-      { placeHolder: "选择公众号账号" },
+      { placeHolder: t("account.pick") },
     );
     return selected?.account;
   }

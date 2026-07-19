@@ -1,6 +1,7 @@
 import type { DraftPushPlan, OperationRecord } from "@fafa/application";
 import type { AccountConfig } from "@fafa/config";
 import type { DraftReceipt } from "@fafa/domain";
+import type { SupportedLocale } from "@fafa/i18n";
 import {
   ActivityIcon,
   AlertCircleIcon,
@@ -30,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { desktopTranslator, initialDesktopLocale, operationStatusLabel, operationTypeLabel } from "@/i18n";
 import type {
   ContentLibrarySnapshot,
   DesktopBuild,
@@ -60,6 +62,10 @@ function initialSidebarWidth(): number {
 }
 
 export function App(): React.JSX.Element {
+  const [locale, setLocale] = useState<SupportedLocale>(initialDesktopLocale);
+  const t = useMemo(() => desktopTranslator(locale), [locale]);
+  const tRef = useRef(t);
+  tRef.current = t;
   const [project, setProject] = useState<ProjectSnapshot>();
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>([]);
   const [libraries, setLibraries] = useState<Record<string, ContentLibrarySnapshot>>({});
@@ -76,6 +82,7 @@ export function App(): React.JSX.Element {
   const [sidebarWidth, setSidebarWidth] = useState(initialSidebarWidth);
   const [working, setWorking] = useState("");
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [initialized, setInitialized] = useState(false);
   const [accountPanelOpen, setAccountPanelOpen] = useState(false);
   const [accountForm, setAccountForm] = useState<SaveAccountInput>(emptyAccount);
@@ -96,7 +103,7 @@ export function App(): React.JSX.Element {
   const projectRoot = project?.root;
 
   const runBuild = useCallback(async (articlePath: string) => {
-    setWorking("正在重建预览…");
+    setWorking(tRef.current("working.rebuild"));
     setError("");
     try {
       const next = await window.fafa.build(articlePath);
@@ -133,11 +140,11 @@ export function App(): React.JSX.Element {
         !automatic &&
         !discardAlreadyConfirmed &&
         dirtyRef.current &&
-        !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换内容库吗？")
+        !window.confirm(tRef.current("confirm.discardLibrary"))
       ) {
         return;
       }
-      setWorking(automatic ? "正在恢复上次内容库…" : "正在打开内容库…");
+      setWorking(automatic ? tRef.current("working.restoreLibrary") : tRef.current("working.openLibrary"));
       setError("");
       try {
         const next = await window.fafa.openProject(path);
@@ -160,7 +167,11 @@ export function App(): React.JSX.Element {
         const recent = await window.fafa.forgetRecentProject(path);
         setRecentProjects(recent);
         void inspectRecentProjects(recent);
-        setError(automatic ? `无法自动打开上次内容库 ${path}：${errorMessage(cause)}` : errorMessage(cause));
+        setError(
+          automatic
+            ? tRef.current("error.restoreLibrary", { path, message: errorMessage(cause) })
+            : errorMessage(cause),
+        );
       } finally {
         setWorking("");
       }
@@ -176,7 +187,7 @@ export function App(): React.JSX.Element {
 
   const saveMarkdown = useCallback(async () => {
     if (!source || markdown === source.markdown) return;
-    setWorking("正在保存 Markdown…");
+    setWorking(tRef.current("working.saveMarkdown"));
     setError("");
     try {
       const saved = await window.fafa.saveSource(source.path, markdown, source.revision);
@@ -217,7 +228,7 @@ export function App(): React.JSX.Element {
       return;
     }
     const token = ++sourceLoadToken.current;
-    setWorking("正在读取 Markdown…");
+    setWorking(tRef.current("working.readMarkdown"));
     void window.fafa
       .readSource(selectedDocument)
       .then((next) => {
@@ -232,6 +243,11 @@ export function App(): React.JSX.Element {
         if (sourceLoadToken.current === token) setWorking("");
       });
   }, [projectRoot, selectedDocument]);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    localStorage.setItem("fafa.language", locale);
+  }, [locale]);
 
   useEffect(() => {
     if (article) void runBuild(article.path);
@@ -286,7 +302,7 @@ export function App(): React.JSX.Element {
 
   function selectDocument(path: string): boolean {
     if (path === selectedDocument) return true;
-    if (dirty && !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换文档吗？")) {
+    if (dirty && !window.confirm(t("confirm.discardDocument"))) {
       return false;
     }
     setSelectedDocument(path);
@@ -297,7 +313,7 @@ export function App(): React.JSX.Element {
     if (target.projectRoot === project?.root) {
       return target.documentPath ? selectDocument(target.documentPath) : true;
     }
-    if (dirty && !window.confirm("当前 Markdown 尚未保存。确定放弃修改并切换内容库吗？")) {
+    if (dirty && !window.confirm(t("confirm.discardLibrary"))) {
       return false;
     }
     void openProjectPath(target.projectRoot, false, target.documentPath, true);
@@ -345,7 +361,7 @@ export function App(): React.JSX.Element {
 
   async function planDraft(): Promise<void> {
     if (!article) return;
-    setWorking("正在执行无副作用预检…");
+    setWorking(t("working.planDraft"));
     setError("");
     try {
       setPlan(await window.fafa.planDraft(article.path, selectedAccount || undefined));
@@ -358,7 +374,7 @@ export function App(): React.JSX.Element {
 
   async function pushDraft(): Promise<void> {
     if (!article || !plan || plan.buildHash !== build?.buildHash) return;
-    setWorking("正在推入公众号草稿箱…");
+    setWorking(t("working.pushDraft"));
     setError("");
     try {
       const next = await window.fafa.pushDraft(article.path, selectedAccount || undefined);
@@ -373,7 +389,7 @@ export function App(): React.JSX.Element {
   }
 
   async function saveAccount(): Promise<void> {
-    setWorking("正在保存账号…");
+    setWorking(t("working.saveAccount"));
     setError("");
     try {
       await window.fafa.saveAccount(accountForm);
@@ -387,11 +403,15 @@ export function App(): React.JSX.Element {
   }
 
   async function probeAccount(id: string): Promise<void> {
-    setWorking(`正在探测账号 ${id}…`);
+    setWorking(t("working.probeAccount", { id }));
     setError("");
     try {
       const result = await window.fafa.probeAccount(id);
-      setError(result.ok ? `账号 ${id} 的 Token 与草稿接口可用（${result.checkedAt}）` : `账号 ${id} 不可用`);
+      const message = result.ok
+        ? t("account.available", { id, checkedAt: result.checkedAt })
+        : t("account.unavailable", { id });
+      setSuccessMessage(result.ok ? message : "");
+      setError(message);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -400,8 +420,8 @@ export function App(): React.JSX.Element {
   }
 
   async function removeConfiguredAccount(id: string): Promise<void> {
-    if (!window.confirm(`确定移除账号 ${id} 及其配置文件凭据吗？`)) return;
-    setWorking(`正在移除账号 ${id}…`);
+    if (!window.confirm(t("confirm.removeAccount", { id }))) return;
+    setWorking(t("working.removeAccount", { id }));
     setError("");
     try {
       await window.fafa.removeAccount(id);
@@ -440,7 +460,7 @@ export function App(): React.JSX.Element {
             className="app-no-drag"
             variant="ghost"
             size="icon-sm"
-            title="打开内容库"
+            title={t("sidebar.openLibrary")}
             onClick={() => void chooseProject()}
           >
             <PlusIcon />
@@ -449,7 +469,7 @@ export function App(): React.JSX.Element {
 
         <div className="flex h-9 shrink-0 items-center px-3">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            内容库
+            {t("sidebar.libraries")}
           </span>
         </div>
         <div className="min-h-0 flex-1 px-1 pb-2">
@@ -460,10 +480,11 @@ export function App(): React.JSX.Element {
               activeRoot={project?.root}
               selectedPath={selectedDocument}
               onSelect={selectTreeTarget}
+              t={t}
             />
           ) : (
             <div className="flex h-full items-center justify-center px-5 text-center text-xs leading-5 text-muted-foreground">
-              点击 ＋ 打开内容库
+              {t("sidebar.empty")}
             </div>
           )}
         </div>
@@ -471,7 +492,7 @@ export function App(): React.JSX.Element {
         {accountPanelOpen && (
           <Card className="absolute bottom-14 left-2 right-2 z-50 max-h-[70%] overflow-hidden shadow-xl">
             <CardHeader className="flex flex-row items-center justify-between py-2">
-              <CardTitle className="text-sm">公众号账号</CardTitle>
+              <CardTitle className="text-sm">{t("sidebar.accounts")}</CardTitle>
               <Button variant="ghost" size="icon-sm" onClick={() => setAccountPanelOpen(false)}>
                 <XIcon />
               </Button>
@@ -487,7 +508,7 @@ export function App(): React.JSX.Element {
                     <div className="mt-2 flex gap-1">
                       <Button variant="ghost" size="sm" onClick={() => void probeAccount(item.id)}>
                         <ActivityIcon />
-                        探测
+                        {t("account.probe")}
                       </Button>
                       <Button
                         variant="ghost"
@@ -496,7 +517,7 @@ export function App(): React.JSX.Element {
                         onClick={() => void removeConfiguredAccount(item.id)}
                       >
                         <Trash2Icon />
-                        移除
+                        {t("account.remove")}
                       </Button>
                     </div>
                   </div>
@@ -504,26 +525,26 @@ export function App(): React.JSX.Element {
                 <div className="space-y-2 border-t pt-3">
                   <Input
                     className="h-8 text-xs"
-                    placeholder="账号 ID"
+                    placeholder={t("account.id")}
                     value={accountForm.id}
                     onChange={(event) => setAccountForm({ ...accountForm, id: event.target.value })}
                   />
                   <Input
                     className="h-8 text-xs"
-                    placeholder="显示名称"
+                    placeholder={t("account.name")}
                     value={accountForm.name}
                     onChange={(event) => setAccountForm({ ...accountForm, name: event.target.value })}
                   />
                   <Input
                     className="h-8 text-xs"
-                    placeholder="微信 AppID"
+                    placeholder={t("account.appId")}
                     value={accountForm.appId}
                     onChange={(event) => setAccountForm({ ...accountForm, appId: event.target.value })}
                   />
                   <Input
                     className="h-8 text-xs"
                     type="password"
-                    placeholder="AppSecret（保存到本地）"
+                    placeholder={t("account.secret")}
                     value={accountForm.appSecret ?? ""}
                     onChange={(event) => setAccountForm({ ...accountForm, appSecret: event.target.value })}
                   />
@@ -534,7 +555,7 @@ export function App(): React.JSX.Element {
                       checked={accountForm.test}
                       onChange={(event) => setAccountForm({ ...accountForm, test: event.target.checked })}
                     />
-                    测试账号
+                    {t("account.test")}
                   </label>
                   <Button
                     size="sm"
@@ -544,7 +565,7 @@ export function App(): React.JSX.Element {
                     }
                     onClick={() => void saveAccount()}
                   >
-                    保存账号
+                    {t("account.save")}
                   </Button>
                 </div>
               </CardContent>
@@ -558,10 +579,10 @@ export function App(): React.JSX.Element {
             onValueChange={(value) => setSelectedAccount(value === "__auto" ? "" : value)}
           >
             <SelectTrigger className="min-w-0 flex-1">
-              <SelectValue placeholder="选择公众号账号" />
+              <SelectValue placeholder={t("account.select")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__auto">使用默认公众号账号</SelectItem>
+              <SelectItem value="__auto">{t("account.default")}</SelectItem>
               {accounts.map((item) => (
                 <SelectItem value={item.id} key={item.id}>
                   {item.name}
@@ -569,10 +590,19 @@ export function App(): React.JSX.Element {
               ))}
             </SelectContent>
           </Select>
+          <Select value={locale} onValueChange={(value) => setLocale(value as SupportedLocale)}>
+            <SelectTrigger className="w-[76px]" aria-label={t("language.label")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="zh-CN">{t("language.chinese")}</SelectItem>
+              <SelectItem value="en">{t("language.english")}</SelectItem>
+            </SelectContent>
+          </Select>
           <Button
             variant={accountPanelOpen ? "secondary" : "ghost"}
             size="icon"
-            title="管理公众号账号"
+            title={t("account.manage")}
             onClick={() => setAccountPanelOpen((open) => !open)}
           >
             <SettingsIcon />
@@ -583,18 +613,23 @@ export function App(): React.JSX.Element {
       <button
         type="button"
         className="sidebar-resizer"
-        aria-label="调整侧边栏宽度"
-        title={`侧边栏宽度 ${sidebarWidth} 像素`}
+        aria-label={t("sidebar.resize")}
+        title={t("sidebar.width", { width: sidebarWidth })}
         onPointerDown={beginSidebarResize}
         onKeyDown={resizeSidebarWithKeyboard}
       />
 
       <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
         {error && (
-          <output className={`notice ${error.startsWith("账号 ") ? "notice-success" : "notice-error"}`}>
-            {error.startsWith("账号 ") ? <CheckCircle2Icon /> : <AlertCircleIcon />}
+          <output className={`notice ${error === successMessage ? "notice-success" : "notice-error"}`}>
+            {error === successMessage ? <CheckCircle2Icon /> : <AlertCircleIcon />}
             <span>{error}</span>
-            <Button variant="ghost" size="icon-sm" onClick={() => setError("")} aria-label="关闭提示">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setError("")}
+              aria-label={t("notice.close")}
+            >
               <XIcon />
             </Button>
           </output>
@@ -610,7 +645,7 @@ export function App(): React.JSX.Element {
         {!initialized ? (
           <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">
             <LoaderCircleIcon className="mr-2 size-4 animate-spin" />
-            正在载入内容库
+            {t("loading.library")}
           </div>
         ) : !project ? (
           <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/20 p-8">
@@ -618,19 +653,17 @@ export function App(): React.JSX.Element {
               <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <LibraryIcon className="size-6" />
               </div>
-              <h1 className="text-lg font-semibold">打开内容库开始写作</h1>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                内容库会平铺在左侧。选择任意 Markdown 后，可直接编辑并查看微信预览。
-              </p>
+              <h1 className="text-lg font-semibold">{t("welcome.title")}</h1>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">{t("welcome.description")}</p>
               <Button className="mt-5" onClick={() => void chooseProject()}>
                 <FolderOpenIcon />
-                打开内容库
+                {t("welcome.open")}
               </Button>
             </div>
           </div>
         ) : !currentDocument ? (
           <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">
-            从左侧目录树选择 Markdown 文档
+            {t("document.select")}
           </div>
         ) : (
           <>
@@ -640,18 +673,18 @@ export function App(): React.JSX.Element {
                   <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
                   <span className="truncate text-sm font-medium">{currentDocument.path}</span>
                   {currentDocument.publishable ? (
-                    <Badge variant="secondary">公众号文章</Badge>
+                    <Badge variant="secondary">{t("document.article")}</Badge>
                   ) : (
-                    <Badge variant="outline">共享文档</Badge>
+                    <Badge variant="outline">{t("document.shared")}</Badge>
                   )}
-                  {dirty && <Badge variant="destructive">未保存</Badge>}
+                  {dirty && <Badge variant="destructive">{t("document.unsaved")}</Badge>}
                 </div>
               </div>
               <div className="app-no-drag flex shrink-0 items-center gap-1">
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  title="用外部编辑器打开"
+                  title={t("document.openExternal")}
                   onClick={() => void openSource()}
                 >
                   <ExternalLinkIcon />
@@ -659,11 +692,11 @@ export function App(): React.JSX.Element {
                 <Button
                   size="sm"
                   disabled={!dirty}
-                  title="保存 Markdown（⌘S）"
+                  title={t("document.saveTitle")}
                   onClick={() => void saveMarkdown()}
                 >
                   <SaveIcon />
-                  保存
+                  {t("document.save")}
                 </Button>
               </div>
             </div>
@@ -673,11 +706,11 @@ export function App(): React.JSX.Element {
                 <div className="flex h-10 shrink-0 items-center justify-between border-b px-3">
                   <span className="text-xs font-medium">Markdown</span>
                   <span className="text-[11px] text-muted-foreground">
-                    {markdown.length.toLocaleString()} 字符
+                    {t("editor.characters", { count: markdown.length.toLocaleString(locale) })}
                   </span>
                 </div>
                 <Textarea
-                  aria-label="Markdown 编辑器"
+                  aria-label={t("editor.label")}
                   className="markdown-editor min-h-0 flex-1 resize-none rounded-none border-0 shadow-none focus-visible:border-0 focus-visible:ring-0"
                   value={markdown}
                   spellCheck={false}
@@ -688,7 +721,7 @@ export function App(): React.JSX.Element {
               <section className="preview-pane flex min-h-0 flex-col bg-background">
                 <div className="flex h-10 shrink-0 items-center justify-between border-b px-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium">微信预览</span>
+                    <span className="text-xs font-medium">{t("preview.title")}</span>
                     {build && (
                       <span className="text-[11px] text-muted-foreground">{shortHash(build.buildHash)}</span>
                     )}
@@ -698,6 +731,7 @@ export function App(): React.JSX.Element {
                       variant={previewWidth === 360 ? "secondary" : "ghost"}
                       size="sm"
                       className="h-7"
+                      title={t("preview.mobile")}
                       onClick={() => setPreviewWidth(360)}
                     >
                       <SmartphoneIcon />
@@ -706,6 +740,7 @@ export function App(): React.JSX.Element {
                       variant={previewWidth === 720 ? "secondary" : "ghost"}
                       size="sm"
                       className="h-7"
+                      title={t("preview.desktop")}
                       onClick={() => setPreviewWidth(720)}
                     >
                       <MonitorIcon />
@@ -715,7 +750,7 @@ export function App(): React.JSX.Element {
                       size="sm"
                       className="h-7"
                       disabled={!article}
-                      title="重建预览"
+                      title={t("preview.rebuild")}
                       onClick={() => article && void runBuild(article.path)}
                     >
                       <RefreshCwIcon />
@@ -725,16 +760,14 @@ export function App(): React.JSX.Element {
                 <div className="preview-stage min-h-0 flex-1">
                   {build ? (
                     <iframe
-                      title="微信文章预览"
+                      title={t("preview.frame")}
                       sandbox=""
                       srcDoc={build.previewHtml}
                       style={{ width: previewWidth }}
                     />
                   ) : (
                     <div className="flex h-full items-center justify-center px-8 text-center text-sm leading-6 text-muted-foreground">
-                      {currentDocument.publishable
-                        ? "正在生成微信预览…"
-                        : "共享文档没有文章元信息，可在文章中通过 Obsidian 块引用使用。"}
+                      {currentDocument.publishable ? t("preview.generating") : t("preview.shared")}
                     </div>
                   )}
                 </div>
@@ -745,7 +778,7 @@ export function App(): React.JSX.Element {
                   <CardHeader className="flex h-10 shrink-0 flex-row items-center justify-between py-0">
                     <CardTitle className="flex items-center gap-2 text-xs">
                       <AlertCircleIcon className="size-3.5 text-muted-foreground" />
-                      构建问题
+                      {t("diagnostics.title")}
                     </CardTitle>
                     <Badge variant={build?.diagnostics.length ? "destructive" : "secondary"}>
                       {build?.diagnostics.length ?? 0}
@@ -765,7 +798,7 @@ export function App(): React.JSX.Element {
                         ))
                       ) : (
                         <p className="p-1 text-xs text-muted-foreground">
-                          {currentDocument.publishable ? "当前构建没有发现问题。" : "共享文档无需单独构建。"}
+                          {currentDocument.publishable ? t("diagnostics.none") : t("diagnostics.shared")}
                         </p>
                       )}
                     </CardContent>
@@ -776,9 +809,9 @@ export function App(): React.JSX.Element {
                   <CardHeader className="flex h-10 shrink-0 flex-row items-center justify-between py-0">
                     <CardTitle className="flex items-center gap-2 text-xs">
                       <SendIcon className="size-3.5 text-muted-foreground" />
-                      草稿交付
+                      {t("delivery.title")}
                     </CardTitle>
-                    <span className="text-[10px] text-muted-foreground">不会正式发布</span>
+                    <span className="text-[10px] text-muted-foreground">{t("delivery.neverPublish")}</span>
                   </CardHeader>
                   <CardContent className="space-y-2 p-2">
                     <div className="grid grid-cols-2 gap-1">
@@ -788,26 +821,28 @@ export function App(): React.JSX.Element {
                         disabled={!build || dirty}
                         onClick={() => void planDraft()}
                       >
-                        1. 预检
+                        {t("delivery.plan")}
                       </Button>
                       <Button
                         size="sm"
                         disabled={!plan || plan.buildHash !== build?.buildHash || dirty}
                         onClick={() => void pushDraft()}
                       >
-                        2. 推入草稿
+                        {t("delivery.push")}
                       </Button>
                     </div>
-                    {dirty && <p className="text-[11px] text-amber-700">保存 Markdown 后才能交付。</p>}
+                    {dirty && <p className="text-[11px] text-amber-700">{t("delivery.saveFirst")}</p>}
                     {plan && (
                       <p className="text-[11px] text-blue-700">
-                        {plan.action === "create" ? "新建" : "更新"} · 上传 {plan.uploads} · 复用{" "}
-                        {plan.reusedUploads}
+                        {plan.action === "create" ? t("delivery.create") : t("delivery.update")} ·{" "}
+                        {t("delivery.upload", { count: plan.uploads })} ·{" "}
+                        {t("delivery.reuse", { count: plan.reusedUploads })}
                       </p>
                     )}
                     {receipt && (
                       <p className="break-all text-[11px] text-emerald-700">
-                        {receipt.action === "created" ? "已创建" : "已更新"} {receipt.mediaId}
+                        {receipt.action === "created" ? t("delivery.created") : t("delivery.updated")}{" "}
+                        {receipt.mediaId}
                       </p>
                     )}
                   </CardContent>
@@ -817,7 +852,7 @@ export function App(): React.JSX.Element {
                   <CardHeader className="flex h-10 shrink-0 flex-row items-center justify-between py-0">
                     <CardTitle className="flex items-center gap-2 text-xs">
                       <HistoryIcon className="size-3.5 text-muted-foreground" />
-                      最近操作
+                      {t("operations.title")}
                     </CardTitle>
                     <Badge variant="secondary">{operations.length}</Badge>
                   </CardHeader>
@@ -827,18 +862,20 @@ export function App(): React.JSX.Element {
                         <div className="flex items-center gap-2 px-3 py-1.5" key={item.id}>
                           <span
                             className={`size-2 shrink-0 rounded-full operation-${item.status}`}
-                            aria-label={item.status}
+                            aria-label={operationStatusLabel(item.status, t)}
                           />
                           <div className="min-w-0">
-                            <div className="truncate text-[11px] font-medium">{item.type}</div>
+                            <div className="truncate text-[11px] font-medium">
+                              {operationTypeLabel(item.type, t)}
+                            </div>
                             <div className="text-[10px] text-muted-foreground">
-                              {new Date(item.startedAt).toLocaleString()}
+                              {new Date(item.startedAt).toLocaleString(locale)}
                             </div>
                           </div>
                         </div>
                       ))}
                       {!operations.length && (
-                        <p className="px-3 py-2 text-xs text-muted-foreground">暂无远端操作。</p>
+                        <p className="px-3 py-2 text-xs text-muted-foreground">{t("operations.empty")}</p>
                       )}
                     </CardContent>
                   </ScrollArea>

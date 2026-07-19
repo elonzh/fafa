@@ -6,6 +6,7 @@ import {
   injectPreviewCsp,
   isPathInside,
   setFrontmatterCodeTheme,
+  setFrontmatterImageCaption,
   setFrontmatterTheme,
 } from "./model.js";
 
@@ -58,6 +59,13 @@ describe("VS Code extension helpers", () => {
     const original = "---\ntitle: 文章\ntheme: warm\ncodeTheme: github-light\n---\n# 正文\n";
     expect(setFrontmatterCodeTheme(original, "nord")).toBe(
       '---\ntitle: 文章\ntheme: warm\ncodeTheme: "nord"\n---\n# 正文\n',
+    );
+  });
+
+  it("records a selected image caption mode without changing other style fields", () => {
+    const original = "---\ntitle: 文章\ntheme: warm\ncodeTheme: nord\nimageCaption: none\n---\n# 正文\n";
+    expect(setFrontmatterImageCaption(original, "alt-first")).toBe(
+      '---\ntitle: 文章\ntheme: warm\ncodeTheme: nord\nimageCaption: "alt-first"\n---\n# 正文\n',
     );
   });
 

@@ -1,6 +1,7 @@
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useEffect, useMemo, useRef } from "react";
 import type { ContentLibrarySnapshot, RecentProject } from "../../../shared.js";
+import type { DesktopTranslator } from "../i18n";
 
 export interface ContentTreeTarget {
   projectRoot: string;
@@ -13,6 +14,7 @@ interface ContentTreeProps {
   activeRoot: string | undefined;
   selectedPath: string;
   onSelect: (target: ContentTreeTarget) => boolean;
+  t: DesktopTranslator;
 }
 
 interface TreeInput {
@@ -87,6 +89,7 @@ export function ContentTree({
   activeRoot,
   selectedPath,
   onSelect,
+  t,
 }: ContentTreeProps): React.JSX.Element {
   const input = useMemo(
     () => treeInput(projects, libraries, activeRoot, selectedPath),
@@ -148,7 +151,7 @@ export function ContentTree({
   return (
     <FileTree
       model={model}
-      aria-label="内容库与文件树"
+      aria-label={t("tree.label")}
       className="size-full"
       style={
         {

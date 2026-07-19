@@ -11,6 +11,7 @@ import {
   upsertAccount,
 } from "@fafa/config";
 import { FaFaError } from "@fafa/domain";
+import { createTranslator, normalizeLocale } from "@fafa/i18n";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, shell } from "electron";
 import type {
@@ -29,6 +30,24 @@ let service: FaFaService | undefined;
 let projectWatcher: FSWatcher | undefined;
 const home = getFaFaHome();
 const desktopState = new DesktopStateStore(join(app.getPath("userData"), "desktop-state.json"));
+const mainMessages = {
+  en: {
+    "project.required": "Choose a FaFa project first",
+    "ipc.untrusted": "Rejected IPC from an untrusted renderer",
+    "account.saveFailed": "Could not save account {id}",
+    "project.choose": "Open FaFa Library",
+  },
+  "zh-CN": {
+    "project.required": "请先选择 FaFa 项目",
+    "ipc.untrusted": "已拒绝来自不受信任渲染器的 IPC 请求",
+    "account.saveFailed": "无法保存账号 {id}",
+    "project.choose": "打开 FaFa 内容库",
+  },
+} as const;
+
+function t() {
+  return createTranslator(normalizeLocale(app.getLocale()), mainMessages);
+}
 
 process.env.FAFA_INTERNAL_THEMES_DIR = resolveDesktopThemeDirectory({
   appPath: app.getAppPath(),
@@ -37,7 +56,7 @@ process.env.FAFA_INTERNAL_THEMES_DIR = resolveDesktopThemeDirectory({
 });
 
 function requireService(): FaFaService {
-  if (!service) throw new FaFaError("PROJECT_NOT_FOUND", "Choose a FaFa project first");
+  if (!service) throw new FaFaError("PROJECT_NOT_FOUND", t()("project.required"));
   return service;
 }
 
@@ -118,7 +137,7 @@ function assertTrustedSender(event: IpcMainInvokeEvent): void {
   } catch {
     // Invalid renderer URLs are rejected below.
   }
-  throw new FaFaError("CONFIG_INVALID", "Rejected IPC from an untrusted renderer");
+  throw new FaFaError("CONFIG_INVALID", t()("ipc.untrusted"));
 }
 
 function safeExternalUrl(value: string): string | undefined {
@@ -146,7 +165,10 @@ function handle<Args extends unknown[], Result>(
 
 function registerIpc(): void {
   handle("project:choose", async () => {
-    const result = await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory"] });
+    const result = await dialog.showOpenDialog({
+      title: t()("project.choose"),
+      properties: ["openDirectory", "createDirectory"],
+    });
     return result.canceled ? undefined : result.filePaths[0];
   });
   handle("project:open", async (path: string) => {
@@ -197,7 +219,9 @@ function registerIpc(): void {
       home,
     );
     const account = toPublicUserConfig(config).accounts.find((candidate) => candidate.id === input.id);
-    if (!account) throw new FaFaError("CONFIG_INVALID", `Could not save account ${input.id}`);
+    if (!account) {
+      throw new FaFaError("CONFIG_INVALID", t()("account.saveFailed", { id: input.id }));
+    }
     return account;
   });
   handle("accounts:remove", async (id: string) => {
@@ -211,7 +235,7 @@ function registerIpc(): void {
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    title: "发发 FaFa",
+    title: "FaFa",
     width: 1440,
     height: 920,
     minWidth: 1040,

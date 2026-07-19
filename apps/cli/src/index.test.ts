@@ -132,6 +132,77 @@ describe("fafa CLI", () => {
     expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("codeTheme: nord");
   });
 
+  it("lists and sets the project default image caption mode", async () => {
+    const { root } = await projectFixture();
+    const list = capture();
+    const listCode = await runCli([process.execPath, "fafa", "--json", "image-caption", "list"], list.io);
+    const set = capture();
+    const setCode = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "image-caption", "set", "--mode", "alt-only"],
+      set.io,
+    );
+
+    expect(listCode).toBe(0);
+    expect(JSON.parse(list.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "image-caption.list",
+      data: {
+        modes: expect.arrayContaining([expect.objectContaining({ id: "title-first" })]),
+      },
+    });
+    expect(setCode).toBe(0);
+    expect(JSON.parse(set.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "image-caption.set",
+      data: { reference: "alt-only" },
+    });
+    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("imageCaption: alt-only");
+  });
+
+  it("localizes human output and stable list metadata in English and Chinese", async () => {
+    const english = capture();
+    expect(
+      await runCli(
+        [process.execPath, "fafa", "--language", "en", "--json", "image-caption", "list"],
+        english.io,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(english.stdout.join(""))).toMatchObject({
+      data: {
+        modes: expect.arrayContaining([expect.objectContaining({ id: "filename", name: "Filename" })]),
+      },
+    });
+
+    const chinese = capture();
+    expect(
+      await runCli(
+        [process.execPath, "fafa", "--language", "zh-CN", "--json", "image-caption", "list"],
+        chinese.io,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(chinese.stdout.join(""))).toMatchObject({
+      data: {
+        modes: expect.arrayContaining([expect.objectContaining({ id: "filename", name: "文件名" })]),
+      },
+    });
+
+    const help = capture();
+    expect(await runCli([process.execPath, "fafa", "--language", "zh-CN", "--help"], help.io)).toBe(0);
+    expect(help.stdout.join("")).toContain("FaFa 本地优先内容渲染与平台草稿投递工具");
+    expect(help.stdout.join("")).toContain("创建 FaFa 项目");
+  });
+
+  it("rejects unsupported explicit interface languages", async () => {
+    const command = capture();
+    expect(
+      await runCli([process.execPath, "fafa", "--language", "fr", "--json", "articles"], command.io),
+    ).toBe(2);
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: false,
+      error: { code: "CONFIG_INVALID", exitCode: 2 },
+    });
+  });
+
   it("requires exactly one theme source when setting a theme", async () => {
     const { root } = await projectFixture();
     const command = capture();

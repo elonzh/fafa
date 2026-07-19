@@ -63,6 +63,12 @@ await requirePath(join(resourcesDirectory, "app.asar"));
 await Promise.all(
   presetThemes.map((theme) => requirePath(join(resourcesDirectory, "themes", `${theme}.css`))),
 );
+const applicationArchive = await readFile(join(resourcesDirectory, "app.asar"));
+for (const message of ["Open a library to start writing", "打开内容库开始写作"]) {
+  if (!applicationArchive.includes(Buffer.from(message))) {
+    throw new Error(`桌面应用包缺少界面翻译：${message}`);
+  }
+}
 
 const temporaryHome = await mkdtemp(join(tmpdir(), "fafa-package-verify-"));
 try {
@@ -75,6 +81,14 @@ try {
   const themes = await runCli(["theme", "list"]);
   for (const theme of presetThemes.slice(1)) {
     if (!themes.stdout.includes(theme)) throw new Error(`内置 CLI 未列出预置主题：${theme}`);
+  }
+  const englishHelp = await runCli(["--language", "en", "--help"]);
+  const chineseHelp = await runCli(["--language", "zh-CN", "--help"]);
+  if (!englishHelp.stdout.includes("FaFa local-first content rendering")) {
+    throw new Error("内置 CLI 缺少英文帮助");
+  }
+  if (!chineseHelp.stdout.includes("FaFa 本地优先内容渲染")) {
+    throw new Error("内置 CLI 缺少中文帮助");
   }
 
   const highlightedThemes = await runCli(["code-theme", "list"]);
@@ -92,15 +106,25 @@ try {
   const inlinePngs = [...html.matchAll(/data:image\/png;base64,([^"']+)/g)].map((match) =>
     Buffer.from(match[1], "base64"),
   );
+  const inlinePngStats = await Promise.all(inlinePngs.map((bytes) => sharp(bytes).stats()));
   const diagramStats = inlinePngs.length > 1 ? await sharp(inlinePngs.at(-1)).stats() : undefined;
-  if (inlinePngs.length < 2) {
-    throw new Error("内置 CLI 生成的预览缺少封面或静态 Mermaid 素材");
+  if (inlinePngs.length < 5) {
+    throw new Error("内置 CLI 生成的预览缺少封面、静态 LaTeX 或 Mermaid 素材");
   }
   if (
     !diagramStats?.channels.slice(0, 3).every((channel) => channel.max > channel.min) ||
     (diagramStats.channels[3] !== undefined && diagramStats.channels[3].min !== 255)
   ) {
     throw new Error("内置 CLI 生成的 Mermaid PNG 是纯色或包含透明像素");
+  }
+  if (
+    !inlinePngStats.some(
+      (stats) =>
+        stats.channels[3]?.min === 0 &&
+        stats.channels.slice(0, 3).every((channel) => channel.max > channel.min),
+    )
+  ) {
+    throw new Error("内置 CLI 生成的预览缺少透明且非纯色的 LaTeX PNG");
   }
   if (
     !/background-color:\s*#[\da-f]{6}/i.test(html) ||
@@ -111,8 +135,17 @@ try {
   if (html.includes("flowchart LR") || html.includes("<script")) {
     throw new Error("内置 CLI 生成的预览泄漏了 Mermaid 源码或运行时脚本");
   }
+  if (
+    /<(?:mjx-container|svg)\b/i.test(html) ||
+    html.includes('<span leaf="">x = \\frac') ||
+    html.includes("tex2svg")
+  ) {
+    throw new Error("内置 CLI 生成的预览泄漏了 LaTeX 源码、SVG 或 MathJax 运行时");
+  }
 
-  process.stdout.write(`FaFa.app GUI/CLI、Shiki 与 Mermaid 统一包验证通过：${appDirectory}\n`);
+  process.stdout.write(
+    `FaFa.app 中英文 GUI/CLI、Shiki、MathJax 与 Mermaid 统一包验证通过：${appDirectory}\n`,
+  );
 } finally {
   await rm(temporaryHome, { recursive: true, force: true });
 }

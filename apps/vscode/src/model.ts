@@ -1,6 +1,9 @@
 import { isAbsolute, relative, resolve } from "node:path";
 import type { ArticleListItem, DraftPushPlan, OperationRecord } from "@fafa/application";
 import type { AccountConfig } from "@fafa/config";
+import { createVscodeTranslator, type VscodeTranslator } from "./i18n.js";
+
+const defaultTranslator = createVscodeTranslator("zh-CN");
 
 export interface ProjectSnapshot {
   root: string;
@@ -8,6 +11,7 @@ export interface ProjectSnapshot {
   contentDir: string;
   theme: string;
   codeTheme: string;
+  imageCaption: string;
   articles: ArticleListItem[];
 }
 
@@ -74,17 +78,23 @@ export function injectPreviewCsp(html: string, cspSource: string, scriptNonce?: 
   return `${meta}\n${html}`;
 }
 
-function setFrontmatterString(markdown: string, field: string, value: string, label: string): string {
+function setFrontmatterString(
+  markdown: string,
+  field: string,
+  value: string,
+  label: string,
+  t: VscodeTranslator,
+): string {
   const reference = value.trim();
-  if (!reference) throw new Error(`${label}不能为空`);
+  if (!reference) throw new Error(t("frontmatter.empty", { label }));
   const opening = markdown.match(/^(?:\uFEFF)?---[ \t]*(?:\r?\n)/);
-  if (!opening) throw new Error("源文稿必须以 YAML front matter 开头");
+  if (!opening) throw new Error(t("frontmatter.opening"));
 
   const bodyStart = opening[0].length;
   const closingPattern = /^---[ \t]*(?:\r?\n|$)/gm;
   closingPattern.lastIndex = bodyStart;
   const closing = closingPattern.exec(markdown);
-  if (!closing) throw new Error("源文稿的 YAML front matter 缺少结束分隔符");
+  if (!closing) throw new Error(t("frontmatter.closing"));
 
   const eol = markdown.includes("\r\n") ? "\r\n" : "\n";
   const frontmatter = markdown.slice(bodyStart, closing.index);
@@ -96,22 +106,46 @@ function setFrontmatterString(markdown: string, field: string, value: string, la
   return `${markdown.slice(0, bodyStart)}${updated}${markdown.slice(closing.index)}`;
 }
 
-export function setFrontmatterTheme(markdown: string, theme: string): string {
-  return setFrontmatterString(markdown, "theme", theme, "文章主题");
+export function setFrontmatterTheme(
+  markdown: string,
+  theme: string,
+  t: VscodeTranslator = defaultTranslator,
+): string {
+  return setFrontmatterString(markdown, "theme", theme, t("label.articleTheme"), t);
 }
 
-export function setFrontmatterCodeTheme(markdown: string, codeTheme: string): string {
-  return setFrontmatterString(markdown, "codeTheme", codeTheme, "代码高亮主题");
+export function setFrontmatterCodeTheme(
+  markdown: string,
+  codeTheme: string,
+  t: VscodeTranslator = defaultTranslator,
+): string {
+  return setFrontmatterString(markdown, "codeTheme", codeTheme, t("label.codeTheme"), t);
 }
 
-export function draftPlanSummary(plan: DraftPushPlan): string {
-  const action = plan.action === "create" ? "新建" : "更新";
-  return `${action}草稿；上传 ${plan.uploads} 个素材，复用 ${plan.reusedUploads} 个素材`;
+export function setFrontmatterImageCaption(
+  markdown: string,
+  imageCaption: string,
+  t: VscodeTranslator = defaultTranslator,
+): string {
+  return setFrontmatterString(markdown, "imageCaption", imageCaption, t("label.imageCaption"), t);
 }
 
-export function operationLabel(operation: OperationRecord): string {
+export function draftPlanSummary(plan: DraftPushPlan, t: VscodeTranslator = defaultTranslator): string {
+  const action = plan.action === "create" ? t("draft.create") : t("draft.update");
+  return t("draft.planSummary", {
+    action,
+    uploads: plan.uploads,
+    reused: plan.reusedUploads,
+  });
+}
+
+export function operationLabel(operation: OperationRecord, t: VscodeTranslator = defaultTranslator): string {
   const status =
-    operation.status === "succeeded" ? "成功" : operation.status === "failed" ? "失败" : "进行中";
+    operation.status === "succeeded"
+      ? t("status.success")
+      : operation.status === "failed"
+        ? t("status.failed")
+        : t("status.running");
   return `${status} · ${operation.type}`;
 }
 
