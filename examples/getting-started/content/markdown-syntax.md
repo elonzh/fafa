@@ -3,12 +3,13 @@ id: markdown-syntax
 title: FaFa 支持的 Markdown 语法总览
 author: 发发示例
 cover: ./hello-fafa/cover.svg
-summary: 一篇离线可构建的语法示例，展示 Markdown、GFM、Shiki 代码高亮和 Mermaid 图表。
+summary: 一篇离线可构建的语法示例，展示 Markdown、GFM、Shiki 代码高亮、LaTeX 公式和 Mermaid 图表。
 comments:
   open: true
   fansOnly: false
 theme: "tech"
-codeTheme: "rose-pine-dawn"
+codeTheme: "light-plus"
+imageCaption: "none"
 ---
 
 # Markdown 语法总览
@@ -80,6 +81,23 @@ for (const step of workflow) {
 <section>这段内容只作为代码展示，不会被当作原始 HTML 执行。</section>
 ```
 
+## LaTeX 公式
+
+使用单个美元符号书写行内公式，例如质能方程 $E = mc^2$ 会和正文保持在同一行。独占一段的双美元符号用于展示公式：
+
+$$
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+$$
+
+AMS 对齐环境也可以在离线构建阶段交给 MathJax 处理：
+
+$$
+\begin{aligned}
+f(x) &= x^2 + 2x + 1 \\
+     &= (x + 1)^2
+\end{aligned}
+$$
+
 ## Mermaid 图表
 
 语言标识为 `mermaid` 的围栏代码块会在离线构建阶段转换为静态图片，并和普通图片一起进入预览、素材哈希与草稿上传流程：
@@ -87,7 +105,7 @@ for (const step of workflow) {
 ```mermaid FaFa 离线构建流程
 flowchart LR
   SOURCE[Markdown] --> CHECK[离线校验]
-  CHECK --> RENDER[Shiki 与 Mermaid 渲染]
+  CHECK --> RENDER[Shiki、MathJax 与 Mermaid 渲染]
   RENDER --> DRAFT[公众号草稿]
 ```
 
@@ -95,4 +113,4 @@ flowchart LR
 
 ## 组合使用
 
-一篇实际文章通常会组合标题、段落、列表、引用、表格、代码和图片。主题只决定表现形式，不改变 Markdown 中表达的内容结构。
+一篇实际文章通常会组合标题、段落、列表、引用、表格、代码、公式和图片。主题只决定表现形式，不改变 Markdown 中表达的内容结构。

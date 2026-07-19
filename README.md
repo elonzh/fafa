@@ -14,6 +14,9 @@
 - 处理文章图片、共享图片和 HTTPS 远程图片；按需转码、压缩并以内容哈希缓存。
 - 使用 CSS 主题渲染并在构建期转为全内联微信公众号 HTML，提供 6 个预置主题和项目自定义 CSS。
 - 使用 Shiki 在构建期高亮围栏代码块，支持项目默认值和文章级 `codeTheme` 主题选择。
+- 使用 MathJax 在构建期把行内与块级 LaTeX 公式转换为静态 PNG。
+- 支持按 title、alt 或文件名生成图片图注，并允许项目默认值和文章级覆盖。
+- CLI、Electron 桌面端和 VS Code 扩展提供完整的简体中文与英文界面。
 - 将 Mermaid 围栏离线渲染为静态 PNG，并纳入普通素材的预览、哈希缓存和公众号上传流程。
 - 生成包含 data URL 图片的离线 HTML 预览。
 - 探测微信公众号 Token 与草稿接口能力。
@@ -59,7 +62,7 @@ pnpm fafa --project examples/getting-started check content/markdown-syntax.md
 pnpm fafa --project examples/getting-started render content/hello-fafa.md
 ```
 
-其中 `markdown-syntax.md` 覆盖标题、段落、粗体、斜体、删除线、行内代码、链接、硬换行、图片、引用、有序与无序列表、表格、Shiki 高亮代码、Mermaid 图表和分隔线。
+其中 `markdown-syntax.md` 覆盖标题、段落、粗体、斜体、删除线、行内代码、链接、硬换行、图片、引用、有序与无序列表、表格、Shiki 高亮代码、LaTeX 公式、Mermaid 图表和分隔线。
 
 另一个示例目录本身就是 Obsidian vault，覆盖普通笔记、共享块和图片嵌入：
 
@@ -140,6 +143,7 @@ contentDir: content
 defaults:
   theme: default
   codeTheme: github-light
+  imageCaption: none
   author: 作者名
 ```
 
@@ -158,11 +162,12 @@ comments:
   fansOnly: false
 theme: default
 codeTheme: github-light
+imageCaption: alt-first
 ---
 
 # 正文标题
 
-![示意图](./my-article/diagram.svg)
+![示意图](./my-article/diagram.svg "构建流程")
 ```
 
 文章元信息描述文章本身，不得包含 `account`、`accountId` 或 `accounts`。同一篇文章可以在投递时选择不同公众号账号，所有账号使用同一份正文和元信息；草稿回执、素材缓存和远端 ID 仍由 FaFa 在内部状态中按账号隔离。
@@ -204,11 +209,11 @@ CSS 直接面向渲染阶段的稳定语义 class，可使用层级、相邻元�
 }
 ```
 
-主要选择器包括 `.fafa-article`、`.fafa-paragraph`、`.fafa-heading-1` 至 `.fafa-heading-6`、`.fafa-quote`、`.fafa-code-block`、`.fafa-inline-code`、`.fafa-list`、`.fafa-link`、`.fafa-image`、`.fafa-table` 和 `.fafa-table-cell`。完整示例见 [`examples/getting-started/themes/brand.css`](./examples/getting-started/themes/brand.css)。
+主要选择器包括 `.fafa-article`、`.fafa-paragraph`、`.fafa-heading-1` 至 `.fafa-heading-6`、`.fafa-quote`、`.fafa-code-block`、`.fafa-inline-code`、`.fafa-list`、`.fafa-link`、`.fafa-image`、`.fafa-image-figure`、`.fafa-image-caption`、`.fafa-math-inline`、`.fafa-math-block`、`.fafa-table` 和 `.fafa-table-cell`。完整示例见 [`examples/getting-started/themes/brand.css`](./examples/getting-started/themes/brand.css)。
 
 构建时会应用 CSS 级联、解析自定义属性、把结果写入每个元素的 `style`，再移除临时 class 并运行微信硬规则校验。主题文件必须位于项目内；由于最终结果必须完全内联，`@import`、媒体查询、字体与动画 at-rule、外部 `url()`、固定定位和 Grid 会作为配置错误拒绝。
 
-## 代码高亮与 Mermaid
+## 代码高亮、LaTeX 与 Mermaid
 
 带语言标识的围栏代码由 Shiki 在离线构建阶段高亮。内置代码主题包括 `github-light`、`min-light`、`light-plus`、`rose-pine-dawn`、`github-dark`、`nord`、`one-dark-pro` 和 `dracula`：
 
@@ -229,6 +234,29 @@ flowchart LR
 ````
 
 当前支持流程图、时序图、类图、状态图、ER 图和 XY 图。图表主题跟随所选 Shiki 代码主题，生成结果作为普通正文图片参与构建哈希、data URL 预览、素材缓存和公众号上传。无论本地预览还是最终草稿都不依赖 Mermaid 浏览器脚本或远程渲染服务。
+
+行内 LaTeX 公式使用 `$...$`，块级公式使用独占一段的 `$$...$$`：
+
+```markdown
+质能方程 $E = mc^2$ 会和正文保持在同一行。
+
+$$
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+$$
+```
+
+FaFa 使用 MathJax 的基础、AMS 和 `newcommand` 能力，在离线构建阶段生成透明 PNG；行内公式保留基线对齐，块级公式居中显示。公式图片与 Mermaid 图表一样参与构建哈希、data URL 预览、素材缓存和公众号上传。最终 HTML 不包含 MathJax 脚本、字体、内嵌 SVG 或 LaTeX 运行时；`\require`、外部链接和其它需要动态扩展的公式会作为校验错误拒绝。
+
+## 图片图注
+
+独占一行的 Markdown 图片和 Mermaid 图表可以显示图注。FaFa 支持 `title-first`、`alt-first`、`title-only`、`alt-only`、`filename` 和 `none` 六种模式；优先模式会在首选字段为空时回退到另一字段。项目默认值保存在 `defaults.imageCaption`，文章 front matter 中的 `imageCaption` 可单独覆盖：
+
+```sh
+fafa image-caption list
+fafa --project /path/to/project image-caption set --mode alt-first
+```
+
+图注来自 Markdown 源文稿，不会反向读取平台 HTML。行内混排图片不生成块级图注，以免破坏段落结构。
 
 ## Obsidian vault
 
@@ -265,7 +293,7 @@ my-vault/
 
 ## CLI
 
-所有命令都接受全局参数 `--project <path>`、`--home <path>` 和 `--json`。使用 `--json` 时，stdout 只输出一个稳定协议对象，诊断写入 stderr。
+所有命令都接受全局参数 `--project <path>`、`--home <path>`、`--language <locale>` 和 `--json`。使用 `--json` 时，stdout 只输出一个稳定协议对象，诊断写入 stderr。
 
 | 命令                                  | 作用                    | 网络/副作用      |
 | ------------------------------------- | ----------------------- | ---------------- |
@@ -273,6 +301,7 @@ my-vault/
 | `fafa articles`                       | 列出源文稿              | 离线，不调用平台 |
 | `fafa theme list/set`                 | 查看或设置 CSS 主题     | 离线，写项目配置 |
 | `fafa code-theme list/set`            | 查看或设置 Shiki 主题   | 离线，写项目配置 |
+| `fafa image-caption list/set`         | 查看或设置图片图注      | 离线，写项目配置 |
 | `fafa check <article>`                | 校验并构建              | 完全离线         |
 | `fafa render <article>`               | 写出本地 HTML 预览      | 完全离线         |
 | `fafa draft push <article> --dry-run` | 列出创建/更新与素材计划 | 无远端调用       |
@@ -342,6 +371,22 @@ fafa --json --project /path/to/project draft push content/my-article.md --accoun
 
 微信账号类型、认证状态、接口权限和 IP 白名单会影响真实结果；请优先用测试账号验证。
 
+## 国际化
+
+FaFa 当前支持 `zh-CN` 和 `en` 两种界面语言。语言只影响软件界面、帮助文本和主题/图注说明，不会改写 Markdown 正文、front matter、稳定命令 ID、配置字段或构建结果。
+
+- 桌面端首次启动时跟随操作系统语言，可在左下角语言菜单中即时切换；选择保存在本机。
+- VS Code 扩展跟随 VS Code 的 Display Language。命令、视图、设置说明、通知和预览悬浮菜单会一起切换。
+- CLI 优先使用 `--language en|zh-CN`，其次读取 `FAFA_LANGUAGE`，再回退到 `LC_ALL`、`LC_MESSAGES` 或 `LANG`：
+
+```sh
+fafa --language en --help
+fafa --language zh-CN image-caption list
+FAFA_LANGUAGE=en fafa theme list
+```
+
+JSON 协议中的 `command`、ID、状态和配置引用保持稳定；其中面向用户展示的名称与说明会按所选语言返回。
+
 ### 真实微信集成测试
 
 真实集成测试默认不进入 `pnpm test`，必须显式运行：
@@ -369,7 +414,7 @@ pnpm --filter @fafa/desktop build
 pnpm --filter @fafa/desktop start
 ```
 
-桌面端提供多内容库树、Markdown 编辑、文件变化后的自动重建、手机/宽屏预览、问题面板、账号配置、草稿两步确认和操作记录。
+桌面端提供多内容库树、Markdown 编辑、文件变化后的自动重建、手机/宽屏预览、问题面板、账号配置、草稿两步确认、操作记录和中英文界面切换。
 
 ### GUI/CLI 统一打包
 
@@ -422,6 +467,7 @@ task desktop:dist
 - 草稿投递始终先运行无副作用预检，展示创建/更新与素材数量，再通过模态确认执行；扩展没有正式发布能力。
 - “最近操作”读取同一份 `.fafa/state.json`，可查看投递状态和错误回执。
 - 未信任工作区只允许打开源文稿；校验、预览、主题处理与草稿投递必须先启用 VS Code Workspace Trust。
+- 扩展清单与运行时界面均跟随 VS Code Display Language，当前完整支持简体中文和英文。
 
 构建扩展：
 

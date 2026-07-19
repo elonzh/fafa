@@ -3,4 +3,5 @@ contentDir: content
 defaults:
   theme: default
   codeTheme: github-light
+  imageCaption: alt-first
   author: 发发示例

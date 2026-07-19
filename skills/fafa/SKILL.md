@@ -1,6 +1,6 @@
 ---
 name: fafa
-description: 使用 FaFa CLI 管理预置或项目 CSS 主题与 Shiki 代码主题，发现、校验、渲染和预览包含 Markdown、Obsidian 嵌入或 Mermaid 图表的本地文章，并将文章与图片安全投递到已配置的微信公众号草稿。适用于 FaFa 项目、fafa.config.yaml、文章 front matter、主题 CSS、代码高亮、Mermaid、Obsidian 笔记与块嵌入、微信公众号草稿自动化，以及把 Markdown 转换成微信兼容 HTML 的任务。本技能绝不正式发布，也不重复实现 CSS 内联或渲染规则。
+description: 使用 FaFa CLI 管理预置或项目 CSS 主题、Shiki 代码主题与图片图注，发现、校验、渲染和预览包含 Markdown、LaTeX 公式、Obsidian 嵌入或 Mermaid 图表的本地文章，并将文章与图片安全投递到已配置的微信公众号草稿。适用于 FaFa 项目、fafa.config.yaml、文章 front matter、主题 CSS、代码高亮、图片图注、LaTeX、Mermaid、Obsidian 笔记与块嵌入、微信公众号草稿自动化，以及把 Markdown 转换成微信兼容 HTML 的任务。本技能绝不正式发布，也不重复实现 CSS 内联或渲染规则。
 ---
 
 # 发发
@@ -10,6 +10,7 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题与 Shiki 代码主
 ## 工作流程
 
 1. 查找 `fafa.config.yaml` 以定位项目。运行 `fafa --version`；如果命令不可用，停止操作并说明安装方式。
+   需要固定 CLI 人类可读输出语言时使用全局参数 `--language en` 或 `--language zh-CN`；不要据此修改文章语言或 front matter。
 2. 当文章路径不明确时，运行 `fafa --json --project <root> articles` 发现文章。
 3. 当用户需要选择或自定义主题时，先查看预置主题，再设置预置 ID 或项目内 CSS 文件：
 
@@ -26,32 +27,39 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题与 Shiki 代码主
    fafa --json --project <root> code-theme set --preset <code-theme-id>
    ```
 
-5. 创建或修改 Markdown front matter、正文、图片或主题 CSS 后，运行：
+5. 当用户需要图片图注时，先查看支持的模式，再设置项目默认值；单篇覆盖写入文章 `imageCaption` front matter：
+
+   ```sh
+   fafa --json image-caption list
+   fafa --json --project <root> image-caption set --mode <caption-mode>
+   ```
+
+6. 创建或修改 Markdown front matter、正文、图片或主题 CSS 后，运行：
 
    ```sh
    fafa --json --project <root> check <article>
    ```
 
-6. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
-7. 在用户要求预览时或投递草稿前生成本地 HTML 预览：
+7. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
+8. 在用户要求预览时或投递草稿前生成本地 HTML 预览：
 
    ```sh
    fafa --json --project <root> render <article>
    ```
 
-8. 在任何远端操作前，生成一份无远端副作用的计划：
+9. 在任何远端操作前，生成一份无远端副作用的计划：
 
    ```sh
    fafa --json --project <root> draft push <article> --account <account-id> --dry-run
    ```
 
-9. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
+10. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
 
-   ```sh
-   fafa --json --project <root> draft push <article> --account <account-id>
-   ```
+```sh
+fafa --json --project <root> draft push <article> --account <account-id>
+```
 
-10. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
+11. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
 
 ## 源文件约定
 
@@ -60,7 +68,9 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题与 Shiki 代码主
 - 账号只在 `draft push --account <account-id>` 时选择；同一篇文章投递到不同账号时必须复用同一份正文和文章元信息。
 - 项目默认主题由 `theme set` 写入 `fafa.config.yaml`。自定义主题必须是项目内 CSS 文件；让 FaFa 负责级联、变量解析、全内联和微信兼容校验，不要把临时 class 或 `<style>` 手工写入 Markdown。
 - 代码高亮主题由 `code-theme set` 写入项目默认值，文章可用 `codeTheme` 覆盖。带语言标识的代码围栏交给 Shiki；不要手写高亮 HTML 或 token 样式。
+- 图片图注由 `image-caption set` 写入项目默认值，文章可用 `imageCaption` 覆盖。使用 Markdown 的 alt、title 或文件名作为来源；不要在正文中手写模拟图注的 HTML。
 - 使用 ` ```mermaid ` 围栏描述图表。FaFa 会离线生成静态图片并走正常素材管线；不要在正文中加入 Mermaid 脚本、远程渲染服务或内嵌 SVG。
+- 使用 `$...$` 书写行内 LaTeX 公式，使用独占一段的 `$$...$$` 书写块级公式。FaFa 会用受限 MathJax 组件离线生成静态图片并走正常素材管线；不要在正文中加入 MathJax 脚本、外部公式服务、`\require` 或手工生成的公式 HTML/SVG。
 - 图片使用项目内相对路径或 HTTPS 来源。不得在 Markdown 中将其替换为临时微信 URL。
 - 从 stdin 校验或渲染 Markdown 时，把 `-` 作为文章参数，并用 `--source-path` 指向已有源文稿，使相对素材和文章身份能够确定性解析；stdin 内容必须包含完整 front matter。
 - 使用 `![[note]]`、`![[note#heading]]` 或 `![[note#^block-id]]` 引用共享片段。让 FaFa 负责展开、路径校验和循环检测，不要预先复制片段内容。
@@ -69,6 +79,7 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题与 Shiki 代码主
 ## 安全与恢复
 
 - 不存在 `publish` 命令或公开发布能力。不得寻找隐藏参数，也不得直接调用微信正式发布接口。
+- `--language` 只本地化帮助、提示和展示名称；自动化仍以稳定的 JSON `command`、代码、ID 和引用字段为准。
 - `check` 和 `render` 完全离线；`draft push --dry-run` 不执行任何远端调用。
 - 重复投递时，只更新发发先前记录的草稿。不得在更新失败后静默创建第二份草稿来规避错误。
 - 退出码 `2` 表示用法或本地配置错误，`3` 表示校验失败或输入已过期，`4` 表示凭据问题，`5` 表示微信投递失败。根据 JSON 错误码和详细信息执行具体修复。

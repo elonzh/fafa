@@ -9,13 +9,14 @@ comments:
   fansOnly: false
 theme: default
 codeTheme: github-light
+imageCaption: title-first
 ---
 
 # 从 Markdown 到公众号草稿
 
 发发把本地 Markdown、平台元信息和图片组合成可复现的微信公众号草稿。
 
-![发发的本地优先流程](./hello-fafa/cover.svg)
+![发发的本地优先流程](./hello-fafa/cover.svg "Markdown 到公众号草稿的本地优先流程")
 
 ## 为什么从本地开始
 
