@@ -51,6 +51,11 @@ export async function validateReleaseRepository(repositoryRoot) {
   requireCondition(errors, rootRelease.draft === true, "Release Please 必须先创建草稿 Release");
   requireCondition(errors, rootRelease["include-v-in-tag"] === true, "Release 标签必须包含 v 前缀");
   requireCondition(errors, rootRelease["include-component-in-tag"] === false, "单根组件标签不得包含组件名");
+  requireCondition(
+    errors,
+    rootRelease["bump-minor-pre-major"] === true,
+    "1.0 前的破坏性变更必须保持在 0.x 版本线",
+  );
   const extraFiles = new Set(
     list(rootRelease["extra-files"]).map((entry) => (typeof entry === "string" ? entry : record(entry).path)),
   );

@@ -5,6 +5,7 @@
       "release-type": "node",
       "package-name": "fafa",
       "draft": true,
+      "bump-minor-pre-major": true,
       "include-v-in-tag": true,
       "include-component-in-tag": false,
       "extra-files": [

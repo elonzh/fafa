@@ -13,7 +13,7 @@ Without `RELEASE_PLEASE_TOKEN`, the workflow falls back to `GITHUB_TOKEN`. GitHu
 ## Normal flow
 
 1. Chinese Conventional Commits land on `main` after `pnpm check`.
-2. Release Please maintains a release PR that aligns the root and every workspace manifest and updates `CHANGELOG.md`.
+2. Release Please maintains a release PR that aligns the root and every workspace manifest and updates `CHANGELOG.md`. Before `1.0.0`, breaking changes increment the `0.x` minor version instead of creating a stable major release.
 3. Merging that PR creates a `v<version>` tag and draft Release.
 4. The matrix builds ARM64/x64 DMG and ZIP artifacts plus `darwin-arm64`, `darwin-x64`, `win32-x64` and `linux-x64` VSIX files.
 5. macOS artifacts pass `codesign`, `spctl`, notarization and stapling. The collector rejects missing or duplicate files and generates `SHA256SUMS`.

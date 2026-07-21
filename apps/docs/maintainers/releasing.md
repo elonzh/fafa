@@ -21,7 +21,7 @@ macOS 正式发行必须配置：
 ## 标准流程
 
 1. 功能提交遵循中文 Conventional Commits，并通过 `pnpm check`。
-2. `main` 更新后，Release Please 创建或更新 Release PR，统一修改根目录及全部 workspace 版本和 `CHANGELOG.md`。
+2. `main` 更新后，Release Please 创建或更新 Release PR，统一修改根目录及全部 workspace 版本和 `CHANGELOG.md`。项目进入 `1.0.0` 前，破坏性变更只提升 `0.x` 的次版本，不得提前生成稳定版主版本。
 3. 合并 Release PR 后，Release Please 创建 `v<version>` 标签和草稿 Release。
 4. 发行矩阵构建 macOS ARM64/x64 的 DMG、ZIP，以及 `darwin-arm64`、`darwin-x64`、`win32-x64`、`linux-x64` VSIX。
 5. macOS 制品通过 `codesign`、`spctl`、公证和 stapling；汇总作业拒绝缺失或重名文件并生成 `SHA256SUMS`。
