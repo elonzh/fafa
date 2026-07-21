@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/elonzh/fafa/actions/workflows/ci.yml/badge.svg)](https://github.com/elonzh/fafa/actions/workflows/ci.yml)
 [![Documentation](https://github.com/elonzh/fafa/actions/workflows/docs.yml/badge.svg)](https://elonzh.github.io/fafa/)
+[![Release](https://github.com/elonzh/fafa/actions/workflows/release.yml/badge.svg)](https://github.com/elonzh/fafa/actions/workflows/release.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/elonzh/fafa?display_name=tag)](https://github.com/elonzh/fafa/releases/latest)
 
 发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 

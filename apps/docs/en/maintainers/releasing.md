@@ -6,6 +6,10 @@ Release Please is the only FaFa entry point for versions, tags and GitHub Releas
 
 Formal macOS releases require `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. A fine-grained `RELEASE_PLEASE_TOKEN` is recommended so the release PR triggers ordinary PR checks. Optional `VSCE_PAT` enables Marketplace delivery after GitHub Release succeeds. WeChat credentials must never enter CI or release workflows.
 
+Create repository secrets under Settings → Secrets and variables → Actions, or pipe values to `gh secret set <NAME> --repo elonzh/fafa`. `CSC_LINK` contains the Developer ID Application P12 in an electron-builder-supported base64/data form and `CSC_KEY_PASSWORD` unlocks it. The three `APPLE_API_*` values come from an App Store Connect API key with notarization access; `APPLE_API_KEY_P8` contains the P8 file contents. Never commit or upload these values as workflow artifacts.
+
+Without `RELEASE_PLEASE_TOKEN`, the workflow falls back to `GITHUB_TOKEN`. GitHub does not trigger ordinary workflows from a release PR created by that token, so a PAT is recommended. Without it, a maintainer must rerun required checks on the release PR; branch protection must not be bypassed.
+
 ## Normal flow
 
 1. Chinese Conventional Commits land on `main` after `pnpm check`.
@@ -14,6 +18,8 @@ Formal macOS releases require `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY_P8`
 4. The matrix builds ARM64/x64 DMG and ZIP artifacts plus `darwin-arm64`, `darwin-x64`, `win32-x64` and `linux-x64` VSIX files.
 5. macOS artifacts pass `codesign`, `spctl`, notarization and stapling. The collector rejects missing or duplicate files and generates `SHA256SUMS`.
 6. Only then does the Release become the public latest release. Marketplace publishing follows when `VSCE_PAT` is present.
+
+The authoritative set contains eight artifacts: one DMG and ZIP for each Mac architecture and four platform VSIX files. The collector generates `SHA256SUMS` from those files; it is never committed from a workspace.
 
 ## Recovery
 

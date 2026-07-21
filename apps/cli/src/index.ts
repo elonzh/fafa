@@ -26,6 +26,7 @@ import {
 } from "@fafa/renderer-wechat";
 import { createDefaultWechatClient } from "@fafa/wechat-adapter";
 import { Command, CommanderError } from "commander";
+import cliManifest from "../package.json" with { type: "json" };
 
 export interface CliIo {
   stdout(message: string): void;
@@ -317,7 +318,7 @@ export function createCli(
   program
     .name("fafa")
     .description(t("app.description"))
-    .version("0.1.0")
+    .version(cliManifest.version)
     .option("--json", t("option.json"))
     .option("--project <path>", t("option.project"))
     .option("--home <path>", t("option.home"))

@@ -1,0 +1,291 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft Release tag to rebuild, for example v0.2.0
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI: true
+
+jobs:
+  release-please:
+    name: Maintain release PR
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      release-created: ${{ steps.release.outputs.release_created }}
+      tag-name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - name: Run Release Please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  resolve-release:
+    name: Resolve draft Release
+    needs: release-please
+    if: needs.release-please.outputs.release-created == 'true' || inputs.tag != ''
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Require an existing tag and draft Release
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTOMATIC_TAG: ${{ needs.release-please.outputs.tag-name }}
+          MANUAL_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${MANUAL_TAG:-$AUTOMATIC_TAG}"
+          if [[ -z "$tag" ]]; then
+            echo "No release tag was produced." >&2
+            exit 1
+          fi
+          git rev-parse --verify "refs/tags/$tag^{commit}"
+          is_draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"
+          if [[ "$is_draft" != "true" ]]; then
+            echo "Release $tag does not exist or is already public." >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    name: Desktop (${{ matrix.arch }})
+    needs: resolve-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    env:
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.resolve-release.outputs.tag }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: go-task/setup-task@v1
+      - name: Require signing and notarization credentials
+        id: apple-key
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "Missing release secrets: ${missing[*]}" >&2
+            exit 1
+          fi
+          key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          printf '%s' "$APPLE_API_KEY_P8" > "$key_path"
+          chmod 600 "$key_path"
+          echo "APPLE_API_KEY=$key_path" >> "$GITHUB_ENV"
+          echo "key-path=$key_path" >> "$GITHUB_OUTPUT"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
+      - name: Verify the development package
+        run: task desktop:verify
+      - name: Build signed and notarized distribution
+        run: task desktop:dist
+      - name: Verify signatures, Gatekeeper and stapling
+        id: metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          arch="$(node -p "process.arch")"
+          if [[ "$arch" != "${{ matrix.arch }}" ]]; then
+            echo "Runner architecture $arch does not match matrix ${{ matrix.arch }}" >&2
+            exit 1
+          fi
+          app_dir="release/mac/FaFa.app"
+          if [[ "$arch" == "arm64" ]]; then app_dir="release/mac-arm64/FaFa.app"; fi
+          dmg="release/FaFa-${version}-${arch}.dmg"
+          zip="release/FaFa-${version}-${arch}.zip"
+          test -f "$dmg"
+          test -f "$zip"
+          node apps/desktop/scripts/verify-package.mjs "$app_dir"
+          codesign --verify --deep --strict --verbose=2 "$app_dir"
+          spctl --assess --type execute --verbose=4 "$app_dir"
+          xcrun stapler validate "$app_dir"
+          xcrun stapler validate "$dmg"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "arch=$arch" >> "$GITHUB_OUTPUT"
+      - name: Upload desktop artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            release/FaFa-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.arch }}.dmg
+            release/FaFa-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.arch }}.zip
+      - name: Remove temporary App Store Connect key
+        if: always()
+        shell: bash
+        run: rm -f "${{ steps.apple-key.outputs.key-path }}"
+
+  vscode:
+    name: VSIX (${{ matrix.target }})
+    needs: resolve-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: darwin-arm64
+          - os: macos-15-intel
+            target: darwin-x64
+          - os: ubuntu-24.04
+            target: linux-x64
+          - os: windows-2025
+            target: win32-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.resolve-release.outputs.tag }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: go-task/setup-task@v1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
+      - name: Build and verify platform VSIX
+        run: task vscode:verify
+      - name: Read product version
+        id: version
+        run: node -e "require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + require('./package.json').version + '\n')"
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-vsix-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 7
+          path: release/fafa-vscode-${{ steps.version.outputs.version }}-${{ matrix.target }}.vsix
+
+  publish-release:
+    name: Publish complete GitHub Release
+    needs: [resolve-release, desktop, vscode]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.resolve-release.outputs.tag }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify asset set and generate SHA256SUMS
+        env:
+          TAG: ${{ needs.resolve-release.outputs.tag }}
+        run: node scripts/verify-release-assets.mjs release-assets "${TAG#v}"
+      - name: Upload assets and publish latest Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+          if [[ "$is_draft" != "true" ]]; then
+            echo "Refusing to overwrite public Release $TAG" >&2
+            exit 1
+          fi
+          gh release upload "$TAG" release-assets/* --clobber
+          gh release edit "$TAG" --draft=false --latest
+
+  marketplace:
+    name: Publish VS Code Marketplace when configured
+    needs: [resolve-release, publish-release]
+    runs-on: ubuntu-24.04
+    env:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      TAG: ${{ needs.resolve-release.outputs.tag }}
+    steps:
+      - name: Detect Marketplace credentials
+        id: marketplace
+        run: |
+          if [[ -n "$VSCE_PAT" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "VSCE_PAT is not configured; GitHub Release remains the authoritative channel."
+          fi
+      - uses: actions/checkout@v6
+        if: steps.marketplace.outputs.configured == 'true'
+        with:
+          ref: ${{ needs.resolve-release.outputs.tag }}
+      - uses: pnpm/action-setup@v4
+        if: steps.marketplace.outputs.configured == 'true'
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        if: steps.marketplace.outputs.configured == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        if: steps.marketplace.outputs.configured == 'true'
+        run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
+      - name: Download published VSIX files
+        if: steps.marketplace.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download "$TAG" --pattern '*.vsix' --dir marketplace
+      - name: Publish platform VSIX files
+        if: steps.marketplace.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          for target in darwin-arm64 darwin-x64 linux-x64 win32-x64; do
+            pnpm --dir apps/vscode exec vsce publish \
+              --packagePath "../../marketplace/fafa-vscode-${version}-${target}.vsix" \
+              --target "$target" \
+              --pat "$VSCE_PAT"
+          done

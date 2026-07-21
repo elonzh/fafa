@@ -1,0 +1,27 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "fafa",
+      "draft": true,
+      "include-v-in-tag": true,
+      "include-component-in-tag": false,
+      "extra-files": [
+        "apps/cli/package.json",
+        "apps/desktop/package.json",
+        "apps/docs/package.json",
+        "apps/vscode/package.json",
+        "packages/application/package.json",
+        "packages/assets/package.json",
+        "packages/config/package.json",
+        "packages/domain/package.json",
+        "packages/i18n/package.json",
+        "packages/markdown/package.json",
+        "packages/renderer-wechat/package.json",
+        "packages/wechat-adapter/package.json",
+        "packages/wechat-client/package.json"
+      ]
+    }
+  }
+}

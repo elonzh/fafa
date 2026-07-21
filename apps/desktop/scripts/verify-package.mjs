@@ -10,6 +10,9 @@ import sharp from "sharp";
 const execFileAsync = promisify(execFile);
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, "../../..");
+const desktopManifest = JSON.parse(
+  await readFile(join(repositoryRoot, "apps", "desktop", "package.json"), "utf8"),
+);
 const defaultAppDirectory = join(
   repositoryRoot,
   "release",
@@ -74,7 +77,7 @@ const temporaryHome = await mkdtemp(join(tmpdir(), "fafa-package-verify-"));
 try {
   const preview = join(temporaryHome, "preview.html");
   const version = await runCli(["--version"]);
-  if (version.stdout.trim() !== "0.1.0") {
+  if (version.stdout.trim() !== desktopManifest.version) {
     throw new Error(`内置 CLI 版本不符合预期：${JSON.stringify(version.stdout.trim())}`);
   }
 

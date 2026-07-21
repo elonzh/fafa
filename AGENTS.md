@@ -27,6 +27,7 @@
 - 第三方依赖版本统一声明在 `pnpm-workspace.yaml` 的 catalog 中；各 workspace 包使用 `catalog:`，内部包使用 `workspace:*`。
 - `apps/docs` 是唯一公开文档源；`docs/adr`、`docs/discovery`、`docs/implementation` 与 `docs/superpowers` 只保存内部记录，不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
 - GitHub Actions 必须显式声明最小权限并固定 Node.js 22、pnpm 11 和受支持 runner；Pull Request 工作流不得读取发布、Apple、Marketplace 或微信 Secrets，也不得运行真实微信集成测试。
+- Release Please 是唯一版本、标签和 GitHub Release 入口；所有 workspace manifest 必须与根版本一致。正式 macOS 发行物必须经过 Developer ID 签名、Apple 公证和 stapling，所有必需制品与 `SHA256SUMS` 齐全前 Release 必须保持草稿，不得手工发标签或公开未验证制品。
 - 修改现有文件时保留用户无关改动，不执行破坏性 Git 操作，不提交生成的 `out/`、`release/`、`.fafa/` 或缓存目录。
 
 ## 开发与验证

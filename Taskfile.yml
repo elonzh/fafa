@@ -28,6 +28,11 @@ tasks:
     cmds:
       - node scripts/verify-automation.mjs
 
+  release:verify:
+    desc: 验证统一版本、Release Please 与 GitHub Release 门禁
+    cmds:
+      - node scripts/verify-release.mjs
+
   desktop:build:
     desc: 构建 FaFa GUI、内置 CLI 及其 workspace 依赖
     cmds:

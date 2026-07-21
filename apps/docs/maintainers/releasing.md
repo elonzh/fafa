@@ -14,6 +14,10 @@ macOS 正式发行必须配置：
 
 建议配置细粒度 `RELEASE_PLEASE_TOKEN`，让 Release PR 能触发普通 PR 检查。可选 `VSCE_PAT` 用于在 GitHub Release 成功后发布四个平台 VSIX 到 Marketplace。微信凭据绝不能进入 CI 或 Release 工作流。
 
+在仓库 Settings → Secrets and variables → Actions 中建立这些 repository secrets，或使用 `gh secret set <NAME> --repo elonzh/fafa` 从标准输入写入。`CSC_LINK` 保存 Developer ID Application 的 P12（electron-builder 支持的 base64/data 形式），`CSC_KEY_PASSWORD` 是其密码；三个 `APPLE_API_*` 值来自具有公证权限的 App Store Connect API Key，其中 `APPLE_API_KEY_P8` 保存 P8 文件内容。不得把任何值写入仓库、日志或 workflow artifact。
+
+若未配置 `RELEASE_PLEASE_TOKEN`，工作流回退到 `GITHUB_TOKEN`。GitHub 不会让该 token 创建的 Release PR 再触发普通工作流，因此推荐 PAT；无 PAT 时需要维护者在 Release PR 上手动重跑必需检查，不能因此跳过合并保护。
+
 ## 标准流程
 
 1. 功能提交遵循中文 Conventional Commits，并通过 `pnpm check`。
@@ -22,6 +26,8 @@ macOS 正式发行必须配置：
 4. 发行矩阵构建 macOS ARM64/x64 的 DMG、ZIP，以及 `darwin-arm64`、`darwin-x64`、`win32-x64`、`linux-x64` VSIX。
 5. macOS 制品通过 `codesign`、`spctl`、公证和 stapling；汇总作业拒绝缺失或重名文件并生成 `SHA256SUMS`。
 6. 所有必需门禁通过后才把草稿转为公开 latest Release；随后按 `VSCE_PAT` 是否存在选择发布 Marketplace。
+
+权威发行物共八个：两个架构各一份 DMG 和 ZIP，以及四个平台 VSIX。`SHA256SUMS` 由汇总作业根据这些文件现场生成，不从工作区提交。
 
 ## 失败恢复
 
