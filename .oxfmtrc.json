@@ -7,5 +7,12 @@
   "semi": true,
   "trailingComma": "all",
   "proseWrap": "preserve",
-  "ignorePatterns": ["**/dist/**", "**/coverage/**", "**/release/**", "**/out/**", "**/.vite/**"]
+  "ignorePatterns": [
+    "CHANGELOG.md",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/release/**",
+    "**/out/**",
+    "**/.vite/**"
+  ]
 }

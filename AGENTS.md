@@ -28,6 +28,7 @@
 - `apps/docs` 是唯一公开文档源；`docs/adr`、`docs/discovery`、`docs/implementation` 与 `docs/superpowers` 只保存内部记录，不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
 - GitHub Actions 必须显式声明最小权限并固定 Node.js 22、pnpm 11 和受支持 runner；Pull Request 工作流不得读取发布、Apple、Marketplace 或微信 Secrets，也不得运行真实微信集成测试。
 - Release Please 是唯一版本、标签和 GitHub Release 入口；所有 workspace manifest 必须与根版本一致。项目进入 `1.0.0` 前，破坏性变更只能提升 `0.x` 次版本，不得自动跨入稳定版主版本。正式 macOS 发行物必须经过 Developer ID 签名、Apple 公证和 stapling，所有必需制品与 `SHA256SUMS` 齐全前 Release 必须保持草稿，不得手工发标签或公开未验证制品。
+- `CHANGELOG.md` 由 Release Please 独占生成并排除格式重排；不得手工维护、格式化或在功能提交中预先创建。
 - 修改现有文件时保留用户无关改动，不执行破坏性 Git 操作，不提交生成的 `out/`、`release/`、`.fafa/` 或缓存目录。
 
 ## 开发与验证

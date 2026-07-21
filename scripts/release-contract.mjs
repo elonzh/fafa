@@ -62,6 +62,12 @@ export async function validateReleaseRepository(repositoryRoot) {
   for (const path of manifestPaths) {
     requireCondition(errors, extraFiles.has(path), `Release Please extra-files 缺少 ${path}`);
   }
+  const formatterConfig = await readJson(".oxfmtrc.json");
+  requireCondition(
+    errors,
+    list(formatterConfig.ignorePatterns).includes("CHANGELOG.md"),
+    "Release Please 生成的 CHANGELOG.md 必须排除格式重排",
+  );
 
   const workflow = parse(await readFile(join(repositoryRoot, ".github/workflows/release.yml"), "utf8"));
   const workflowOn = record(workflow.on);
