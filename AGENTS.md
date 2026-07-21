@@ -26,6 +26,7 @@
 - 主题文件和文章素材必须位于项目目录内；继续保留路径越界、危险 URL、原始 HTML 和不兼容微信 CSS 的校验。
 - 第三方依赖版本统一声明在 `pnpm-workspace.yaml` 的 catalog 中；各 workspace 包使用 `catalog:`，内部包使用 `workspace:*`。
 - `apps/docs` 是唯一公开文档源；`docs/adr`、`docs/discovery`、`docs/implementation` 与 `docs/superpowers` 只保存内部记录，不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
+- GitHub Actions 必须显式声明最小权限并固定 Node.js 22、pnpm 11 和受支持 runner；Pull Request 工作流不得读取发布、Apple、Marketplace 或微信 Secrets，也不得运行真实微信集成测试。
 - 修改现有文件时保留用户无关改动，不执行破坏性 Git 操作，不提交生成的 `out/`、`release/`、`.fafa/` 或缓存目录。
 
 ## 开发与验证

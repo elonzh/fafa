@@ -23,6 +23,11 @@ tasks:
     cmds:
       - pnpm --filter @fafa/docs verify
 
+  ci:verify:
+    desc: 验证 GitHub CI、Pages 与依赖更新配置
+    cmds:
+      - node scripts/verify-automation.mjs
+
   desktop:build:
     desc: 构建 FaFa GUI、内置 CLI 及其 workspace 依赖
     cmds:

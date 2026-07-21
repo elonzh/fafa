@@ -1,5 +1,8 @@
 # 发发 FaFa
 
+[![CI](https://github.com/elonzh/fafa/actions/workflows/ci.yml/badge.svg)](https://github.com/elonzh/fafa/actions/workflows/ci.yml)
+[![Documentation](https://github.com/elonzh/fafa/actions/workflows/docs.yml/badge.svg)](https://elonzh.github.io/fafa/)
+
 发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 
 它同时提供 CLI、Codex Skill、Electron 桌面端和 VS Code 扩展。四个入口复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。macOS 发行版把 GUI 和 CLI 放在同一个 `FaFa.app` 中；VS Code 扩展则把编辑、Problems 诊断、预览和草稿工作流直接带入编辑器。
