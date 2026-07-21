@@ -158,5 +158,27 @@ export async function loadAutomationDocuments(repositoryRoot) {
 }
 
 export async function verifyAutomation(repositoryRoot) {
-  return validateAutomationDocuments(await loadAutomationDocuments(repositoryRoot));
+  const errors = validateAutomationDocuments(await loadAutomationDocuments(repositoryRoot));
+  const rootManifest = JSON.parse(await readFile(join(repositoryRoot, "package.json"), "utf8"));
+  const checkScript = String(record(rootManifest.scripts).check ?? "");
+  requireCondition(
+    errors,
+    checkScript.indexOf("pnpm build") !== -1 &&
+      checkScript.indexOf("pnpm build") < checkScript.indexOf("pnpm test"),
+    "全库检查必须在测试前构建 workspace 产物",
+  );
+
+  const taskfile = parse(await readFile(join(repositoryRoot, "Taskfile.yml"), "utf8"));
+  const tasks = record(taskfile.tasks);
+  requireCondition(
+    errors,
+    list(record(tasks["vscode:verify"]).deps).includes("vscode:build"),
+    "VSIX 验证必须先构建 workspace 依赖",
+  );
+  requireCondition(
+    errors,
+    stepText({ steps: record(tasks["vscode:build"]).cmds }).includes("fafa-vscode..."),
+    "VSIX 构建必须包含 workspace 依赖",
+  );
+  return errors;
 }

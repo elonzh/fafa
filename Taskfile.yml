@@ -60,9 +60,9 @@ tasks:
       - pnpm --dir apps/desktop dist:mac
 
   vscode:build:
-    desc: 构建 FaFa VS Code 扩展
+    desc: 构建 FaFa VS Code 扩展及其 workspace 依赖
     cmds:
-      - pnpm --filter fafa-vscode build
+      - pnpm --filter fafa-vscode... build
 
   vscode:package:
     desc: 为当前平台生成 FaFa VSIX
@@ -71,6 +71,8 @@ tasks:
 
   vscode:verify:
     desc: 打包并验证 FaFa VSIX、预置主题和原生素材管线
+    deps:
+      - vscode:build
     cmds:
       - pnpm --dir apps/vscode package:verify
 
