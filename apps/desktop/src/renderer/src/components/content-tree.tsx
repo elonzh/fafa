@@ -33,18 +33,6 @@ function projectName(path: string): string {
   return path;
 }
 
-function documentDisplayPath(documentPath: string, contentDir: string): string {
-  const normalizedDocument = documentPath.replaceAll("\\", "/");
-  const normalizedContentDir = contentDir
-    .replaceAll("\\", "/")
-    .replace(/^\.?\//, "")
-    .replace(/\/$/, "");
-  const prefix = normalizedContentDir ? `${normalizedContentDir}/` : "";
-  return prefix && normalizedDocument.startsWith(prefix)
-    ? normalizedDocument.slice(prefix.length)
-    : normalizedDocument;
-}
-
 function treeInput(
   projects: RecentProject[],
   libraries: Readonly<Record<string, ContentLibrarySnapshot>>,
@@ -73,7 +61,7 @@ function treeInput(
     if (!library) continue;
 
     for (const document of library.documents) {
-      const path = `${rootPath}/${documentDisplayPath(document.path, library.contentDir)}`;
+      const path = `${rootPath}/${document.path.replaceAll("\\", "/")}`;
       paths.push(path);
       targets.set(path, { projectRoot: project.path, documentPath: document.path });
       if (project.path === activeRoot && document.path === selectedDocument) selectedPath = path;

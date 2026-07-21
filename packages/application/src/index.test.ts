@@ -49,11 +49,11 @@ async function fixture(): Promise<{ root: string }> {
   const root = await mkdtemp(join(tmpdir(), "fafa-application-"));
   temporaryDirectories.push(root);
   await createProject(root);
-  const contentDir = join(root, "content");
-  await mkdir(join(contentDir, "hello"), { recursive: true });
-  await writeFile(join(contentDir, "hello", "cover.png"), TINY_PNG);
+  const contentRoot = join(root, "content");
+  await mkdir(join(contentRoot, "hello"), { recursive: true });
+  await writeFile(join(contentRoot, "hello", "cover.png"), TINY_PNG);
   await writeFile(
-    join(contentDir, "hello.md"),
+    join(contentRoot, "hello.md"),
     "---\nid: hello\ntitle: Hello WeChat\ncomments:\n  open: false\n  fansOnly: false\n---\n# Hello\n\n![cover](./hello/cover.png)\n",
   );
   return { root };
@@ -124,6 +124,7 @@ describe("FaFaService", () => {
     const root = await mkdtemp(join(tmpdir(), "fafa-mermaid-service-"));
     temporaryDirectories.push(root);
     await createProject(root);
+    await mkdir(join(root, "content"), { recursive: true });
     await writeFile(
       join(root, "content", "diagram.md"),
       [

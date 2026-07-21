@@ -8,7 +8,7 @@
 
 ## 当前能力
 
-- 发现内容库中在 front matter 声明文章标题的普通 Markdown 笔记。
+- 从一个或多个内容目录递归发现 front matter 声明文章标题的普通 Markdown 笔记，并遵循项目根目录 `.gitignore`。
 - 解析 Markdown/GFM，拒绝原始 HTML、越界素材路径和不安全图片地址。
 - 展开 Obsidian 整篇、标题、块和图片嵌入，并把内部链接安全降级为可读文字。
 - 处理文章图片、共享图片和 HTTPS 远程图片；按微信正文或封面用途转码、压缩并以内容哈希缓存。
@@ -139,13 +139,16 @@ my-content/
 
 ```yaml
 version: 1
-contentDir: content
+contentDirs:
+  - content
 defaults:
   theme: default
   codeTheme: github-light
   imageCaption: none
   author: 作者名
 ```
+
+`contentDirs` 可以配置多个项目内目录，每个目录都会递归发现 Markdown。省略该字段时，默认使用 `fafa.config.yaml` 所在目录。项目根目录存在 `.gitignore` 时，FaFa 会用它过滤文章自动发现、桌面内容树和文件变化刷新；CLI 显式指定的 Markdown 与文稿显式引用的本地素材仍可正常处理。
 
 标题、作者、摘要、封面、原文链接、评论设置和单篇主题都保存在 Markdown front matter：
 
@@ -260,7 +263,7 @@ fafa --project /path/to/project image-caption set --mode alt-first
 
 ## Obsidian vault
 
-Obsidian vault 是本地 Markdown 文件夹，FaFa 内容库可以直接使用同一个目录。在已有 `.obsidian/` 的目录运行 `fafa init` 时，FaFa 自动把 `contentDir` 设为 `.`，不会修改已有笔记或 Obsidian 配置。
+Obsidian vault 是本地 Markdown 文件夹，FaFa 内容库可以直接使用同一个目录。在已有 vault 中运行 `fafa init` 时可以省略 `contentDirs`，FaFa 默认递归发现配置文件所在目录中的笔记，不会修改已有笔记或 Obsidian 配置。
 
 普通 Obsidian 笔记在 front matter 声明非空 `title` 后即成为 FaFa 文章；没有文章标题的其它笔记仍可作为共享片段，但不会出现在文章列表：
 

@@ -8,7 +8,7 @@ const defaultTranslator = createVscodeTranslator("zh-CN");
 export interface ProjectSnapshot {
   root: string;
   name: string;
-  contentDir: string;
+  contentDirs: string[];
   theme: string;
   codeTheme: string;
   imageCaption: string;

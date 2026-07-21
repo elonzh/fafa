@@ -1,11 +1,9 @@
-import { type FSWatcher, watch } from "node:fs";
 import { join } from "node:path";
 import { type BuildResult, FaFaService } from "@fafa/application";
 import {
   getFaFaHome,
   loadUserConfig,
   removeAccount,
-  resolveInsideProject,
   resolveWechatCredential,
   toPublicUserConfig,
   upsertAccount,
@@ -22,12 +20,13 @@ import type {
   SaveAccountInput,
 } from "../shared.js";
 import { listContentDocuments, readContentDocument, saveContentDocument } from "./content-library.js";
+import { type ContentProjectWatcher, watchContentProject } from "./content-watcher.js";
 import { DesktopStateStore } from "./desktop-state.js";
 import { resolveDesktopThemeDirectory } from "./theme-directory.js";
 
 let mainWindow: BrowserWindow | undefined;
 let service: FaFaService | undefined;
-let projectWatcher: FSWatcher | undefined;
+let projectWatcher: ContentProjectWatcher | undefined;
 const home = getFaFaHome();
 const desktopState = new DesktopStateStore(join(app.getPath("userData"), "desktop-state.json"));
 const mainMessages = {
@@ -94,7 +93,7 @@ async function contentLibrarySnapshot(
   const articlePaths = publishablePaths ?? (await current.listArticles()).map((article) => article.path);
   return {
     root: current.project.root,
-    contentDir: current.project.config.contentDir,
+    contentDirs: current.project.config.contentDirs,
     documents: await listContentDocuments(current.project, new Set(articlePaths)),
   };
 }
@@ -108,12 +107,9 @@ async function inspectProject(path: string): Promise<ContentLibrarySnapshot> {
   }
 }
 
-function watchProject(current: FaFaService): void {
+async function watchProject(current: FaFaService): Promise<void> {
   projectWatcher?.close();
-  const contentRoot = resolveInsideProject(current.project.root, current.project.config.contentDir);
-  projectWatcher = watch(contentRoot, { recursive: true }, (_event, filename) => {
-    const firstSegment = String(filename ?? "").split(/[\\/]/, 1)[0];
-    if (firstSegment?.startsWith(".")) return;
+  projectWatcher = await watchContentProject(current.project, () => {
     mainWindow?.webContents.send("project:changed");
   });
 }
@@ -175,7 +171,7 @@ function registerIpc(): void {
     const next = await FaFaService.open(path);
     service?.close();
     service = next;
-    watchProject(next);
+    await watchProject(next);
     const result = await snapshot(next);
     await desktopState.rememberProject(next.project.root);
     return result;

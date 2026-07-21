@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type ArticleMetadata, FaFaError, IMAGE_CAPTION_MODES, type ImageCaptionMode } from "@fafa/domain";
 import matter from "gray-matter";
+import ignore from "ignore";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 
@@ -12,7 +13,7 @@ const IGNORED_CONTENT_DIRECTORIES = new Set(["node_modules", "dist", "out", "rel
 const projectConfigSchema = z
   .object({
     version: z.literal(1),
-    contentDir: z.string().min(1).default("content"),
+    contentDirs: z.array(z.string().min(1)).min(1).default(["."]),
     defaults: z
       .object({
         theme: z.string().min(1).default("default"),
@@ -78,6 +79,11 @@ export interface LoadedProject {
   root: string;
   configPath: string;
   config: ProjectConfig;
+  contentRoots: string[];
+}
+
+export interface ContentDiscoveryFilter {
+  ignores(inputPath: string, directory?: boolean): boolean;
 }
 
 export interface ArticleSource {
@@ -131,7 +137,12 @@ export async function loadProject(startPath = process.cwd()): Promise<LoadedProj
   if (!result.success) {
     throw configError(`Invalid ${CONFIG_FILENAME}`, { issues: result.error.issues });
   }
-  return { root, configPath, config: result.data };
+  return {
+    root,
+    configPath,
+    config: result.data,
+    contentRoots: await resolveContentRoots(root, result.data.contentDirs),
+  };
 }
 
 export async function createProject(rootPath: string): Promise<LoadedProject> {
@@ -140,14 +151,11 @@ export async function createProject(rootPath: string): Promise<LoadedProject> {
   if (await pathExists(configPath)) {
     throw configError(`${CONFIG_FILENAME} already exists at ${configPath}`);
   }
-  const isObsidianVault = await pathExists(join(root, ".obsidian"));
-  const config = projectConfigSchema.parse({
-    version: 1,
-    ...(isObsidianVault ? { contentDir: "." } : {}),
-  });
-  await mkdir(join(root, config.contentDir), { recursive: true });
-  await writeFile(configPath, stringify(config), "utf8");
-  return { root, configPath, config };
+  const config = projectConfigSchema.parse({ version: 1 });
+  await mkdir(root, { recursive: true });
+  const { contentDirs: _contentDirs, ...storedConfig } = config;
+  await writeFile(configPath, stringify(storedConfig), "utf8");
+  return { root, configPath, config, contentRoots: [root] };
 }
 
 export async function setProjectDefaultTheme(startPath: string, theme: string): Promise<LoadedProject> {
@@ -201,6 +209,90 @@ export function resolveInsideProject(projectRoot: string, candidate: string): st
   return resolved;
 }
 
+function pathIsInside(root: string, candidate: string): boolean {
+  const path = relative(resolve(root), resolve(candidate));
+  return path === "" || (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`));
+}
+
+async function resolveContentRoots(projectRoot: string, contentDirs: readonly string[]): Promise<string[]> {
+  const contentRoots = contentDirs.map((contentDirectory) => {
+    if (isAbsolute(contentDirectory)) {
+      throw configError(`Content directory must be relative to the project root: ${contentDirectory}`, {
+        contentDirectory,
+      });
+    }
+    return resolveInsideProject(projectRoot, contentDirectory);
+  });
+
+  for (let leftIndex = 0; leftIndex < contentRoots.length; leftIndex += 1) {
+    for (let rightIndex = leftIndex + 1; rightIndex < contentRoots.length; rightIndex += 1) {
+      const left = contentRoots[leftIndex];
+      const right = contentRoots[rightIndex];
+      if (!left || !right) continue;
+      if (left === right) {
+        throw configError("Content directories must be unique", {
+          contentDirs: [contentDirs[leftIndex], contentDirs[rightIndex]],
+        });
+      }
+      if (pathIsInside(left, right) || pathIsInside(right, left)) {
+        throw configError("Content directories must not contain one another", {
+          contentDirs: [contentDirs[leftIndex], contentDirs[rightIndex]],
+        });
+      }
+    }
+  }
+
+  await Promise.all(
+    contentRoots.map(async (contentRoot, index) => {
+      try {
+        if (!(await stat(contentRoot)).isDirectory()) {
+          throw configError(`Content directory is not a directory: ${contentDirs[index]}`, {
+            contentDirectory: contentDirs[index],
+          });
+        }
+      } catch (error) {
+        if (error instanceof FaFaError) throw error;
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+          throw configError(`Content directory does not exist: ${contentDirs[index]}`, {
+            contentDirectory: contentDirs[index],
+          });
+        }
+        throw error;
+      }
+    }),
+  );
+  return contentRoots;
+}
+
+export function isInsideContentDirectories(project: LoadedProject, candidate: string): boolean {
+  return project.contentRoots.some((contentRoot) => pathIsInside(contentRoot, candidate));
+}
+
+function portableProjectPath(inputPath: string): string {
+  return inputPath.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/$/, "");
+}
+
+export async function createContentDiscoveryFilter(projectRoot: string): Promise<ContentDiscoveryFilter> {
+  let rules = "";
+  try {
+    rules = await readFile(join(projectRoot, ".gitignore"), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const matcher = ignore().add(rules);
+  return {
+    ignores(inputPath, directory = false): boolean {
+      const portable = portableProjectPath(inputPath);
+      if (!portable) return false;
+      const segments = portable.split("/");
+      if (segments.some((segment) => segment.startsWith(".") || IGNORED_CONTENT_DIRECTORIES.has(segment))) {
+        return true;
+      }
+      return matcher.ignores(directory ? `${portable}/` : portable);
+    },
+  };
+}
+
 function articleSource(project: LoadedProject, sourcePath: string): ArticleSource {
   const relativeSource = relative(project.root, sourcePath);
   return {
@@ -211,14 +303,15 @@ function articleSource(project: LoadedProject, sourcePath: string): ArticleSourc
 }
 
 export async function discoverArticles(project: LoadedProject): Promise<ArticleSource[]> {
-  const contentRoot = resolveInsideProject(project.root, project.config.contentDir);
   const found: ArticleSource[] = [];
+  const filter = await createContentDiscoveryFilter(project.root);
 
   async function walk(directory: string): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith(".md") || entry.name.startsWith(".")) continue;
       const sourcePath = join(directory, entry.name);
+      if (filter.ignores(relative(project.root, sourcePath))) continue;
       const frontmatter = matter(await readFile(sourcePath, "utf8")).data as Record<string, unknown>;
       if (typeof frontmatter.title === "string" && frontmatter.title.trim()) {
         found.push(articleSource(project, sourcePath));
@@ -230,24 +323,22 @@ export async function discoverArticles(project: LoadedProject): Promise<ArticleS
           (entry) =>
             entry.isDirectory() &&
             !entry.name.startsWith(".") &&
-            !IGNORED_CONTENT_DIRECTORIES.has(entry.name),
+            !filter.ignores(relative(project.root, join(directory, entry.name)), true),
         )
         .map((entry) => walk(join(directory, entry.name))),
     );
   }
 
-  if (await pathExists(contentRoot)) await walk(contentRoot);
+  await Promise.all(project.contentRoots.map((contentRoot) => walk(contentRoot)));
   return found.sort((left, right) => left.sourcePath.localeCompare(right.sourcePath));
 }
 
 export async function resolveArticleSource(project: LoadedProject, input: string): Promise<ArticleSource> {
   const candidate = isAbsolute(input) ? resolve(input) : resolve(project.root, input);
   resolveInsideProject(project.root, candidate);
-  const contentRoot = resolveInsideProject(project.root, project.config.contentDir);
   const sourcePath = candidate;
-  const normalizedContentRoot = `${resolve(contentRoot)}${sep}`;
-  if (sourcePath !== contentRoot && !resolve(sourcePath).startsWith(normalizedContentRoot)) {
-    throw configError(`Article is outside contentDir: ${input}`);
+  if (!isInsideContentDirectories(project, sourcePath)) {
+    throw configError(`Article is outside contentDirs: ${input}`);
   }
   if (
     !(await pathExists(sourcePath)) ||

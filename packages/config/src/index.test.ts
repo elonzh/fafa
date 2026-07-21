@@ -9,6 +9,7 @@ import {
   loadProject,
   loadUserConfig,
   parseArticleMetadata,
+  resolveArticleSource,
   resolveInsideProject,
   resolveWechatCredential,
   saveUserConfig,
@@ -25,8 +26,10 @@ describe("project configuration", () => {
     const created = await createProject(root);
     const loaded = await loadProject(root);
     expect(loaded.config).toEqual(created.config);
+    expect(loaded.config.contentDirs).toEqual(["."]);
+    expect(loaded.contentRoots).toEqual([root]);
     const projectConfig = await readFile(join(root, "fafa.config.yaml"), "utf8");
-    expect(projectConfig).toContain("contentDir: content");
+    expect(projectConfig).not.toContain("contentDir");
     expect(projectConfig).toContain("codeTheme: github-light");
     expect(projectConfig).toContain("imageCaption: none");
     expect(projectConfig).not.toContain("state");
@@ -36,7 +39,7 @@ describe("project configuration", () => {
     const root = await mkdtemp(join(tmpdir(), "fafa-config-state-"));
     await writeFile(
       join(root, "fafa.config.yaml"),
-      "version: 1\ncontentDir: content\ndefaults:\n  theme: default\nstateFile: custom.json\n",
+      "version: 1\ndefaults:\n  theme: default\nstateFile: custom.json\n",
     );
 
     await expect(loadProject(root)).rejects.toThrow("Invalid fafa.config.yaml");
@@ -72,16 +75,59 @@ describe("project configuration", () => {
     expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("imageCaption: alt-first");
   });
 
-  it("uses an existing Obsidian vault as the content root and discovers publishable notes", async () => {
+  it("uses the configuration directory as the default content root", async () => {
     const root = await mkdtemp(join(tmpdir(), "fafa-vault-"));
     await mkdir(join(root, ".obsidian"));
     const project = await createProject(root);
     await writeFile(join(root, "普通笔记.md"), "# 不发布\n");
     await writeFile(join(root, "公众号文章.md"), "---\nid: vault-post\ntitle: 公众号文章\n---\n# 正文\n");
-    expect(project.config.contentDir).toBe(".");
+    expect(project.config.contentDirs).toEqual(["."]);
     await expect(discoverArticles(project)).resolves.toMatchObject([
       { inputPath: "公众号文章.md", sourcePath: join(root, "公众号文章.md") },
     ]);
+  });
+
+  it("recursively discovers multiple roots using the root gitignore", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-config-multi-root-"));
+    await mkdir(join(root, "articles", "nested"), { recursive: true });
+    await mkdir(join(root, "notes", "private"), { recursive: true });
+    await writeFile(join(root, "fafa.config.yaml"), "version: 1\ncontentDirs:\n  - articles\n  - notes\n");
+    await writeFile(join(root, ".gitignore"), "notes/private/\n*.draft.md\n!important.draft.md\n");
+    await writeFile(join(root, "articles", "nested", "published.md"), "---\ntitle: Published\n---\n");
+    await writeFile(join(root, "articles", "ignored.draft.md"), "---\ntitle: Ignored\n---\n");
+    await writeFile(join(root, "articles", "important.draft.md"), "---\ntitle: Important\n---\n");
+    await writeFile(join(root, "notes", "private", "secret.md"), "---\ntitle: Secret\n---\n");
+
+    const project = await loadProject(root);
+    await expect(discoverArticles(project)).resolves.toMatchObject([
+      { inputPath: "articles/important.draft.md" },
+      { inputPath: "articles/nested/published.md" },
+    ]);
+    await expect(resolveArticleSource(project, "articles/ignored.draft.md")).resolves.toMatchObject({
+      inputPath: "articles/ignored.draft.md",
+    });
+  });
+
+  it.each([
+    ["legacy field", "version: 1\ncontentDir: content\n"],
+    ["empty array", "version: 1\ncontentDirs: []\n"],
+    ["absolute path", "version: 1\ncontentDirs: [/tmp]\n"],
+    ["project escape", "version: 1\ncontentDirs: [../outside]\n"],
+    ["missing directory", "version: 1\ncontentDirs: [missing]\n"],
+    ["duplicate directory", "version: 1\ncontentDirs: [notes, ./notes]\n"],
+    ["nested directories", "version: 1\ncontentDirs: [notes, notes/public]\n"],
+  ])("rejects %s", async (_label, yaml) => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-config-invalid-root-"));
+    await mkdir(join(root, "notes", "public"), { recursive: true });
+    await writeFile(join(root, "fafa.config.yaml"), yaml);
+    await expect(loadProject(root)).rejects.toMatchObject({ code: "CONFIG_INVALID" });
+  });
+
+  it("rejects a file configured as a content directory", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-config-file-root-"));
+    await writeFile(join(root, "article.md"), "# Not a directory\n");
+    await writeFile(join(root, "fafa.config.yaml"), "version: 1\ncontentDirs: [article.md]\n");
+    await expect(loadProject(root)).rejects.toMatchObject({ code: "CONFIG_INVALID" });
   });
 
   it("rejects paths outside the project", () => {

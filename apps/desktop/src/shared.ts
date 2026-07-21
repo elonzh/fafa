@@ -13,7 +13,7 @@ export interface DesktopBuild {
 
 export interface ContentLibrarySnapshot {
   root: string;
-  contentDir: string;
+  contentDirs: string[];
   documents: ContentDocument[];
 }
 

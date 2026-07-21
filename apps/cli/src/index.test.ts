@@ -34,11 +34,12 @@ async function projectFixture(): Promise<{ root: string }> {
   const init = capture();
   expect(await runCli([process.execPath, "fafa", "--json", "init", root], init.io)).toBe(0);
   expect(JSON.parse(init.stdout.join(""))).toMatchObject({ ok: true, command: "init" });
+  expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).not.toContain("contentDir");
 
-  const contentDir = join(root, "content");
-  const sourcePath = join(contentDir, "hello.md");
-  await mkdir(join(contentDir, "hello"), { recursive: true });
-  await writeFile(join(contentDir, "hello", "cover.png"), TINY_PNG);
+  const contentRoot = join(root, "content");
+  const sourcePath = join(contentRoot, "hello.md");
+  await mkdir(join(contentRoot, "hello"), { recursive: true });
+  await writeFile(join(contentRoot, "hello", "cover.png"), TINY_PNG);
   await writeFile(
     sourcePath,
     "---\nid: hello\ntitle: Hello\ncomments:\n  open: false\n  fansOnly: false\n---\n# Hello\n\n![cover](hello/cover.png)\n",
@@ -47,6 +48,24 @@ async function projectFixture(): Promise<{ root: string }> {
 }
 
 describe("fafa CLI", () => {
+  it("lists publishable Markdown from multiple recursive content roots", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-cli-multi-root-"));
+    temporaryDirectories.push(root);
+    await mkdir(join(root, "articles", "nested"), { recursive: true });
+    await mkdir(join(root, "notes"), { recursive: true });
+    await writeFile(join(root, "fafa.config.yaml"), "version: 1\ncontentDirs:\n  - articles\n  - notes\n");
+    await writeFile(join(root, "articles", "nested", "a.md"), "---\ntitle: A\n---\n");
+    await writeFile(join(root, "notes", "b.md"), "---\ntitle: B\n---\n");
+    const command = capture();
+
+    expect(
+      await runCli([process.execPath, "fafa", "--project", root, "--json", "articles"], command.io),
+    ).toBe(0);
+    expect(
+      JSON.parse(command.stdout.join("")).data.articles.map(({ path }: { path: string }) => path),
+    ).toEqual(["articles/nested/a.md", "notes/b.md"]);
+  });
+
   it("lists preset themes and sets a project preset", async () => {
     const { root } = await projectFixture();
     const list = capture();

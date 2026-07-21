@@ -1,5 +1,6 @@
 version: 1
-contentDir: content
+contentDirs:
+  - content
 defaults:
   theme: default
   codeTheme: github-light

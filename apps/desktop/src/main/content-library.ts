@@ -1,19 +1,19 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, relative, resolve, sep } from "node:path";
-import { resolveInsideProject, type LoadedProject } from "@fafa/config";
+import {
+  createContentDiscoveryFilter,
+  isInsideContentDirectories,
+  resolveInsideProject,
+  type LoadedProject,
+} from "@fafa/config";
 import { FaFaError } from "@fafa/domain";
 import type { ContentDocument, SourceDocument } from "../shared.js";
 
-const IGNORED_DIRECTORIES = new Set(["node_modules", "dist", "out", "release", "coverage"]);
 const MAX_MARKDOWN_BYTES = 5 * 1024 * 1024;
 
 function revision(markdown: string): string {
   return createHash("sha256").update(markdown).digest("hex");
-}
-
-function contentRoot(project: LoadedProject): string {
-  return resolveInsideProject(project.root, project.config.contentDir);
 }
 
 function portablePath(project: LoadedProject, path: string): string {
@@ -22,10 +22,8 @@ function portablePath(project: LoadedProject, path: string): string {
 
 async function resolveDocumentPath(project: LoadedProject, input: string): Promise<string> {
   const path = resolveInsideProject(project.root, input);
-  const root = contentRoot(project);
-  const normalizedRoot = `${resolve(root)}${sep}`;
-  if (path !== root && !path.startsWith(normalizedRoot)) {
-    throw new FaFaError("CONFIG_INVALID", `Markdown document is outside contentDir: ${input}`);
+  if (!isInsideContentDirectories(project, path)) {
+    throw new FaFaError("CONFIG_INVALID", `Markdown document is outside contentDirs: ${input}`);
   }
   if (extname(path).toLowerCase() !== ".md") {
     throw new FaFaError("ARTICLE_NOT_FOUND", `Markdown document must use .md: ${input}`);
@@ -53,21 +51,21 @@ export async function listContentDocuments(
   project: LoadedProject,
   publishablePaths: ReadonlySet<string>,
 ): Promise<ContentDocument[]> {
-  const root = contentRoot(project);
   const documents: ContentDocument[] = [];
+  const filter = await createContentDiscoveryFilter(project.root);
 
   async function walk(directory: string): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
     await Promise.all(
       entries.map(async (entry) => {
-        if (entry.name.startsWith(".")) return;
         const path = resolve(directory, entry.name);
+        const inputPath = portablePath(project, path);
         if (entry.isDirectory()) {
-          if (!IGNORED_DIRECTORIES.has(entry.name)) await walk(path);
+          if (!filter.ignores(inputPath, true)) await walk(path);
           return;
         }
         if (!entry.isFile() || extname(entry.name).toLowerCase() !== ".md") return;
-        const inputPath = portablePath(project, path);
+        if (filter.ignores(inputPath)) return;
         documents.push({
           path: inputPath,
           name: basename(entry.name, extname(entry.name)),
@@ -77,11 +75,7 @@ export async function listContentDocuments(
     );
   }
 
-  try {
-    await walk(root);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
+  await Promise.all(project.contentRoots.map((contentRoot) => walk(contentRoot)));
   return documents.sort((left, right) => left.path.localeCompare(right.path));
 }
 

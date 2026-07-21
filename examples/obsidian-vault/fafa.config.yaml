@@ -1,5 +1,4 @@
 version: 1
-contentDir: .
 defaults:
   theme: default
   author: FaFa

@@ -21,6 +21,7 @@
 - Mermaid 围栏代码必须在构建阶段转换为静态图片并进入现有素材哈希与上传流程；SVG 栅格化前必须把 CSS 变量与 `color-mix()` 实体化为静态颜色，最终微信公众号 HTML 不得依赖 Mermaid 运行时脚本或内嵌 SVG。
 - 行内与块级 LaTeX 公式必须在共享渲染层使用受限 MathJax 组件转换为静态 PNG，并进入现有素材哈希与上传流程；不得加载运行时扩展、外部链接或在最终微信公众号 HTML 中保留 MathJax 脚本、字体、LaTeX 源码和内嵌 SVG。
 - 微信公众号正文图片（包括普通配图、Mermaid 和 LaTeX 生成图）必须使用 `/cgi-bin/media/uploadimg`，只缓存返回 URL；只有草稿封面可使用永久素材接口并缓存 `media_id`。不得为了统一接口而把正文图片写入公众号永久素材库。
+- 内容目录由共享配置层的 `contentDirs` 定义；字段缺失时默认使用 `fafa.config.yaml` 所在目录。所有内容目录递归发现 Markdown，并统一遵循根目录 `.gitignore` 过滤自动发现；显式文章和素材路径不受忽略规则阻止。各入口不得自行实现目录边界或忽略规则。
 - 项目状态只写入 `.fafa/`；该目录是运行时数据，必须保持在 Git 忽略范围内。
 - 主题文件和文章素材必须位于项目目录内；继续保留路径越界、危险 URL、原始 HTML 和不兼容微信 CSS 的校验。
 - 第三方依赖版本统一声明在 `pnpm-workspace.yaml` 的 catalog 中；各 workspace 包使用 `catalog:`，内部包使用 `workspace:*`。

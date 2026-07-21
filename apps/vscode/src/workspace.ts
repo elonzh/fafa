@@ -174,7 +174,7 @@ export class FaFaWorkspace implements vscode.Disposable {
         this.withService(root, async (service) => ({
           root,
           name: workspaceFolderName(root),
-          contentDir: service.project.config.contentDir,
+          contentDirs: service.project.config.contentDirs,
           theme: service.project.config.defaults.theme,
           codeTheme: service.project.config.defaults.codeTheme,
           imageCaption: service.project.config.defaults.imageCaption,

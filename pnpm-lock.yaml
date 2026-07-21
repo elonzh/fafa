@@ -69,6 +69,9 @@ catalogs:
     gray-matter:
       specifier: ^4.0.3
       version: 4.0.3
+    ignore:
+      specifier: 7.0.6
+      version: 7.0.6
     juice:
       specifier: ^12.1.1
       version: 12.1.1
@@ -370,6 +373,9 @@ importers:
       gray-matter:
         specifier: 'catalog:'
         version: 4.0.3
+      ignore:
+        specifier: 'catalog:'
+        version: 7.0.6
       yaml:
         specifier: 'catalog:'
         version: 2.9.0

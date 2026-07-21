@@ -18,6 +18,7 @@
   "dependencies": {
     "@fafa/domain": "workspace:*",
     "gray-matter": "catalog:",
+    "ignore": "catalog:",
     "yaml": "catalog:",
     "zod": "catalog:"
   }
