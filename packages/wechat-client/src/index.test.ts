@@ -59,7 +59,31 @@ describe("WechatOfficialAccountClient", () => {
     ]);
   });
 
-  it("uploads images as permanent WeChat material", async () => {
+  it("uploads article images without adding permanent material", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/cgi-bin/token")) return json({ access_token: "token", expires_in: 7200 });
+      if (url.includes("/cgi-bin/media/uploadimg")) {
+        expect(init?.body).toBeInstanceOf(FormData);
+        return json({ url: "http://mmbiz.qpic.cn/article-image-1", errcode: 0, errmsg: "ok" });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const client = new WechatOfficialAccountClient(new MemoryTokenStore(), fetcher);
+
+    await expect(
+      client.uploadArticleImage(credential, {
+        bytes: new Uint8Array([1, 2, 3]),
+        filename: "article.png",
+        mimeType: "image/png",
+      }),
+    ).resolves.toEqual({ url: "https://mmbiz.qpic.cn/article-image-1" });
+    expect(fetcher.mock.calls.some(([input]) => String(input).includes("/material/add_material"))).toBe(
+      false,
+    );
+  });
+
+  it("uploads cover images as permanent WeChat material", async () => {
     const requestBodies: unknown[] = [];
     const fetcher = vi.fn<typeof fetch>(async (input, init) => {
       const url = String(input);

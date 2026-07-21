@@ -46,7 +46,7 @@ export interface AssetUploadRecord {
   hash: string;
   purpose: string;
   transformKey: string;
-  mediaId: string;
+  mediaId?: string;
   url: string;
   createdAt: string;
 }
@@ -125,7 +125,7 @@ function isAssetUploadRecord(value: unknown): value is AssetUploadRecord {
     typeof value.hash === "string" &&
     typeof value.purpose === "string" &&
     typeof value.transformKey === "string" &&
-    typeof value.mediaId === "string" &&
+    isOptionalString(value.mediaId) &&
     typeof value.url === "string" &&
     typeof value.createdAt === "string"
   );
@@ -268,7 +268,8 @@ export class FaFaStateStore {
         candidate.accountId === accountId &&
         candidate.hash === hash &&
         candidate.purpose === purpose &&
-        candidate.transformKey === transformKey,
+        candidate.transformKey === transformKey &&
+        (purpose !== "cover" || typeof candidate.mediaId === "string"),
     );
   }
 
@@ -537,24 +538,32 @@ export class FaFaService {
         );
         const upload =
           cached ??
-          (await this.wechat.uploadPermanentImage(credential, {
-            bytes: asset.bytes,
-            filename: asset.filename,
-            mimeType: asset.mimeType,
-          }));
+          (asset.purpose === "inline"
+            ? await this.wechat.uploadArticleImage(credential, {
+                bytes: asset.bytes,
+                filename: asset.filename,
+                mimeType: asset.mimeType,
+              })
+            : await this.wechat.uploadPermanentImage(credential, {
+                bytes: asset.bytes,
+                filename: asset.filename,
+                mimeType: asset.mimeType,
+              }));
+        const mediaId =
+          "mediaId" in upload && typeof upload.mediaId === "string" ? upload.mediaId : undefined;
         if (!cached) {
           this.state.saveAssetUpload({
             accountId: targetAccountId,
             hash: asset.hash,
             purpose: asset.purpose,
             transformKey: asset.transformKey,
-            mediaId: upload.mediaId,
+            ...(mediaId ? { mediaId } : {}),
             url: upload.url,
             createdAt: new Date().toISOString(),
           });
         }
         if (asset.purpose === "inline") inlineUrls.set(asset.id, upload.url);
-        if (asset.id === build.cover.id) coverMediaId = upload.mediaId;
+        if (asset.id === build.cover.id) coverMediaId = mediaId;
       }
       if (!coverMediaId) throw new FaFaError("DELIVERY_FAILED", "Cover upload produced no media_id");
 

@@ -5,12 +5,13 @@ import {
   type CachedAccessToken,
   type TokenStore,
   WechatApiError,
+  type WechatArticleImageUploadResult,
   type WechatCapabilityProbe,
   type WechatCredential,
   type WechatDraftArticle,
   type WechatDraftClient,
   WechatOfficialAccountClient,
-  type WechatUploadResult,
+  type WechatPermanentImageUploadResult,
 } from "@fafa/wechat-client";
 
 export class JsonTokenStore implements TokenStore {
@@ -63,10 +64,17 @@ export class FaFaWechatClient implements WechatDraftClient {
     return this.call(() => this.client.probeDraftCapability(credential));
   }
 
+  uploadArticleImage(
+    credential: WechatCredential,
+    image: { bytes: Uint8Array; filename: string; mimeType: string },
+  ): Promise<WechatArticleImageUploadResult> {
+    return this.call(() => this.client.uploadArticleImage(credential, image));
+  }
+
   uploadPermanentImage(
     credential: WechatCredential,
     image: { bytes: Uint8Array; filename: string; mimeType: string },
-  ): Promise<WechatUploadResult> {
+  ): Promise<WechatPermanentImageUploadResult> {
     return this.call(() => this.client.uploadPermanentImage(credential, image));
   }
 

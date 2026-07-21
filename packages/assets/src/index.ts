@@ -8,8 +8,11 @@ import { fileTypeFromBuffer } from "file-type";
 import sharp from "sharp";
 
 const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
-const MAX_WECHAT_IMAGE_BYTES = 10 * 1024 * 1024;
-const SUPPORTED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
+const MAX_WECHAT_ARTICLE_IMAGE_BYTES = 1 * 1024 * 1024;
+const MAX_WECHAT_PERMANENT_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_WECHAT_IMAGE_BYTES = MAX_WECHAT_PERMANENT_IMAGE_BYTES;
+const ARTICLE_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png"]);
+const PERMANENT_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 
 function assetError(message: string, details?: Record<string, unknown>): FaFaError {
   return new FaFaError("ASSET_INVALID", message, details);
@@ -103,35 +106,45 @@ function extensionMimeType(filename: string): string | undefined {
 async function normalizeImage(
   input: Uint8Array,
   mimeType: string,
+  purpose: AssetReference["purpose"],
 ): Promise<{ bytes: Uint8Array; mimeType: string; extension: string; transformKey: string }> {
   let bytes = input;
   let outputMimeType = mimeType;
   let extension = mimeType === "image/jpeg" ? ".jpg" : `.${mimeType.split("/")[1] ?? "bin"}`;
   let transformKey = "original";
+  const supportedMimeTypes = purpose === "inline" ? ARTICLE_IMAGE_MIME_TYPES : PERMANENT_IMAGE_MIME_TYPES;
+  const maximumBytes =
+    purpose === "inline" ? MAX_WECHAT_ARTICLE_IMAGE_BYTES : MAX_WECHAT_PERMANENT_IMAGE_BYTES;
 
-  if (!SUPPORTED_MIME_TYPES.has(mimeType)) {
+  if (!supportedMimeTypes.has(mimeType)) {
     bytes = new Uint8Array(await sharp(input).png({ compressionLevel: 9 }).toBuffer());
     outputMimeType = "image/png";
     extension = ".png";
     transformKey = `${mimeType}-to-png`;
   }
 
-  if (bytes.byteLength > MAX_WECHAT_IMAGE_BYTES) {
+  if (bytes.byteLength > maximumBytes) {
     if (outputMimeType === "image/gif") {
       throw assetError("Animated GIF exceeds 10 MiB and cannot be compressed without losing animation");
     }
-    for (const quality of [85, 75, 65, 55]) {
-      const candidate = new Uint8Array(await sharp(bytes).jpeg({ quality, mozjpeg: true }).toBuffer());
+    for (const quality of [85, 75, 65, 55, 45, 35]) {
+      const candidate = new Uint8Array(
+        await sharp(bytes).flatten({ background: "#ffffff" }).jpeg({ quality, mozjpeg: true }).toBuffer(),
+      );
       bytes = candidate;
       outputMimeType = "image/jpeg";
       extension = ".jpg";
       transformKey = `${transformKey}+jpeg-${quality}`;
-      if (bytes.byteLength <= MAX_WECHAT_IMAGE_BYTES) break;
+      if (bytes.byteLength <= maximumBytes) break;
     }
   }
 
-  if (bytes.byteLength > MAX_WECHAT_IMAGE_BYTES) {
-    throw assetError("Image remains larger than 10 MiB after normalization");
+  if (bytes.byteLength > maximumBytes) {
+    throw assetError(
+      purpose === "inline"
+        ? "Article image remains larger than 1 MiB after normalization"
+        : "Permanent image remains larger than 10 MiB after normalization",
+    );
   }
   return { bytes, mimeType: outputMimeType, extension, transformKey };
 }
@@ -151,7 +164,7 @@ export async function resolveAsset(
   if (!mimeType?.startsWith("image/")) {
     throw assetError(`Asset is not a recognized image: ${reference.source}`);
   }
-  const normalized = await normalizeImage(input, mimeType);
+  const normalized = await normalizeImage(input, mimeType, reference.purpose);
   const hash = createHash("sha256").update(normalized.bytes).digest("hex");
   const filenameBase = basename(originalFilename, extname(originalFilename)) || reference.id;
   return {
@@ -172,4 +185,9 @@ export function dataUrl(asset: ResolvedAsset): string {
   return `data:${asset.mimeType};base64,${Buffer.from(asset.bytes).toString("base64")}`;
 }
 
-export { MAX_DOWNLOAD_BYTES, MAX_WECHAT_IMAGE_BYTES };
+export {
+  MAX_DOWNLOAD_BYTES,
+  MAX_WECHAT_ARTICLE_IMAGE_BYTES,
+  MAX_WECHAT_IMAGE_BYTES,
+  MAX_WECHAT_PERMANENT_IMAGE_BYTES,
+};

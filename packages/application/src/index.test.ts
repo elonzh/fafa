@@ -2,7 +2,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProject, upsertAccount } from "@fafa/config";
-import type { WechatCapabilityProbe, WechatDraftClient, WechatUploadResult } from "@fafa/wechat-client";
+import type {
+  WechatArticleImageUploadResult,
+  WechatCapabilityProbe,
+  WechatDraftClient,
+  WechatPermanentImageUploadResult,
+} from "@fafa/wechat-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FaFaService, FaFaStateStore } from "./index.js";
 
@@ -12,10 +17,15 @@ const TINY_PNG = Buffer.from(
 );
 
 class FakeWechatClient implements WechatDraftClient {
+  readonly uploadArticleImage = vi.fn(
+    async (): Promise<WechatArticleImageUploadResult> => ({
+      url: `https://mmbiz.qpic.cn/article-${this.uploadArticleImage.mock.calls.length}`,
+    }),
+  );
   readonly uploadPermanentImage = vi.fn(
-    async (): Promise<WechatUploadResult> => ({
-      mediaId: `asset-${this.uploadPermanentImage.mock.calls.length}`,
-      url: `https://mmbiz.qpic.cn/asset-${this.uploadPermanentImage.mock.calls.length}`,
+    async (): Promise<WechatPermanentImageUploadResult> => ({
+      mediaId: `cover-${this.uploadPermanentImage.mock.calls.length}`,
+      url: `https://mmbiz.qpic.cn/cover-${this.uploadPermanentImage.mock.calls.length}`,
     }),
   );
   readonly createDraft = vi.fn(async (): Promise<string> => "draft-1");
@@ -166,11 +176,12 @@ describe("FaFaService", () => {
 
     const receipt = await service.pushDraft("content/diagram.md", "main");
     expect(receipt.action).toBe("created");
-    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(4);
+    expect(wechat.uploadArticleImage).toHaveBeenCalledTimes(3);
+    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(1);
     expect(wechat.createDraft).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        content: expect.stringContaining("https://mmbiz.qpic.cn/asset-"),
+        content: expect.stringContaining("https://mmbiz.qpic.cn/article-"),
       }),
     );
     service.close();
@@ -214,7 +225,8 @@ describe("FaFaService", () => {
     expect(first.action).toBe("created");
     expect(second.action).toBe("updated");
     expect(otherAccount).toMatchObject({ accountId: "second", action: "created" });
-    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(4);
+    expect(wechat.uploadArticleImage).toHaveBeenCalledTimes(2);
+    expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(2);
     expect(wechat.createDraft).toHaveBeenCalledTimes(2);
     expect(wechat.updateDraft).toHaveBeenCalledTimes(1);
     expect(service.state.listOperations()).toHaveLength(3);
@@ -261,13 +273,37 @@ describe("FaFaStateStore", () => {
         hash: "asset-hash",
         purpose: "inline",
         transformKey: "original",
-        mediaId: "asset-media",
         url: "https://mmbiz.qpic.cn/image",
         createdAt: "2026-07-15T00:00:00.000Z",
       });
       expect(state.getAssetUpload("main", "asset-hash", "inline", "original")?.url).toContain("qpic");
     } finally {
       state.close();
+    }
+  });
+
+  it("reloads article image URL mappings without permanent media IDs", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-state-"));
+    temporaryDirectories.push(root);
+    const path = join(root, "state.json");
+    const first = new FaFaStateStore(path);
+    first.saveAssetUpload({
+      accountId: "main",
+      hash: "article-image-hash",
+      purpose: "inline",
+      transformKey: "original",
+      url: "https://mmbiz.qpic.cn/article-image",
+      createdAt: "2026-07-15T00:00:00.000Z",
+    });
+    first.close();
+
+    const reloaded = new FaFaStateStore(path);
+    try {
+      expect(reloaded.getAssetUpload("main", "article-image-hash", "inline", "original")).toMatchObject({
+        url: "https://mmbiz.qpic.cn/article-image",
+      });
+    } finally {
+      reloaded.close();
     }
   });
 });

@@ -25,9 +25,12 @@ export interface WechatDraftArticle {
   onlyFansCanComment: boolean;
 }
 
-export interface WechatUploadResult {
-  mediaId: string;
+export interface WechatArticleImageUploadResult {
   url: string;
+}
+
+export interface WechatPermanentImageUploadResult extends WechatArticleImageUploadResult {
+  mediaId: string;
 }
 
 export interface WechatCapabilityProbe {
@@ -38,10 +41,14 @@ export interface WechatCapabilityProbe {
 
 export interface WechatDraftClient {
   probeDraftCapability(credential: WechatCredential): Promise<WechatCapabilityProbe>;
+  uploadArticleImage(
+    credential: WechatCredential,
+    image: { bytes: Uint8Array; filename: string; mimeType: string },
+  ): Promise<WechatArticleImageUploadResult>;
   uploadPermanentImage(
     credential: WechatCredential,
     image: { bytes: Uint8Array; filename: string; mimeType: string },
-  ): Promise<WechatUploadResult>;
+  ): Promise<WechatPermanentImageUploadResult>;
   createDraft(credential: WechatCredential, article: WechatDraftArticle): Promise<string>;
   updateDraft(credential: WechatCredential, mediaId: string, article: WechatDraftArticle): Promise<void>;
 }
@@ -194,10 +201,32 @@ export class WechatOfficialAccountClient implements WechatDraftClient {
     return { ok: true, draftApi: true, checkedAt: new Date().toISOString() };
   }
 
+  async uploadArticleImage(
+    credential: WechatCredential,
+    image: { bytes: Uint8Array; filename: string; mimeType: string },
+  ): Promise<WechatArticleImageUploadResult> {
+    const url = await this.endpoint("/cgi-bin/media/uploadimg", credential);
+    const form = new FormData();
+    const blobBytes = new Uint8Array(image.bytes.byteLength);
+    blobBytes.set(image.bytes);
+    form.set("media", new Blob([blobBytes.buffer], { type: image.mimeType }), image.filename);
+    const response = (await readJson(
+      await this.fetcher(url, { method: "POST", body: form }),
+      "article image upload",
+    )) as WechatErrorResponse & { url?: string };
+    assertWechatSuccess("article image upload", response);
+    if (!response.url) {
+      throw new WechatApiError("WeChat article image upload response has no URL", {
+        action: "article image upload",
+      });
+    }
+    return { url: normalizeWechatImageUrl(response.url) };
+  }
+
   async uploadPermanentImage(
     credential: WechatCredential,
     image: { bytes: Uint8Array; filename: string; mimeType: string },
-  ): Promise<WechatUploadResult> {
+  ): Promise<WechatPermanentImageUploadResult> {
     const url = await this.endpoint("/cgi-bin/material/add_material", credential);
     url.searchParams.set("type", "image");
     const form = new FormData();
