@@ -1,0 +1,36 @@
+:root {
+  --vp-c-brand-1: #0f766e;
+  --vp-c-brand-2: #0d9488;
+  --vp-c-brand-3: #14b8a6;
+  --vp-c-brand-soft: rgb(20 184 166 / 14%);
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #0f766e 15%, #2563eb 85%);
+  --vp-home-hero-image-background-image: radial-gradient(circle, rgb(20 184 166 / 24%), transparent 66%);
+  --vp-home-hero-image-filter: blur(42px);
+}
+
+.VPHomeHero .image-src {
+  width: min(240px, 52vw);
+  height: min(240px, 52vw);
+}
+
+.VPFeature {
+  border-color: var(--vp-c-divider);
+  background: color-mix(in srgb, var(--vp-c-bg-soft) 90%, var(--vp-c-brand-soft));
+}
+
+.VPButton.brand {
+  border-color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-1);
+}
+
+.VPButton.brand:hover {
+  border-color: var(--vp-c-brand-2);
+  background: var(--vp-c-brand-2);
+}
+
+@media (width <= 640px) {
+  .VPHomeHero .image {
+    margin-top: 12px;
+  }
+}

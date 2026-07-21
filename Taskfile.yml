@@ -13,6 +13,16 @@ tasks:
     cmds:
       - pnpm --filter @fafa/cli... build
 
+  docs:dev:
+    desc: 启动 FaFa 文档站点本地开发服务器
+    cmds:
+      - pnpm --filter @fafa/docs dev
+
+  docs:verify:
+    desc: 构建并验证 FaFa 中英文文档站点
+    cmds:
+      - pnpm --filter @fafa/docs verify
+
   desktop:build:
     desc: 构建 FaFa GUI、内置 CLI 及其 workspace 依赖
     cmds:
