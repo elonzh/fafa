@@ -130,6 +130,10 @@ export async function validateReleaseRepository(repositoryRoot) {
     join(repositoryRoot, "apps/desktop/scripts/verify-package.mjs"),
     "utf8",
   );
+  const vscodeVerifier = await readFile(
+    join(repositoryRoot, "apps/vscode/scripts/verify-package.mjs"),
+    "utf8",
+  );
   requireCondition(errors, cliSource.includes("cliManifest.version"), "CLI 版本必须来自自身 manifest");
   requireCondition(errors, !cliSource.includes('.version("0.1.0")'), "CLI 不得硬编码版本");
   requireCondition(
@@ -138,6 +142,16 @@ export async function validateReleaseRepository(repositoryRoot) {
     "桌面验证器必须读取 manifest 版本",
   );
   requireCondition(errors, !desktopVerifier.includes('!== "0.1.0"'), "桌面验证器不得硬编码版本");
+  requireCondition(
+    errors,
+    vscodeVerifier.includes("pathToFileURL(mathJaxRoot).href"),
+    "VSIX MathJax 验证器必须把本地目录转换为 file URL",
+  );
+  requireCondition(
+    errors,
+    !vscodeVerifier.includes("paths: { mathjax: mathJaxRoot }"),
+    "VSIX MathJax 验证器不得把 Windows 本地路径当作 URL",
+  );
   for (const script of ["package:mac", "dist:mac"]) {
     requireCondition(
       errors,

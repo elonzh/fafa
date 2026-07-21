@@ -35,6 +35,7 @@
 - 使用 Node.js 22、pnpm 11 和仓库已有的 Taskfile/Oxc/Vitest/Tsup 工具链。
 - 常规改动至少运行受影响包的类型检查和测试；交付前运行 `pnpm check`。
 - 全新 checkout 中不得依赖本地残留的 `dist/` 或 `out/`；全库测试、VSIX 和桌面打包必须先按 workspace 依赖顺序构建内部包。
+- 跨平台打包与验证脚本不得把文件系统绝对路径直接交给 URL/ESM 加载器；需要加载本地资源时使用标准 `file:` URL，并在 Windows runner 验证。
 - 修改桌面发行能力后运行 `task desktop:verify`；修改 VS Code 扩展或打包内容后运行 `task vscode:verify`。
 - 安装 Git 钩子使用 `prek install`，全库手动检查使用 `prek run --all-files`。
 - 测试不得访问真实公众号，除非用户明确要求运行已隔离的远端集成测试并提供所需环境。

@@ -101,11 +101,12 @@ try {
   await execFileAsync(process.execPath, ["-e", script, join(extension, "node_modules", "sharp")]);
   const formulaScript = [
     "const mathJaxRoot = process.argv[1];",
+    "const { pathToFileURL } = require('node:url');",
     "const MathJaxPackage = require(mathJaxRoot);",
     "const sharp = require(process.argv[2]);",
     "MathJaxPackage.init({",
     "  loader: {",
-    "    paths: { mathjax: mathJaxRoot },",
+    "    paths: { mathjax: pathToFileURL(mathJaxRoot).href },",
     "    load: ['input/tex-base', '[tex]/ams', '[tex]/newcommand', 'output/svg'],",
     "  },",
     "  tex: { packages: ['base', 'ams', 'newcommand'] },",
