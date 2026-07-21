@@ -12,11 +12,37 @@ const chineseTheme: DefaultTheme.Config = {
   nav: [
     { text: "指南", link: "/guide/getting-started" },
     { text: "参考", link: "/reference/configuration" },
+    { text: "维护", link: "/maintainers/releasing" },
     { text: "English", link: "/en/" },
   ],
   sidebar: {
-    "/guide/": [{ text: "使用指南", items: [{ text: "快速开始", link: "/guide/getting-started" }] }],
-    "/reference/": [{ text: "参考手册", items: [{ text: "项目配置", link: "/reference/configuration" }] }],
+    "/guide/": [
+      {
+        text: "使用指南",
+        items: [
+          { text: "快速开始", link: "/guide/getting-started" },
+          { text: "安装", link: "/guide/installation" },
+          { text: "内容目录", link: "/guide/content-library" },
+          { text: "Markdown", link: "/guide/markdown" },
+          { text: "Obsidian", link: "/guide/obsidian" },
+          { text: "桌面端", link: "/guide/desktop" },
+          { text: "VS Code", link: "/guide/vscode" },
+        ],
+      },
+    ],
+    "/reference/": [
+      {
+        text: "参考手册",
+        items: [
+          { text: "项目配置", link: "/reference/configuration" },
+          { text: "Front matter", link: "/reference/frontmatter" },
+          { text: "CLI", link: "/reference/cli" },
+          { text: "主题", link: "/reference/themes" },
+          { text: "故障排查", link: "/reference/troubleshooting" },
+        ],
+      },
+    ],
+    "/maintainers/": [{ text: "维护者", items: [{ text: "发布流程", link: "/maintainers/releasing" }] }],
   },
   editLink: {
     pattern: "https://github.com/elonzh/fafa/edit/main/apps/docs/:path",
@@ -50,14 +76,38 @@ const englishTheme: DefaultTheme.Config = {
   nav: [
     { text: "Guide", link: "/en/guide/getting-started" },
     { text: "Reference", link: "/en/reference/configuration" },
+    { text: "Maintainers", link: "/en/maintainers/releasing" },
     { text: "简体中文", link: "/" },
   ],
   sidebar: {
     "/en/guide/": [
-      { text: "Guide", items: [{ text: "Getting started", link: "/en/guide/getting-started" }] },
+      {
+        text: "Guide",
+        items: [
+          { text: "Getting started", link: "/en/guide/getting-started" },
+          { text: "Installation", link: "/en/guide/installation" },
+          { text: "Content directories", link: "/en/guide/content-library" },
+          { text: "Markdown", link: "/en/guide/markdown" },
+          { text: "Obsidian", link: "/en/guide/obsidian" },
+          { text: "Desktop", link: "/en/guide/desktop" },
+          { text: "VS Code", link: "/en/guide/vscode" },
+        ],
+      },
     ],
     "/en/reference/": [
-      { text: "Reference", items: [{ text: "Configuration", link: "/en/reference/configuration" }] },
+      {
+        text: "Reference",
+        items: [
+          { text: "Configuration", link: "/en/reference/configuration" },
+          { text: "Front matter", link: "/en/reference/frontmatter" },
+          { text: "CLI", link: "/en/reference/cli" },
+          { text: "Themes", link: "/en/reference/themes" },
+          { text: "Troubleshooting", link: "/en/reference/troubleshooting" },
+        ],
+      },
+    ],
+    "/en/maintainers/": [
+      { text: "Maintainers", items: [{ text: "Releasing", link: "/en/maintainers/releasing" }] },
     ],
   },
   editLink: {

@@ -1,0 +1,42 @@
+# 快速开始
+
+FaFa 把 Markdown、front matter 和本地图片作为权威来源，生成微信兼容 HTML，并只向微信公众号草稿箱写入内容。正式发布仍须在公众号后台人工完成。
+
+## 准备一个项目
+
+安装 Node.js 22、pnpm 11 与仓库依赖后，初始化项目：
+
+```sh
+fafa init ./my-content
+cd my-content
+```
+
+也可以直接使用仓库示例：
+
+```sh
+pnpm fafa --project examples/getting-started articles
+```
+
+项目由 `fafa.config.yaml` 定义。省略 `contentDirs` 时，配置文件所在目录就是内容目录；FaFa 会递归发现具有 `title` front matter 的 Markdown。
+
+## 校验与预览
+
+```sh
+fafa --project . check article.md
+fafa --project . render article.md
+```
+
+`check` 完全离线。`render` 默认把包含内联图片的 HTML 写到 `.fafa/previews/`。Shiki、Mermaid、LaTeX、图片图注和主题都在共享构建层处理，因此 CLI、桌面端和 VS Code 得到相同结果。
+
+## 投递草稿
+
+先配置账号，再执行无副作用预检：
+
+```sh
+fafa account add --id main --name 主账号 --app-id wx123 --app-secret-env WECHAT_APP_SECRET
+fafa --project . draft push article.md --account main --dry-run
+```
+
+确认预检中的文章、账号、上传数量和动作后，移除 `--dry-run`。真实 `draft push` 仍会要求明确确认；FaFa 只创建或更新草稿，不提供公众号正式发布命令。
+
+下一步可阅读[内容目录](/guide/content-library)、[Markdown 能力](/guide/markdown)或[项目配置](/reference/configuration)。

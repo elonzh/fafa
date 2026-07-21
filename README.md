@@ -6,6 +6,8 @@
 
 > 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
 
+完整的安装、写作、配置和维护说明见[发发文档站点](https://elonzh.github.io/fafa/)，英文文档位于 [/en/](https://elonzh.github.io/fafa/en/)。
+
 ## 当前能力
 
 - 从一个或多个内容目录递归发现 front matter 声明文章标题的普通 Markdown 笔记，并遵循项目根目录 `.gitignore`。
