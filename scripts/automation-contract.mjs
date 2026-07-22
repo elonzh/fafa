@@ -120,6 +120,7 @@ export function validateAutomationDocuments({ ci, docs, dependabot }) {
     docsBuild.includes("actions/upload-pages-artifact@v4"),
     "文档构建缺少 upload-pages-artifact@v4",
   );
+  requireCondition(errors, docsBuild.includes("apps/docs/build"), "文档构建必须上传 Docusaurus build 目录");
   const deploy = record(docsJobs.deploy);
   const deployPermissions = record(deploy.permissions);
   requireCondition(

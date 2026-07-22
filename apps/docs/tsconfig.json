@@ -1,12 +1,8 @@
 {
+  "extends": "@docusaurus/tsconfig",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "strict": true,
-    "skipLibCheck": true,
-    "noEmit": true,
-    "types": ["node"]
+    "baseUrl": ".",
+    "noEmit": true
   },
-  "include": [".vitepress/**/*.ts"]
+  "include": ["docusaurus.config.ts", "sidebars.ts", "src/**/*"]
 }

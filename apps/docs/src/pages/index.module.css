@@ -1,0 +1,121 @@
+.hero {
+  overflow: hidden;
+  padding: 6rem 0 5rem;
+  background:
+    radial-gradient(circle at 84% 20%, rgb(37 99 235 / 20%), transparent 30rem),
+    radial-gradient(circle at 16% 80%, rgb(20 184 166 / 18%), transparent 28rem),
+    linear-gradient(145deg, var(--ifm-background-color), var(--ifm-background-surface-color));
+}
+
+.heroInner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(15rem, 0.65fr);
+  gap: 4rem;
+  align-items: center;
+}
+
+.heroCopy {
+  max-width: 48rem;
+}
+
+.eyebrow {
+  margin: 0 0 0.8rem;
+  color: var(--ifm-color-primary);
+  font-size: 1rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin-bottom: 1.3rem;
+  font-size: clamp(2.65rem, 7vw, 5.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  background: linear-gradient(120deg, #0f766e 12%, #2563eb 88%);
+  background-clip: text;
+  color: transparent;
+}
+
+.tagline {
+  max-width: 42rem;
+  margin: 0;
+  color: var(--ifm-color-emphasis-700);
+  font-size: clamp(1.08rem, 2vw, 1.28rem);
+  line-height: 1.75;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  margin-top: 2rem;
+}
+
+.logoFrame {
+  display: grid;
+  width: min(19rem, 100%);
+  aspect-ratio: 1;
+  place-items: center;
+  justify-self: center;
+  border: 1px solid rgb(15 118 110 / 18%);
+  border-radius: 32%;
+  background: rgb(255 255 255 / 56%);
+  box-shadow: 0 2rem 6rem rgb(15 118 110 / 18%);
+  backdrop-filter: blur(1.2rem);
+}
+
+[data-theme="dark"] .logoFrame {
+  background: rgb(16 42 42 / 62%);
+}
+
+.logo {
+  width: 68%;
+  filter: drop-shadow(0 1.2rem 2rem rgb(15 118 110 / 18%));
+}
+
+.features {
+  padding: 5rem 0 6rem;
+}
+
+.featureGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.featureCard {
+  padding: 1.7rem;
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--ifm-background-surface-color) 92%, var(--ifm-color-primary) 8%);
+}
+
+.featureCard h2 {
+  font-size: 1.15rem;
+}
+
+.featureCard p {
+  margin: 0;
+  color: var(--ifm-color-emphasis-700);
+  line-height: 1.75;
+}
+
+@media (width <= 760px) {
+  .hero {
+    padding: 4rem 0 3.5rem;
+  }
+
+  .heroInner {
+    grid-template-columns: 1fr;
+    gap: 3rem;
+  }
+
+  .logoFrame {
+    width: min(14rem, 64vw);
+  }
+
+  .featureGrid {
+    grid-template-columns: 1fr;
+  }
+}

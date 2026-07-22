@@ -1,0 +1,18 @@
+{
+  "version.label": {
+    "message": "Current",
+    "description": "The label for version current"
+  },
+  "sidebar.docsSidebar.category.使用指南": {
+    "message": "Guide",
+    "description": "The label for category '使用指南' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.参考手册": {
+    "message": "Reference",
+    "description": "The label for category '参考手册' in sidebar 'docsSidebar'"
+  },
+  "sidebar.docsSidebar.category.维护者": {
+    "message": "Maintainers",
+    "description": "The label for category '维护者' in sidebar 'docsSidebar'"
+  }
+}

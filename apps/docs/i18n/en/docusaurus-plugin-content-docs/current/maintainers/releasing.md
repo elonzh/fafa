@@ -26,3 +26,14 @@ The authoritative set contains eight artifacts: one DMG and ZIP for each Mac arc
 For a transient network, runner or notarization failure, manually run the release workflow with the existing tag. Recovery accepts only an existing draft Release and rebuilds assets with overwrite semantics. It refuses to alter a public Release. Missing Apple secrets or failed signing keeps the Release in draft; an ad-hoc signed app is never public.
 
 Validate the repository contract locally with `task release:verify`.
+
+## Documentation site
+
+The public site runs entirely on Docusaurus. Chinese sources live in `apps/docs/docs`; English translations live in `apps/docs/i18n/en/docusaurus-plugin-content-docs/current`. After changing either locale, run:
+
+```sh
+task docs:verify
+FAFA_DOCS_BASE=/fafa/ task docs:verify
+```
+
+The second command reproduces the GitHub Pages subpath build. Verification covers all 28 localized pages, internal links, the local search index and isolation from private engineering records. `apps/docs/build` is deploy-only output and must not be committed.

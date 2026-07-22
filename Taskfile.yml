@@ -14,12 +14,12 @@ tasks:
       - pnpm --filter @fafa/cli... build
 
   docs:dev:
-    desc: 启动 FaFa 文档站点本地开发服务器
+    desc: 启动 FaFa Docusaurus 文档站点本地开发服务器
     cmds:
       - pnpm --filter @fafa/docs dev
 
   docs:verify:
-    desc: 构建并验证 FaFa 中英文文档站点
+    desc: 构建并验证 FaFa Docusaurus 中英文文档站点
     cmds:
       - pnpm --filter @fafa/docs verify
 

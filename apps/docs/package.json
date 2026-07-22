@@ -3,19 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "description": "FaFa public documentation site",
-  "type": "module",
   "scripts": {
-    "dev": "vitepress dev",
-    "build": "vitepress build",
-    "preview": "vitepress preview",
+    "dev": "docusaurus start",
+    "build": "docusaurus build",
+    "preview": "docusaurus serve",
+    "write-translations": "docusaurus write-translations --locale en",
     "typecheck": "tsc --noEmit",
     "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
-    "vitepress": "catalog:",
-    "vue": "catalog:"
+    "@docusaurus/core": "catalog:",
+    "@docusaurus/preset-classic": "catalog:",
+    "@easyops-cn/docusaurus-search-local": "catalog:",
+    "@mdx-js/react": "catalog:",
+    "clsx": "catalog:",
+    "prism-react-renderer": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
+    "@docusaurus/module-type-aliases": "catalog:",
+    "@docusaurus/plugin-content-docs": "catalog:",
+    "@docusaurus/tsconfig": "catalog:",
+    "@docusaurus/types": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:"
   }

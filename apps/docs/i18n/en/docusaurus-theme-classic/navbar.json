@@ -1,0 +1,26 @@
+{
+  "title": {
+    "message": "FaFa",
+    "description": "The title in the navbar"
+  },
+  "logo.alt": {
+    "message": "FaFa",
+    "description": "The alt text of navbar logo"
+  },
+  "item.label.指南": {
+    "message": "Guide",
+    "description": "Navbar item with label 指南"
+  },
+  "item.label.参考": {
+    "message": "Reference",
+    "description": "Navbar item with label 参考"
+  },
+  "item.label.维护": {
+    "message": "Maintainers",
+    "description": "Navbar item with label 维护"
+  },
+  "item.label.GitHub": {
+    "message": "GitHub",
+    "description": "Navbar item with label GitHub"
+  }
+}

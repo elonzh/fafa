@@ -38,3 +38,14 @@ macOS 正式发行必须配置：
 ```sh
 task release:verify
 ```
+
+## 文档站
+
+公开文档站完整使用 Docusaurus，中文源文件位于 `apps/docs/docs`，英文翻译位于 `apps/docs/i18n/en/docusaurus-plugin-content-docs/current`。本地修改后运行：
+
+```sh
+task docs:verify
+FAFA_DOCS_BASE=/fafa/ task docs:verify
+```
+
+第二条命令复现 GitHub Pages 子路径构建；验证会同时检查 28 个中英文页面、站内链接、本地搜索索引和内部文档隔离。构建输出 `apps/docs/build` 只用于预览和部署，不提交到仓库。

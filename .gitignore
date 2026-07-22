@@ -10,6 +10,6 @@ coverage/
 .fafa/
 out/
 release/
-apps/docs/.vitepress/cache/
-apps/docs/.vitepress/dist/
+apps/docs/.docusaurus/
+apps/docs/build/
 apps/desktop/.vite/
