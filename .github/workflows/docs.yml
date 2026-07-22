@@ -37,7 +37,7 @@ jobs:
         run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
       - name: Build and verify documentation
         run: task docs:verify
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v4
         with:
           path: apps/docs/build
