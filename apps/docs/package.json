@@ -7,6 +7,7 @@
     "dev": "docusaurus start",
     "build": "docusaurus build",
     "preview": "docusaurus serve",
+    "container:verify": "node scripts/verify-container.mjs",
     "write-translations": "docusaurus write-translations --locale en",
     "typecheck": "tsc --noEmit",
     "verify": "node scripts/verify.mjs"

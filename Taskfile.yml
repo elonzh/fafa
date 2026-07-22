@@ -23,6 +23,16 @@ tasks:
     cmds:
       - pnpm --filter @fafa/docs verify
 
+  docs:container:build:
+    desc: 使用 Podman 构建 FaFa 文档站容器镜像
+    cmds:
+      - podman build --format docker --build-arg FAFA_DOCS_BASE="${FAFA_DOCS_BASE:-/}" --file apps/docs/Containerfile --tag localhost/fafa-docs:dev .
+
+  docs:container:verify:
+    desc: 使用 Podman 构建、运行并验证 FaFa 文档站容器镜像
+    cmds:
+      - pnpm --filter @fafa/docs container:verify
+
   ci:verify:
     desc: 验证 GitHub CI、Pages 与依赖更新配置
     cmds:

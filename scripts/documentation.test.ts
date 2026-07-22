@@ -40,6 +40,7 @@ describe("documentation site", () => {
       dev: "docusaurus start",
       build: "docusaurus build",
       preview: "docusaurus serve",
+      "container:verify": "node scripts/verify-container.mjs",
       typecheck: "tsc --noEmit",
       verify: "node scripts/verify.mjs",
     });
@@ -52,6 +53,51 @@ describe("documentation site", () => {
     });
     expect(manifest.dependencies).not.toHaveProperty("vitepress");
     expect(manifest.dependencies).not.toHaveProperty("vue");
+  });
+
+  it("builds a minimal non-root documentation image with Podman verification", async () => {
+    const [containerfile, nginx, containerignore, verifier, taskfile] = await Promise.all([
+      readRepositoryFile("apps/docs/Containerfile"),
+      readRepositoryFile("apps/docs/nginx.conf"),
+      readRepositoryFile(".containerignore"),
+      readRepositoryFile("apps/docs/scripts/verify-container.mjs"),
+      readRepositoryFile("Taskfile.yml"),
+    ]);
+
+    for (const marker of [
+      "FROM docker.io/library/node:22-alpine AS build",
+      "pnpm@11.13.1",
+      "pnpm install --filter @fafa/docs --frozen-lockfile",
+      "ARG FAFA_DOCS_BASE=/",
+      "pnpm --filter @fafa/docs build",
+      "FROM docker.io/library/nginx:1.29-alpine AS runtime",
+      "COPY --from=build --chown=101:101",
+      "USER 101:101",
+      "EXPOSE 8080",
+      "HEALTHCHECK",
+    ]) {
+      expect(containerfile, `Containerfile 缺少 ${marker}`).toContain(marker);
+    }
+    for (const marker of ["listen 8080", "location = /healthz", "try_files $uri $uri.html $uri/"]) {
+      expect(nginx, `Nginx 配置缺少 ${marker}`).toContain(marker);
+    }
+    for (const marker of ["apps/docs/build/", "apps/docs/node_modules/"]) {
+      expect(containerignore, `.containerignore 缺少 ${marker}`).toContain(marker);
+    }
+    for (const marker of [
+      '"build"',
+      '"--format"',
+      '"docker"',
+      '"run"',
+      '"healthcheck"',
+      "From Markdown to a WeChat draft",
+      "快速开始",
+    ]) {
+      expect(verifier, `Podman 验证脚本缺少 ${marker}`).toContain(marker);
+    }
+    expect(taskfile).toContain("docs:container:build:");
+    expect(taskfile).toContain("docs:container:verify:");
+    expect(taskfile).toContain("podman build --format docker");
   });
 
   it("configures bilingual navigation, local search and a Pages-aware base", async () => {

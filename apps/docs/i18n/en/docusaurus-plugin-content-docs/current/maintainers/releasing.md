@@ -37,3 +37,20 @@ FAFA_DOCS_BASE=/fafa/ task docs:verify
 ```
 
 The second command reproduces the GitHub Pages subpath build. Verification covers all 28 localized pages, internal links, the local search index and isolation from private engineering records. `apps/docs/build` is deploy-only output and must not be committed.
+
+### Container image
+
+The documentation site can also be built as a non-root Nginx image containing only static output:
+
+```sh
+task docs:container:build
+podman run --rm -p 8080:8080 localhost/fafa-docs:dev
+```
+
+The container serves the site on port `8080` and exposes `/healthz` for health checks. The image uses the root path by default. For a subpath deployment, run `FAFA_DOCS_BASE=/fafa/ task docs:container:build`; the value must begin and end with `/`. The task explicitly uses the Docker image format because Podman's default OCI format does not preserve Containerfile health checks.
+
+Run the following command before delivery. It uses Podman to build the image, starts it on a random local port, and verifies the non-root user, image health check, both localized home pages and an extensionless documentation route:
+
+```sh
+task docs:container:verify
+```

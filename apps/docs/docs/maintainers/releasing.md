@@ -49,3 +49,20 @@ FAFA_DOCS_BASE=/fafa/ task docs:verify
 ```
 
 第二条命令复现 GitHub Pages 子路径构建；验证会同时检查 28 个中英文页面、站内链接、本地搜索索引和内部文档隔离。构建输出 `apps/docs/build` 只用于预览和部署，不提交到仓库。
+
+### 容器镜像
+
+文档站也可以构建为只包含静态文件的非 root Nginx 镜像：
+
+```sh
+task docs:container:build
+podman run --rm -p 8080:8080 localhost/fafa-docs:dev
+```
+
+容器在 `8080` 端口提供站点，并通过 `/healthz` 暴露健康检查。镜像默认部署在根路径；部署到子路径时运行 `FAFA_DOCS_BASE=/fafa/ task docs:container:build`，该值必须以 `/` 开始和结束。任务固定使用 Docker 镜像格式，因为 Podman 的默认 OCI 格式不会保留 Containerfile 健康检查。
+
+交付前运行以下命令。它会实际使用 Podman 构建镜像、以随机本机端口启动容器，并检查非 root 用户、镜像健康检查、中英文首页和无扩展名文档路由：
+
+```sh
+task docs:container:verify
+```

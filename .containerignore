@@ -1,0 +1,11 @@
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/
+apps/*
+!apps/docs/
+!apps/docs/**
+apps/docs/.docusaurus/
+apps/docs/build/
+apps/docs/node_modules/
