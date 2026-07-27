@@ -10,6 +10,25 @@ export interface ExportQuickPickItem {
   description: string;
 }
 
+export interface ExportActionResult {
+  status: "success" | "cancelled";
+  message: string;
+}
+
+export function createExportCoordinator<Target>(
+  action: (target: Target) => Promise<ExportActionResult>,
+): (target: Target) => Promise<ExportActionResult> {
+  return (target) => action(target);
+}
+
+export function exportDestinationLabel(destination: {
+  scheme: string;
+  fsPath: string;
+  toString(): string;
+}): string {
+  return destination.scheme === "file" ? destination.fsPath : destination.toString();
+}
+
 export function exportQuickPickItems(t: VscodeTranslator): ExportQuickPickItem[] {
   return [
     {

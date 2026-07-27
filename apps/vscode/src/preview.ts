@@ -7,6 +7,7 @@ import {
   listWechatThemePresets,
 } from "@fafa/renderer-wechat";
 import * as vscode from "vscode";
+import type { ExportActionResult } from "./export.js";
 import { createVscodeTranslator, resolveVscodeLocale } from "./i18n.js";
 import { type ArticleTarget, injectPreviewCsp } from "./model.js";
 
@@ -25,7 +26,7 @@ interface PreviewActions {
   changeCodeTheme: (target: ArticleTarget, reference: string) => Promise<BuildResult>;
   chooseCodeTheme: (target: ArticleTarget) => Promise<BuildResult | undefined>;
   changeImageCaption: (target: ArticleTarget, reference: string) => Promise<BuildResult>;
-  exportArticle: (target: ArticleTarget) => Promise<string>;
+  exportArticle: (target: ArticleTarget) => Promise<ExportActionResult>;
   planDraft: (target: ArticleTarget) => Promise<string>;
   pushDraft: (target: ArticleTarget) => Promise<string>;
   revealSource: (target: ArticleTarget, line: number) => Promise<void>;
@@ -464,7 +465,7 @@ export class PreviewManager implements vscode.Disposable {
       }
       if (type === "exportArticle") {
         const result = await this.actions.exportArticle(entry.target);
-        await this.postMessage(entry, { type: "actionResult", message: result });
+        await this.postMessage(entry, { type: "actionResult", message: result.message });
         return;
       }
       if (type === "pushDraft") {

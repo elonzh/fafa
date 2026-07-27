@@ -1,7 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { defaultExportUri, exportFilename, exportQuickPickItems } from "../export.js";
+import {
+  createExportCoordinator,
+  defaultExportUri,
+  exportDestinationLabel,
+  exportFilename,
+  exportQuickPickItems,
+} from "../export.js";
 import { createVscodeTranslator } from "../i18n.js";
 
 describe("VS Code article export", () => {
@@ -61,5 +67,35 @@ describe("VS Code article export", () => {
     );
 
     expect(fileURLToPath(uri)).toBe(join(root, "content", "guides", "stable-article-id.pdf"));
+  });
+
+  it("keeps preview cancellation distinct while propagating real export failures", async () => {
+    const cancelled = { status: "cancelled", message: "Export cancelled" } as const;
+    const cancellationCoordinator = createExportCoordinator(async () => cancelled);
+
+    await expect(cancellationCoordinator({ articleId: "article" })).resolves.toEqual(cancelled);
+
+    const failure = new Error("write failed");
+    const failureCoordinator = createExportCoordinator(async () => {
+      throw failure;
+    });
+    await expect(failureCoordinator({ articleId: "article" })).rejects.toBe(failure);
+  });
+
+  it("uses fsPath only for file destinations", () => {
+    expect(
+      exportDestinationLabel({
+        scheme: "file",
+        fsPath: "/workspace/article.pdf",
+        toString: () => "file:///workspace/article.pdf",
+      }),
+    ).toBe("/workspace/article.pdf");
+    expect(
+      exportDestinationLabel({
+        scheme: "vscode-remote",
+        fsPath: "/workspace/article.pdf",
+        toString: () => "vscode-remote://ssh-remote+host/workspace/article.pdf",
+      }),
+    ).toBe("vscode-remote://ssh-remote+host/workspace/article.pdf");
   });
 });

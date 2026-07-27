@@ -1,7 +1,14 @@
 import { basename } from "node:path";
 import { hasErrors, FaFaError } from "@fafa/domain";
 import * as vscode from "vscode";
-import { defaultExportUri, exportQuickPickItems, type ExportQuickPickItem } from "./export.js";
+import {
+  createExportCoordinator,
+  defaultExportUri,
+  type ExportActionResult,
+  exportDestinationLabel,
+  exportQuickPickItems,
+  type ExportQuickPickItem,
+} from "./export.js";
 import { createVscodeTranslator } from "./i18n.js";
 import {
   type AccountTarget,
@@ -57,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const output = vscode.window.createOutputChannel("FaFa", { log: true });
   const diagnostics = vscode.languages.createDiagnosticCollection("fafa");
   const workspace = new FaFaWorkspace(context, output, diagnostics);
+  const exportArticle = createExportCoordinator<ArticleTarget>((target) => exportArticleTarget(target));
   const previews = new PreviewManager({
     changeTheme: async (target, reference) => {
       if (!(await requireTrustedWorkspace())) {
@@ -84,8 +92,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       return workspace.setArticleImageCaption(target, reference);
     },
-    exportArticle: async (target) =>
-      (await vscode.commands.executeCommand<string>("fafa.exportArticle", target)) ?? t("export.cancelled"),
+    exportArticle,
     planDraft: (target) => planDraftTarget(target),
     pushDraft: (target) => pushDraftTarget(target),
     revealSource: (target, line) => workspace.revealArticleLine(target, line),
@@ -214,17 +221,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
   }
 
-  async function exportArticleTarget(target: ArticleTarget): Promise<string> {
+  async function exportArticleTarget(target: ArticleTarget): Promise<ExportActionResult> {
     const selected = await vscode.window.showQuickPick(exportQuickPickItems(t), {
       placeHolder: t("export.pickFormat"),
     });
-    if (!selected) return t("export.cancelled");
+    if (!selected) return { status: "cancelled", message: t("export.cancelled") };
     const destination = await vscode.window.showSaveDialog({
       title: t("export.saveTitle", { format: selected.format.toUpperCase() }),
       defaultUri: vscode.Uri.parse(defaultExportUri(target, selected.format).href),
       filters: exportFilters(selected),
     });
-    if (!destination) return t("export.cancelled");
+    if (!destination) return { status: "cancelled", message: t("export.cancelled") };
 
     try {
       const exported = await withProgress(
@@ -235,7 +242,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         () => workspace.exportArticle(target, { format: selected.format }),
       );
       await vscode.workspace.fs.writeFile(destination, exported.bytes);
-      const path = destination.fsPath || destination.toString();
+      const path = exportDestinationLabel(destination);
       const message = t("export.saved", { article: target.name, path });
       output.appendLine(
         JSON.stringify(
@@ -252,11 +259,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         ),
       );
       void vscode.window.showInformationMessage(message);
-      return message;
+      return { status: "success", message };
     } catch (error) {
       if (error instanceof FaFaError && error.code === "BROWSER_NOT_FOUND") {
         await recoverMissingBrowser();
-        return t("export.cancelled");
       }
       throw error;
     }
@@ -382,10 +388,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
 
   register(context, workspace, "fafa.exportArticle", async (argument: ArticleCommandArgument) => {
-    if (!(await requireTrustedWorkspace())) return t("export.cancelled");
+    if (!(await requireTrustedWorkspace())) {
+      return { status: "cancelled", message: t("export.cancelled") };
+    }
     const target = await resolveArticleTarget(argument);
-    if (!target) return t("export.cancelled");
-    return exportArticleTarget(target);
+    if (!target) return { status: "cancelled", message: t("export.cancelled") };
+    return exportArticle(target);
   });
 
   register(context, workspace, "fafa.installExportBrowser", async () => {
