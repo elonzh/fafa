@@ -1,10 +1,10 @@
 import { basename } from "node:path";
 import { hasErrors, FaFaError } from "@fafa/domain";
+import type { ArticleExportResult } from "@fafa/exporter";
 import * as vscode from "vscode";
 import {
   createExportCoordinator,
   defaultExportUri,
-  type ExportActionResult,
   exportDestinationLabel,
   exportQuickPickItems,
   type ExportQuickPickItem,
@@ -64,7 +64,52 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const output = vscode.window.createOutputChannel("FaFa", { log: true });
   const diagnostics = vscode.languages.createDiagnosticCollection("fafa");
   const workspace = new FaFaWorkspace(context, output, diagnostics);
-  const exportArticle = createExportCoordinator<ArticleTarget>((target) => exportArticleTarget(target));
+  const exportArticle = createExportCoordinator<ArticleTarget, vscode.Uri, ArticleExportResult>({
+    cancelledMessage: t("export.cancelled"),
+    selectFormat: () =>
+      vscode.window.showQuickPick(exportQuickPickItems(t), {
+        placeHolder: t("export.pickFormat"),
+      }),
+    selectDestination: (target, selected) =>
+      vscode.window.showSaveDialog({
+        title: t("export.saveTitle", { format: selected.format.toUpperCase() }),
+        defaultUri: vscode.Uri.parse(defaultExportUri(target, selected.format).href),
+        filters: exportFilters(selected),
+      }),
+    exportArticle: (target, selected) =>
+      withProgress(
+        t("export.progress", {
+          article: target.name,
+          format: selected.format.toUpperCase(),
+        }),
+        () => workspace.exportArticle(target, { format: selected.format }),
+      ),
+    write: (destination, bytes) => vscode.workspace.fs.writeFile(destination, bytes),
+    successMessage: (target, destination) =>
+      t("export.saved", {
+        article: target.name,
+        path: exportDestinationLabel(destination),
+      }),
+    recordSuccess: (target, destination, exported, message) => {
+      output.appendLine(
+        JSON.stringify(
+          {
+            command: "export",
+            article: exported.articleId,
+            format: exported.format,
+            output: destination.toString(),
+            buildHash: exported.buildHash,
+            browserSource: exported.browserSource,
+          },
+          null,
+          2,
+        ),
+      );
+      void vscode.window.showInformationMessage(message);
+    },
+    isMissingBrowser: (error) => error instanceof FaFaError && error.code === "BROWSER_NOT_FOUND",
+    recoverMissingBrowser: () => recoverMissingBrowser(),
+  });
   const previews = new PreviewManager({
     changeTheme: async (target, reference) => {
       if (!(await requireTrustedWorkspace())) {
@@ -218,53 +263,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
     if (choice === t("export.configureBrowser")) {
       await vscode.commands.executeCommand("workbench.action.openSettings", "fafa.browserPath");
-    }
-  }
-
-  async function exportArticleTarget(target: ArticleTarget): Promise<ExportActionResult> {
-    const selected = await vscode.window.showQuickPick(exportQuickPickItems(t), {
-      placeHolder: t("export.pickFormat"),
-    });
-    if (!selected) return { status: "cancelled", message: t("export.cancelled") };
-    const destination = await vscode.window.showSaveDialog({
-      title: t("export.saveTitle", { format: selected.format.toUpperCase() }),
-      defaultUri: vscode.Uri.parse(defaultExportUri(target, selected.format).href),
-      filters: exportFilters(selected),
-    });
-    if (!destination) return { status: "cancelled", message: t("export.cancelled") };
-
-    try {
-      const exported = await withProgress(
-        t("export.progress", {
-          article: target.name,
-          format: selected.format.toUpperCase(),
-        }),
-        () => workspace.exportArticle(target, { format: selected.format }),
-      );
-      await vscode.workspace.fs.writeFile(destination, exported.bytes);
-      const path = exportDestinationLabel(destination);
-      const message = t("export.saved", { article: target.name, path });
-      output.appendLine(
-        JSON.stringify(
-          {
-            command: "export",
-            article: exported.articleId,
-            format: exported.format,
-            output: destination.toString(),
-            buildHash: exported.buildHash,
-            browserSource: exported.browserSource,
-          },
-          null,
-          2,
-        ),
-      );
-      void vscode.window.showInformationMessage(message);
-      return { status: "success", message };
-    } catch (error) {
-      if (error instanceof FaFaError && error.code === "BROWSER_NOT_FOUND") {
-        await recoverMissingBrowser();
-      }
-      throw error;
     }
   }
 

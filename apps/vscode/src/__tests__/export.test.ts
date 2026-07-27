@@ -69,17 +69,247 @@ describe("VS Code article export", () => {
     expect(fileURLToPath(uri)).toBe(join(root, "content", "guides", "stable-article-id.pdf"));
   });
 
-  it("keeps preview cancellation distinct while propagating real export failures", async () => {
-    const cancelled = { status: "cancelled", message: "Export cancelled" } as const;
-    const cancellationCoordinator = createExportCoordinator(async () => cancelled);
-
-    await expect(cancellationCoordinator({ articleId: "article" })).resolves.toEqual(cancelled);
-
-    const failure = new Error("write failed");
-    const failureCoordinator = createExportCoordinator(async () => {
-      throw failure;
+  it("returns explicit cancellation when format selection is closed", async () => {
+    const calls: string[] = [];
+    const coordinator = createExportCoordinator({
+      cancelledMessage: "Export cancelled",
+      selectFormat: async () => {
+        calls.push("select-format");
+        return undefined;
+      },
+      selectDestination: async () => {
+        calls.push("select-destination");
+        return { uri: "file:///article.pdf" };
+      },
+      exportArticle: async () => {
+        calls.push("export");
+        return { bytes: new Uint8Array([1]) };
+      },
+      write: async () => {
+        calls.push("write");
+      },
+      successMessage: () => "Exported",
+      recordSuccess: () => {
+        calls.push("record-success");
+      },
+      isMissingBrowser: () => false,
+      recoverMissingBrowser: async () => {
+        calls.push("recover-browser");
+      },
     });
-    await expect(failureCoordinator({ articleId: "article" })).rejects.toBe(failure);
+
+    await expect(coordinator({ articleId: "article" })).resolves.toEqual({
+      status: "cancelled",
+      message: "Export cancelled",
+    });
+    expect(calls).toEqual(["select-format"]);
+  });
+
+  it("returns explicit cancellation when save selection is closed", async () => {
+    const calls: string[] = [];
+    const coordinator = createExportCoordinator({
+      cancelledMessage: "Export cancelled",
+      selectFormat: async () => {
+        calls.push("select-format");
+        return { format: "pdf" as const, label: "PDF", description: "PDF export" };
+      },
+      selectDestination: async () => {
+        calls.push("select-destination");
+        return undefined;
+      },
+      exportArticle: async () => {
+        calls.push("export");
+        return { bytes: new Uint8Array([1]) };
+      },
+      write: async () => {
+        calls.push("write");
+      },
+      successMessage: () => "Exported",
+      recordSuccess: () => {
+        calls.push("record-success");
+      },
+      isMissingBrowser: () => false,
+      recoverMissingBrowser: async () => {
+        calls.push("recover-browser");
+      },
+    });
+
+    await expect(coordinator({ articleId: "article" })).resolves.toEqual({
+      status: "cancelled",
+      message: "Export cancelled",
+    });
+    expect(calls).toEqual(["select-format", "select-destination"]);
+  });
+
+  it("propagates a shared export rejection without writing", async () => {
+    const calls: string[] = [];
+    const failure = new Error("render failed");
+    const coordinator = createExportCoordinator({
+      cancelledMessage: "Export cancelled",
+      selectFormat: async () => {
+        calls.push("select-format");
+        return { format: "pdf" as const, label: "PDF", description: "PDF export" };
+      },
+      selectDestination: async () => {
+        calls.push("select-destination");
+        return { uri: "file:///article.pdf" };
+      },
+      exportArticle: async () => {
+        calls.push("export");
+        throw failure;
+      },
+      write: async () => {
+        calls.push("write");
+      },
+      successMessage: () => "Exported",
+      recordSuccess: () => {
+        calls.push("record-success");
+      },
+      isMissingBrowser: () => false,
+      recoverMissingBrowser: async () => {
+        calls.push("recover-browser");
+      },
+    });
+
+    await expect(coordinator({ articleId: "article" })).rejects.toBe(failure);
+    expect(calls).toEqual(["select-format", "select-destination", "export"]);
+  });
+
+  it("propagates a write rejection without reporting success", async () => {
+    const calls: string[] = [];
+    const failure = new Error("write failed");
+    const coordinator = createExportCoordinator({
+      cancelledMessage: "Export cancelled",
+      selectFormat: async () => {
+        calls.push("select-format");
+        return { format: "pdf" as const, label: "PDF", description: "PDF export" };
+      },
+      selectDestination: async () => {
+        calls.push("select-destination");
+        return { uri: "file:///article.pdf" };
+      },
+      exportArticle: async () => {
+        calls.push("export");
+        return { bytes: new Uint8Array([1, 2, 3]) };
+      },
+      write: async () => {
+        calls.push("write");
+        throw failure;
+      },
+      successMessage: () => "Exported",
+      recordSuccess: () => {
+        calls.push("record-success");
+      },
+      isMissingBrowser: () => false,
+      recoverMissingBrowser: async () => {
+        calls.push("recover-browser");
+      },
+    });
+
+    await expect(coordinator({ articleId: "article" })).rejects.toBe(failure);
+    expect(calls).toEqual(["select-format", "select-destination", "export", "write"]);
+  });
+
+  it("offers browser recovery and still propagates BROWSER_NOT_FOUND", async () => {
+    const calls: string[] = [];
+    const failure = Object.assign(new Error("browser missing"), { code: "BROWSER_NOT_FOUND" });
+    const coordinator = createExportCoordinator({
+      cancelledMessage: "Export cancelled",
+      selectFormat: async () => {
+        calls.push("select-format");
+        return { format: "png" as const, label: "PNG", description: "PNG export" };
+      },
+      selectDestination: async () => {
+        calls.push("select-destination");
+        return { uri: "file:///article.png" };
+      },
+      exportArticle: async () => {
+        calls.push("export");
+        throw failure;
+      },
+      write: async () => {
+        calls.push("write");
+      },
+      successMessage: () => "Exported",
+      recordSuccess: () => {
+        calls.push("record-success");
+      },
+      isMissingBrowser: (error) =>
+        error instanceof Error && "code" in error && error.code === "BROWSER_NOT_FOUND",
+      recoverMissingBrowser: async () => {
+        calls.push("recover-browser");
+      },
+    });
+
+    await expect(coordinator({ articleId: "article" })).rejects.toBe(failure);
+    expect(calls).toEqual(["select-format", "select-destination", "export", "recover-browser"]);
+  });
+
+  it("runs selection, export, write, and success recording in order", async () => {
+    const calls: string[] = [];
+    const target = { articleId: "article" };
+    const destination = { uri: "vscode-remote://host/article.pdf" };
+    const exported = { bytes: new Uint8Array([1, 2, 3]), buildHash: "build-hash" };
+    let writtenDestination: typeof destination | undefined;
+    let writtenBytes: Uint8Array | undefined;
+    const coordinator = createExportCoordinator({
+      cancelledMessage: "Export cancelled",
+      selectFormat: async (actualTarget) => {
+        expect(actualTarget).toBe(target);
+        calls.push("select-format");
+        return { format: "pdf" as const, label: "PDF", description: "PDF export" };
+      },
+      selectDestination: async (actualTarget, selected) => {
+        expect(actualTarget).toBe(target);
+        expect(selected.format).toBe("pdf");
+        calls.push("select-destination");
+        return destination;
+      },
+      exportArticle: async (actualTarget, selected) => {
+        expect(actualTarget).toBe(target);
+        expect(selected.format).toBe("pdf");
+        calls.push("export");
+        return exported;
+      },
+      write: async (actualDestination, bytes) => {
+        calls.push("write");
+        writtenDestination = actualDestination;
+        writtenBytes = bytes;
+      },
+      successMessage: (actualTarget, actualDestination, actualExport) => {
+        expect(actualTarget).toBe(target);
+        expect(actualDestination).toBe(destination);
+        expect(actualExport).toBe(exported);
+        calls.push("success-message");
+        return "Exported article";
+      },
+      recordSuccess: async (actualTarget, actualDestination, actualExport, message) => {
+        expect(actualTarget).toBe(target);
+        expect(actualDestination).toBe(destination);
+        expect(actualExport).toBe(exported);
+        expect(message).toBe("Exported article");
+        calls.push("record-success");
+      },
+      isMissingBrowser: () => false,
+      recoverMissingBrowser: async () => {
+        calls.push("recover-browser");
+      },
+    });
+
+    await expect(coordinator(target)).resolves.toEqual({
+      status: "success",
+      message: "Exported article",
+    });
+    expect(writtenDestination).toBe(destination);
+    expect(writtenBytes).toBe(exported.bytes);
+    expect(calls).toEqual([
+      "select-format",
+      "select-destination",
+      "export",
+      "write",
+      "success-message",
+      "record-success",
+    ]);
   });
 
   it("uses fsPath only for file destinations", () => {

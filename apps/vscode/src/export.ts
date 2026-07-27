@@ -15,10 +15,53 @@ export interface ExportActionResult {
   message: string;
 }
 
-export function createExportCoordinator<Target>(
-  action: (target: Target) => Promise<ExportActionResult>,
+interface ExportedBytes {
+  bytes: Uint8Array;
+}
+
+export interface ExportCoordinatorDependencies<Target, Destination, Exported extends ExportedBytes> {
+  cancelledMessage: string;
+  selectFormat(target: Target): PromiseLike<ExportQuickPickItem | undefined>;
+  selectDestination(target: Target, selected: ExportQuickPickItem): PromiseLike<Destination | undefined>;
+  exportArticle(target: Target, selected: ExportQuickPickItem): PromiseLike<Exported>;
+  write(destination: Destination, bytes: Uint8Array): PromiseLike<void>;
+  successMessage(target: Target, destination: Destination, exported: Exported): string;
+  recordSuccess(
+    target: Target,
+    destination: Destination,
+    exported: Exported,
+    message: string,
+  ): PromiseLike<void> | void;
+  isMissingBrowser(error: unknown): boolean;
+  recoverMissingBrowser(error: unknown): PromiseLike<void>;
+}
+
+export function createExportCoordinator<Target, Destination, Exported extends ExportedBytes>(
+  dependencies: ExportCoordinatorDependencies<Target, Destination, Exported>,
 ): (target: Target) => Promise<ExportActionResult> {
-  return (target) => action(target);
+  return async (target) => {
+    const selected = await dependencies.selectFormat(target);
+    if (!selected) {
+      return { status: "cancelled", message: dependencies.cancelledMessage };
+    }
+    const destination = await dependencies.selectDestination(target, selected);
+    if (!destination) {
+      return { status: "cancelled", message: dependencies.cancelledMessage };
+    }
+
+    try {
+      const exported = await dependencies.exportArticle(target, selected);
+      await dependencies.write(destination, exported.bytes);
+      const message = dependencies.successMessage(target, destination, exported);
+      await dependencies.recordSuccess(target, destination, exported, message);
+      return { status: "success", message };
+    } catch (error) {
+      if (dependencies.isMissingBrowser(error)) {
+        await dependencies.recoverMissingBrowser(error);
+      }
+      throw error;
+    }
+  };
 }
 
 export function exportDestinationLabel(destination: {
