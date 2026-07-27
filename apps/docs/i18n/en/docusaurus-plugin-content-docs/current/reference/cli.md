@@ -8,6 +8,9 @@ Global options are `--project <path>`, `--home <path>`, `--language <locale>` (`
 | `fafa articles`                                        | list recursively discovered articles     |
 | `fafa check <article>`                                 | offline validation                       |
 | `fafa render <article> [--out <path>]`                 | create an offline preview                |
+| `fafa export <article> [options]`                      | export HTML, PDF, or PNG                 |
+| `fafa browser status [--browser-path <path>]`          | inspect the export browser               |
+| `fafa browser install`                                 | explicitly install the managed browser   |
 | `fafa theme list/set`                                  | inspect or set a CSS theme               |
 | `fafa code-theme list/set`                             | inspect or set a Shiki theme             |
 | `fafa image-caption list/set`                          | inspect or set `imageCaption`            |
@@ -16,3 +19,45 @@ Global options are `--project <path>`, `--home <path>`, `--language <locale>` (`
 | `fafa account add/list/remove/probe`                   | manage accounts and probe without writes |
 
 Input from stdin requires `--source-path` so relative assets and Obsidian embeds have an existing note identity. `draft push --dry-run` is a side-effect-free preflight. A real write requires explicit confirmation and only reaches the draft box.
+
+## Export
+
+Validate the source offline before selecting a one-time output format:
+
+```sh
+fafa --project . check content/hello.md
+fafa --project . export content/hello.md --format html
+fafa --project . export content/hello.md --format pdf --out article.pdf
+fafa --project . export content/hello.md --format png --width 430
+```
+
+`--format` defaults to `html`. Without `--out`, FaFa writes
+`.fafa/exports/<article-filename>.<format>`. PNG defaults to 390 CSS pixels at device scale factor 2;
+`--width` accepts 240–2000 and only affects PNG. HTML needs no browser, PDF uses A4, and PNG captures
+the full article. Every format reuses the shared application build and never calls WeChat or changes
+Markdown, front matter, or project configuration.
+
+PDF and PNG resolve a runtime in this order:
+
+1. a Chrome or Edge executable selected with `--browser-path <path>`;
+2. a managed runtime under the FaFa user directory that matches the current Playwright Core version,
+   platform, and architecture;
+3. the official Playwright system `chrome` and `msedge` stable channels.
+
+FaFa depends only on Playwright Core, bundles no Chromium, and never downloads a browser automatically.
+Inspect availability first:
+
+```sh
+fafa browser status
+fafa browser status --browser-path /path/to/chrome
+```
+
+Only run the installer when you explicitly want the managed download:
+
+```sh
+fafa browser install
+```
+
+The runtime is installed under `browsers/` in the FaFa user directory, not project `.fafa/`. HTML
+continues to work when no browser is available; PDF and PNG return the stable `BROWSER_NOT_FOUND`
+error.

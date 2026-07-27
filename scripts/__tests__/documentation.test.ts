@@ -193,6 +193,10 @@ describe("documentation site", () => {
       "VSCE_PAT",
       "四个平台 VSIX",
       "SHA256SUMS",
+      "fafa export",
+      "fafa browser status",
+      "fafa browser install",
+      "不会自动下载",
     ]) {
       expect(chinese, `中文文档缺少 ${marker}`).toContain(marker);
     }
@@ -212,6 +216,10 @@ describe("documentation site", () => {
       "VSCE_PAT",
       "four platform VSIX",
       "SHA256SUMS",
+      "fafa export",
+      "fafa browser status",
+      "fafa browser install",
+      "never downloads",
     ]) {
       expect(english, `英文文档缺少 ${marker}`).toContain(marker);
     }

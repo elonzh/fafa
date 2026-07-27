@@ -12,6 +12,19 @@ export interface GlobalOptions {
   language?: string;
 }
 
+export interface CliCommandDependencies {
+  exportArticle?: (
+    service: FaFaService,
+    article: string,
+    options: Parameters<FaFaService["exportArticle"]>[1],
+  ) => ReturnType<FaFaService["exportArticle"]>;
+  inspectExportBrowser?: (
+    service: FaFaService,
+    options: Parameters<FaFaService["inspectExportBrowser"]>[0],
+  ) => ReturnType<FaFaService["inspectExportBrowser"]>;
+  installExportBrowser?: (service: FaFaService) => ReturnType<FaFaService["installExportBrowser"]>;
+}
+
 export interface CliContext {
   readonly io: CliIo;
   globals(): GlobalOptions;

@@ -3,17 +3,20 @@ import { Command } from "commander";
 import cliManifest from "../package.json" with { type: "json" };
 import { registerAccountCommands } from "./commands/account.js";
 import { registerArticleCommands } from "./commands/article.js";
+import { registerBrowserCommands } from "./commands/browser.js";
 import { registerDraftCommands } from "./commands/draft.js";
+import { registerExportCommand } from "./commands/export.js";
 import { registerOperationsCommand } from "./commands/operations.js";
 import { registerProjectCommands } from "./commands/project.js";
 import { registerStyleCommands } from "./commands/style.js";
-import { createCliContext } from "./context.js";
+import { type CliCommandDependencies, createCliContext } from "./context.js";
 import { createCliTranslator } from "./i18n.js";
 import { type CliIo, defaultIo } from "./io.js";
 
 export function createCli(
   io: CliIo = defaultIo,
   initialLocale: SupportedLocale = localeFromEnvironment(process.env),
+  dependencies: CliCommandDependencies = {},
 ): Command {
   const t = createCliTranslator(initialLocale);
   const program = new Command();
@@ -36,6 +39,8 @@ export function createCli(
   registerProjectCommands(program, context);
   registerStyleCommands(program, context);
   registerArticleCommands(program, context);
+  registerExportCommand(program, context, dependencies);
+  registerBrowserCommands(program, context, dependencies);
   registerDraftCommands(program, context);
   registerOperationsCommand(program, context);
   registerAccountCommands(program, context);

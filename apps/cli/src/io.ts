@@ -35,6 +35,7 @@ export function exitCode(error: unknown): number {
   }
   if (error.code === "CREDENTIAL_MISSING") return 4;
   if (error.code === "WECHAT_API_ERROR" || error.code === "DELIVERY_FAILED") return 5;
+  if (error.code === "BROWSER_INSTALL_FAILED" || error.code === "EXPORT_FAILED") return 1;
   return 2;
 }
 

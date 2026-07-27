@@ -15,6 +15,15 @@ describe("CLI translations", () => {
     expect(createCliTranslator("zh-CN")("app.description")).toBe("FaFa 本地优先内容渲染与平台草稿投递工具");
   });
 
+  it("provides bilingual export and browser management copy", () => {
+    expect(createCliTranslator("en")("export.description")).toBe("export an article as HTML, PDF, or PNG");
+    expect(createCliTranslator("zh-CN")("export.description")).toBe("将文章导出为 HTML、PDF 或 PNG");
+    expect(createCliTranslator("en")("browser.install.description")).toBe(
+      "install the managed export browser",
+    );
+    expect(createCliTranslator("zh-CN")("browser.install.description")).toBe("安装受管理的导出浏览器");
+  });
+
   it("reads both supported global language option forms", () => {
     expect(languageFromArgv(["node", "fafa", "--language", "zh-CN", "articles"])).toBe("zh-CN");
     expect(languageFromArgv(["node", "fafa", "--language=en", "articles"])).toBe("en");

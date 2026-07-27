@@ -1,8 +1,10 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { FaFaError } from "@fafa/domain";
 import { afterEach, describe, expect, it } from "vitest";
 import { type CliIo, createCli, runCli } from "../index.js";
+import { exitCode } from "../io.js";
 import cliManifest from "../../package.json" with { type: "json" };
 
 const TINY_PNG = Buffer.from(
@@ -49,6 +51,12 @@ async function projectFixture(): Promise<{ root: string }> {
 }
 
 describe("fafa CLI", () => {
+  it("distinguishes missing browser configuration from export runtime failures", () => {
+    expect(exitCode(new FaFaError("BROWSER_NOT_FOUND", "missing"))).toBe(2);
+    expect(exitCode(new FaFaError("BROWSER_INSTALL_FAILED", "install failed"))).toBe(1);
+    expect(exitCode(new FaFaError("EXPORT_FAILED", "export failed"))).toBe(1);
+  });
+
   it("reports the version from its package manifest", () => {
     expect(createCli(capture().io).version()).toBe(cliManifest.version);
   });
@@ -286,6 +294,198 @@ describe("fafa CLI", () => {
       ok: true,
       command: "draft.push.dry-run",
       data: { action: "create" },
+    });
+  });
+
+  it("exports HTML to the project state directory with stable JSON output", async () => {
+    const { root } = await projectFixture();
+    const command = capture();
+    const code = await runCli(
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--json",
+        "export",
+        "content/hello.md",
+        "--format",
+        "html",
+      ],
+      command.io,
+    );
+
+    expect(code).toBe(0);
+    const result = JSON.parse(command.stdout.join(""));
+    expect(result).toMatchObject({
+      ok: true,
+      command: "export",
+      data: {
+        format: "html",
+        output: join(root, ".fafa", "exports", "hello.html"),
+        buildHash: expect.any(String),
+      },
+    });
+    expect(await readFile(result.data.output, "utf8")).toContain("<!doctype html>");
+  });
+
+  it("forwards an explicit browser path for PDF export and writes the returned bytes", async () => {
+    const { root } = await projectFixture();
+    const output = join(root, "article.pdf");
+    const command = capture();
+    const code = await runCli(
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--json",
+        "export",
+        "content/hello.md",
+        "--format",
+        "pdf",
+        "--out",
+        output,
+        "--browser-path",
+        "/browser",
+      ],
+      command.io,
+      {
+        exportArticle: async (service, article, options) => {
+          expect(service.project.root).toBe(root);
+          expect(article).toBe("content/hello.md");
+          expect(options).toEqual({ format: "pdf", browserPath: "/browser" });
+          return {
+            format: "pdf",
+            bytes: new TextEncoder().encode("%PDF-test"),
+            mimeType: "application/pdf",
+            extension: "pdf",
+            buildHash: "pdf-build",
+            browserSource: "explicit",
+          };
+        },
+      },
+    );
+
+    expect(code).toBe(0);
+    expect(await readFile(output, "utf8")).toBe("%PDF-test");
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "export",
+      data: {
+        format: "pdf",
+        output,
+        buildHash: "pdf-build",
+        browserSource: "explicit",
+      },
+    });
+  });
+
+  it("forwards a PNG width and writes to the default export path", async () => {
+    const { root } = await projectFixture();
+    const command = capture();
+    const code = await runCli(
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--json",
+        "export",
+        "content/hello.md",
+        "--format",
+        "png",
+        "--width",
+        "430",
+      ],
+      command.io,
+      {
+        exportArticle: async (_service, _article, options) => {
+          expect(options).toEqual({ format: "png", width: 430 });
+          return {
+            format: "png",
+            bytes: TINY_PNG,
+            mimeType: "image/png",
+            extension: "png",
+            buildHash: "png-build",
+            browserSource: "managed",
+          };
+        },
+      },
+    );
+
+    const output = join(root, ".fafa", "exports", "hello.png");
+    expect(code).toBe(0);
+    expect(await readFile(output)).toEqual(TINY_PNG);
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "export",
+      data: { format: "png", output, buildHash: "png-build", browserSource: "managed" },
+    });
+  });
+
+  it.each([
+    ["unknown format", ["--format", "docx"]],
+    ["PNG width below 240", ["--format", "png", "--width", "239"]],
+    ["PNG width above 2000", ["--format", "png", "--width", "2001"]],
+  ])("rejects %s with usage exit code 2", async (_name, exportOptions) => {
+    const { root } = await projectFixture();
+    const command = capture();
+    const code = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "export", "content/hello.md", ...exportOptions],
+      command.io,
+    );
+
+    expect(code).toBe(2);
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: false,
+      error: { code: "CONFIG_INVALID", exitCode: 2 },
+    });
+  });
+
+  it("reports browser status with a stable command name without starting a browser in the test", async () => {
+    const { root } = await projectFixture();
+    const command = capture();
+    const code = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "browser", "status"],
+      command.io,
+      {
+        inspectExportBrowser: async () => ({ status: "missing", source: "missing" }),
+      },
+    );
+
+    expect(code).toBe(0);
+    expect(JSON.parse(command.stdout.join(""))).toEqual({
+      ok: true,
+      command: "browser.status",
+      data: { status: "missing", source: "missing" },
+    });
+  });
+
+  it("installs a browser only through the explicitly invoked injected shared operation", async () => {
+    const { root } = await projectFixture();
+    const command = capture();
+    const code = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "browser", "install"],
+      command.io,
+      {
+        installExportBrowser: async () => ({
+          status: "ready",
+          source: "managed",
+          executablePath: "/managed/chromium-headless-shell",
+        }),
+      },
+    );
+
+    expect(code).toBe(0);
+    expect(JSON.parse(command.stdout.join(""))).toEqual({
+      ok: true,
+      command: "browser.install",
+      data: {
+        status: "ready",
+        source: "managed",
+        executablePath: "/managed/chromium-headless-shell",
+      },
     });
   });
 

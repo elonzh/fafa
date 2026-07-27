@@ -17,6 +17,9 @@
 | `fafa articles`                                        | 列出递归发现的文章         |
 | `fafa check <article>`                                 | 离线校验                   |
 | `fafa render <article> [--out <path>]`                 | 生成离线预览               |
+| `fafa export <article> [options]`                      | 导出 HTML、PDF 或 PNG      |
+| `fafa browser status [--browser-path <path>]`          | 检查导出浏览器             |
+| `fafa browser install`                                 | 显式安装受管理的导出浏览器 |
 | `fafa theme list/set`                                  | 查看或设置 CSS 主题        |
 | `fafa code-theme list/set`                             | 查看或设置 Shiki 主题      |
 | `fafa image-caption list/set`                          | 查看或设置 `imageCaption`  |
@@ -25,3 +28,41 @@
 | `fafa account add/list/remove/probe`                   | 管理账号并无副作用探测接口 |
 
 从标准输入校验或渲染时必须提供 `--source-path`，让 Obsidian 嵌入和相对素材具有明确的现有笔记身份。`draft push --dry-run` 不调用远端写接口；真实投递需要明确确认并只写入草稿箱。
+
+## 导出
+
+导出前先离线校验源文稿，再选择一次性的输出格式：
+
+```sh
+fafa --project . check content/hello.md
+fafa --project . export content/hello.md --format html
+fafa --project . export content/hello.md --format pdf --out article.pdf
+fafa --project . export content/hello.md --format png --width 430
+```
+
+`--format` 默认为 `html`。未指定 `--out` 时，文件写入
+`.fafa/exports/<文章文件名>.<格式>`。PNG 默认宽度为 390 CSS 像素、设备像素比为 2；
+`--width` 接受 240–2000 且只影响 PNG。HTML 不需要浏览器；PDF 使用 A4，PNG 输出完整长图。
+所有格式都复用共享应用层构建结果，不调用微信公众号，也不修改 Markdown、front matter 或项目配置。
+
+PDF 和 PNG 按以下优先级寻找运行时：
+
+1. `--browser-path <path>` 显式指定的 Chrome 或 Edge 可执行文件；
+2. FaFa 用户目录中与当前 Playwright Core 版本、平台和架构匹配的受管理运行时；
+3. Playwright 官方支持的系统 `chrome`、`msedge` stable channel。
+
+FaFa 只依赖 Playwright Core，不捆绑 Chromium，也不会自动下载浏览器。可以先检查：
+
+```sh
+fafa browser status
+fafa browser status --browser-path /path/to/chrome
+```
+
+仅当你明确希望下载受管理运行时时执行：
+
+```sh
+fafa browser install
+```
+
+运行时安装到 FaFa 用户目录的 `browsers/`，不会写入项目 `.fafa/`。未找到浏览器时，HTML
+导出仍可使用；PDF 和 PNG 返回稳定的 `BROWSER_NOT_FOUND` 错误。

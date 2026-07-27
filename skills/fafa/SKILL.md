@@ -47,19 +47,31 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题、Shiki 代码主�
    fafa --json --project <root> render <article>
    ```
 
-9. 在任何远端操作前，生成一份无远端副作用的计划：
+9. 当用户要求导出 HTML、PDF 或 PNG 时，先确认第 6 步的 `check` 已通过，再使用共享构建结果导出：
 
    ```sh
-   fafa --json --project <root> draft push <article> --account <account-id> --dry-run
+   fafa --json --project <root> export <article> --format html
+   fafa --json --project <root> export <article> --format pdf --out <output.pdf>
+   fafa --json --project <root> export <article> --format png --width 390 --out <output.png>
    ```
 
-10. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
+   HTML 不需要浏览器。PDF 或 PNG 返回 `BROWSER_NOT_FOUND` 时，先运行
+   `fafa --json browser status`；只有用户明确要求下载受管理运行时时，才运行
+   `fafa --json browser install`。也可使用 `--browser-path <path>` 指定现有浏览器。
+
+10. 在任何远端操作前，生成一份无远端副作用的计划：
 
 ```sh
-fafa --json --project <root> draft push <article> --account <account-id>
+fafa --json --project <root> draft push <article> --account <account-id> --dry-run
 ```
 
-11. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
+11. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
+
+    ```sh
+    fafa --json --project <root> draft push <article> --account <account-id>
+    ```
+
+12. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
 
 ## 源文件约定
 
@@ -82,6 +94,7 @@ fafa --json --project <root> draft push <article> --account <account-id>
 
 - 不存在 `publish` 命令或公开发布能力。不得寻找隐藏参数，也不得直接调用微信正式发布接口。
 - `--language` 只本地化帮助、提示和展示名称；自动化仍以稳定的 JSON `command`、代码、ID 和引用字段为准。
+- HTML 导出不需要浏览器；PDF 与 PNG 只使用显式路径、匹配版本的 FaFa 受管理运行时或系统 Chrome/Edge。FaFa 不捆绑 Chromium，也不得在导出时自动下载。
 - `check` 和 `render` 完全离线；`draft push --dry-run` 不执行任何远端调用。
 - 重复投递时，只更新发发先前记录的草稿。不得在更新失败后静默创建第二份草稿来规避错误。
 - 退出码 `2` 表示用法或本地配置错误，`3` 表示校验失败或输入已过期，`4` 表示凭据问题，`5` 表示微信投递失败。根据 JSON 错误码和详细信息执行具体修复。

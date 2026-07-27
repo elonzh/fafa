@@ -164,6 +164,9 @@ importers:
       '@fafa/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@fafa/exporter':
+        specifier: workspace:*
+        version: link:../../packages/exporter
       '@fafa/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
