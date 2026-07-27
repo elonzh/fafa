@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCliTranslator, languageFromArgv, resolveCliLocale } from "../src/i18n.js";
+import { createCliTranslator, languageFromArgv, resolveCliLocale } from "../i18n.js";
 
 describe("CLI translations", () => {
   it("normalizes supported languages and rejects unsupported explicit values", () => {

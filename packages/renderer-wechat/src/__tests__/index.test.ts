@@ -14,7 +14,7 @@ import {
   renderWechatArticle,
   resolveWechatTheme,
   validateWechatHtml,
-} from "../src/index.js";
+} from "../index.js";
 
 function article(markdown: string): ParsedArticle {
   return {

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseArticle } from "../src/index";
+import { parseArticle } from "../index";
 
 describe("parseArticle", () => {
   it("parses markdown and discovers local and remote images", async () => {

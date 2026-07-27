@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { MemoryTokenStore, WechatApiError, WechatOfficialAccountClient } from "../src/index.js";
+import { MemoryTokenStore, WechatApiError, WechatOfficialAccountClient } from "../index.js";
 
 const credential = { appId: "wx-test", appSecret: "secret" };
 

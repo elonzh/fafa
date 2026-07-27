@@ -18,7 +18,7 @@ import {
   setProjectDefaultTheme,
   toPublicUserConfig,
   upsertAccount,
-} from "../src/index";
+} from "../index";
 
 describe("project configuration", () => {
   it("creates and reloads a project", async () => {

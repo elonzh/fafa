@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createVscodeTranslator, resolveVscodeLocale } from "../src/i18n.js";
+import { createVscodeTranslator, resolveVscodeLocale } from "../i18n.js";
 
 describe("VS Code translations", () => {
   it("follows the VS Code display language", () => {

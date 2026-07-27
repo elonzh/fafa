@@ -9,7 +9,7 @@ import type {
   WechatPermanentImageUploadResult,
 } from "@fafa/wechat-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FaFaService, FaFaStateStore } from "../src/index.js";
+import { FaFaService, FaFaStateStore } from "../index.js";
 
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lPccvwAAAABJRU5ErkJggg==",

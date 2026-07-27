@@ -14,7 +14,11 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["packages/*/__tests__/**/*.test.ts", "apps/*/__tests__/**/*.test.ts", "__tests__/**/*.test.ts"],
+    include: [
+      "packages/*/src/__tests__/**/*.test.ts",
+      "apps/*/src/__tests__/**/*.test.ts",
+      "scripts/__tests__/**/*.test.ts",
+    ],
     coverage: {
       reporter: ["text", "html"],
     },

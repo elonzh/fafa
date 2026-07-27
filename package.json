@@ -11,7 +11,7 @@
     "release:check": "node scripts/verify-release.mjs",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
-    "test:integration:wechat": "FAFA_WECHAT_INTEGRATION=1 vitest run packages/application/__tests__/wechat.integration.test.ts --reporter=verbose",
+    "test:integration:wechat": "FAFA_WECHAT_INTEGRATION=1 vitest run packages/application/src/__tests__/wechat.integration.test.ts --reporter=verbose",
     "test:watch": "vitest",
     "lint": "oxlint .",
     "format": "oxfmt --write .",

@@ -1,11 +1,11 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { validateAutomationDocuments, verifyAutomation } from "../scripts/automation-contract.mjs";
-import { expectedReleaseAssets, validateReleaseAssetNames } from "../scripts/release-assets.mjs";
-import { validateReleaseRepository } from "../scripts/release-contract.mjs";
+import { validateAutomationDocuments, verifyAutomation } from "../automation-contract.mjs";
+import { expectedReleaseAssets, validateReleaseAssetNames } from "../release-assets.mjs";
+import { validateReleaseRepository } from "../release-contract.mjs";
 
-const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 describe("repository automation", () => {
   it("provides the complete CI, Pages and dependency-update contract", async () => {
