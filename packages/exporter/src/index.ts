@@ -51,13 +51,19 @@ export interface BrowserContextAdapter {
 }
 
 export interface BrowserAdapter {
-  launch(options: { executablePath?: string; channel?: "chrome" | "msedge" }): Promise<{
-    newContext(options: {
-      viewport: { width: number; height: number };
-      deviceScaleFactor: number;
-    }): Promise<BrowserContextAdapter>;
-    close(): Promise<void>;
-  }>;
+  launch(options: {
+    executablePath?: string;
+    channel?: "chrome" | "msedge";
+    chromiumSandbox: true;
+  }): Promise<BrowserInstanceAdapter>;
+}
+
+export interface BrowserInstanceAdapter {
+  newContext(options: {
+    viewport: { width: number; height: number };
+    deviceScaleFactor: number;
+  }): Promise<BrowserContextAdapter>;
+  close(): Promise<void>;
 }
 
 export interface ExportDocumentDependencies {
@@ -112,9 +118,12 @@ const defaultBrowserAdapter: BrowserAdapter = {
 function launchOptions(runtime: Extract<BrowserRuntimeStatus, { status: "ready" }>): {
   executablePath?: string;
   channel?: "chrome" | "msedge";
+  chromiumSandbox: true;
 } {
-  if (runtime.executablePath) return { executablePath: runtime.executablePath };
-  if (runtime.channel) return { channel: runtime.channel };
+  if (runtime.executablePath) {
+    return { executablePath: runtime.executablePath, chromiumSandbox: true };
+  }
+  if (runtime.channel) return { channel: runtime.channel, chromiumSandbox: true };
   throw new FaFaError("BROWSER_NOT_FOUND", "The selected browser runtime cannot be launched");
 }
 
@@ -135,6 +144,13 @@ function result(
     extension: format,
     browserSource,
   };
+}
+
+function exportError(format: "pdf" | "png", error: unknown): FaFaError {
+  if (error instanceof FaFaError) return error;
+  return new FaFaError("EXPORT_FAILED", `Could not export ${format.toUpperCase()} document`, {
+    cause: error instanceof Error ? error.message : String(error),
+  });
 }
 
 export async function exportDocument(
@@ -164,9 +180,12 @@ export async function exportDocument(
   }
 
   const browserAdapter = dependencies.browser ?? defaultBrowserAdapter;
-  const browser = await browserAdapter.launch(launchOptions(runtime));
+  let browser: BrowserInstanceAdapter | undefined;
   let context: BrowserContextAdapter | undefined;
+  let exportFailure: unknown;
+  let exportResult: ExportDocumentResult | undefined;
   try {
+    browser = await browserAdapter.launch(launchOptions(runtime));
     context = await browser.newContext(
       options.format === "png"
         ? {
@@ -183,16 +202,26 @@ export async function exportDocument(
     await page.setContent(html, { waitUntil: "load" });
     if (options.format === "pdf") {
       await page.emulateMedia({ media: "screen" });
-      return result("pdf", await page.pdf({ format: "A4", printBackground: true }), runtime.source);
+      exportResult = result("pdf", await page.pdf({ format: "A4", printBackground: true }), runtime.source);
+    } else {
+      exportResult = result("png", await page.screenshot({ type: "png", fullPage: true }), runtime.source);
     }
-    return result("png", await page.screenshot({ type: "png", fullPage: true }), runtime.source);
   } catch (error) {
-    if (error instanceof FaFaError) throw error;
-    throw new FaFaError("EXPORT_FAILED", `Could not export ${options.format.toUpperCase()} document`, {
-      cause: error instanceof Error ? error.message : String(error),
-    });
-  } finally {
-    await context?.close();
-    await browser.close();
+    exportFailure = error;
   }
+
+  let cleanupFailure: unknown;
+  try {
+    await context?.close();
+  } catch (error) {
+    cleanupFailure = error;
+  }
+  try {
+    await browser?.close();
+  } catch (error) {
+    cleanupFailure ??= error;
+  }
+  if (exportFailure) throw exportError(options.format, exportFailure);
+  if (cleanupFailure) throw exportError(options.format, cleanupFailure);
+  return exportResult as ExportDocumentResult;
 }

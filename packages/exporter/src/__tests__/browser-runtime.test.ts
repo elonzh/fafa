@@ -1,7 +1,9 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { dirname, join } from "node:path";
+import { chromium } from "playwright-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inspectBrowserRuntime, installBrowserRuntime } from "../browser-runtime.js";
 import {
   type BrowserAdapter,
@@ -10,12 +12,24 @@ import {
   exportDocument,
 } from "../index.js";
 
+vi.mock("playwright-core", () => ({
+  chromium: {
+    launch: vi.fn(),
+  },
+}));
+
+const require = createRequire(import.meta.url);
+const launchChromium = vi.mocked(chromium.launch);
 const temporaryDirectories: string[] = [];
 const runtimeIdentity = {
   playwrightVersion: "1.58.2",
   platform: "darwin" as const,
   arch: "arm64" as const,
 };
+
+beforeEach(() => {
+  launchChromium.mockReset();
+});
 
 afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true })));
@@ -30,6 +44,7 @@ async function createHome(): Promise<string> {
 async function createExecutable(path: string): Promise<void> {
   await mkdir(join(path, ".."), { recursive: true });
   await writeFile(path, "#!/bin/sh\n");
+  if (process.platform !== "win32") await chmod(path, 0o755);
 }
 
 async function writeManifest(
@@ -124,6 +139,70 @@ describe("inspectBrowserRuntime", () => {
     expect(status).toEqual({ status: "missing", source: "missing" });
     expect(probeChannel.mock.calls).toEqual([["chrome"], ["msedge"]]);
   });
+
+  it("probes official system channels with the Chromium sandbox enabled", async () => {
+    const home = await createHome();
+    const close = vi.fn(async () => undefined);
+    launchChromium.mockResolvedValueOnce({ close } as never);
+
+    const status = await inspectBrowserRuntime({
+      home,
+      ...runtimeIdentity,
+    });
+
+    expect(status).toEqual({ status: "ready", source: "chrome", channel: "chrome" });
+    expect(launchChromium).toHaveBeenCalledWith({
+      channel: "chrome",
+      headless: true,
+      chromiumSandbox: true,
+    });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("rejects an explicit path that points to a directory", async () => {
+    const home = await createHome();
+    const browserDirectory = join(home, "not-a-browser");
+    await mkdir(browserDirectory);
+
+    const status = await inspectBrowserRuntime({
+      home,
+      browserPath: browserDirectory,
+      ...runtimeIdentity,
+      probeChannel: async () => false,
+    });
+
+    expect(status).toEqual({ status: "missing", source: "missing" });
+  });
+
+  it.skipIf(process.platform === "win32")("rejects an explicit file without execute permission", async () => {
+    const home = await createHome();
+    const browserPath = join(home, "non-executable-browser");
+    await writeFile(browserPath, "#!/bin/sh\n", { mode: 0o644 });
+
+    const status = await inspectBrowserRuntime({
+      home,
+      browserPath,
+      ...runtimeIdentity,
+      probeChannel: async () => false,
+    });
+
+    expect(status).toEqual({ status: "missing", source: "missing" });
+  });
+
+  it("rejects a matching managed manifest whose executable is a directory", async () => {
+    const home = await createHome();
+    const managedPath = join(home, "browsers", "not-an-executable");
+    await mkdir(managedPath, { recursive: true });
+    await writeManifest(home, managedPath);
+
+    const status = await inspectBrowserRuntime({
+      home,
+      ...runtimeIdentity,
+      probeChannel: async () => false,
+    });
+
+    expect(status).toEqual({ status: "missing", source: "missing" });
+  });
 });
 
 describe("installBrowserRuntime", () => {
@@ -166,9 +245,52 @@ describe("installBrowserRuntime", () => {
       )}\n`,
     );
   });
+
+  it("resolves the installed headless-shell executable from a real fake Playwright cache", async () => {
+    const home = await createHome();
+    const browserDirectory = join(home, "browsers");
+    const playwrightRoot = dirname(require.resolve("playwright-core/package.json"));
+    const browsers = JSON.parse(await readFile(join(playwrightRoot, "browsers.json"), "utf8")) as {
+      browsers: Array<{ name: string; revision: string }>;
+    };
+    const revision = browsers.browsers.find(
+      (browser) => browser.name === "chromium-headless-shell",
+    )?.revision;
+    expect(revision).toBeTruthy();
+    const platformExecutable =
+      process.platform === "darwin"
+        ? [
+            process.arch === "arm64" ? "chrome-headless-shell-mac-arm64" : "chrome-headless-shell-mac-x64",
+            "chrome-headless-shell",
+          ]
+        : process.platform === "win32"
+          ? ["chrome-headless-shell-win64", "chrome-headless-shell.exe"]
+          : process.arch === "arm64"
+            ? ["chrome-linux", "headless_shell"]
+            : ["chrome-headless-shell-linux64", "chrome-headless-shell"];
+    const executablePath = join(
+      browserDirectory,
+      `chromium_headless_shell-${revision}`,
+      ...platformExecutable,
+    );
+    await createExecutable(executablePath);
+    const runtimeModule = (await import("../browser-runtime.js")) as unknown as {
+      resolveHeadlessShellExecutable(browserDirectory: string): Promise<string>;
+    };
+
+    await expect(runtimeModule.resolveHeadlessShellExecutable(browserDirectory)).resolves.toBe(
+      executablePath,
+    );
+  });
 });
 
-function browserFixture(overrides: Partial<BrowserPageAdapter> = {}): {
+function browserFixture(
+  overrides: Partial<BrowserPageAdapter> = {},
+  cleanup: {
+    contextClose?: () => Promise<void>;
+    browserClose?: () => Promise<void>;
+  } = {},
+): {
   adapter: BrowserAdapter;
   browserClose: ReturnType<typeof vi.fn>;
   contextClose: ReturnType<typeof vi.fn>;
@@ -184,13 +306,13 @@ function browserFixture(overrides: Partial<BrowserPageAdapter> = {}): {
     screenshot: vi.fn(async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47])),
     ...overrides,
   };
-  const contextClose = vi.fn(async () => undefined);
+  const contextClose = vi.fn(cleanup.contextClose ?? (async () => undefined));
   const context: BrowserContextAdapter = {
     newPage: vi.fn(async () => page),
     close: contextClose,
   };
   const newContext = vi.fn(async () => context);
-  const browserClose = vi.fn(async () => undefined);
+  const browserClose = vi.fn(cleanup.browserClose ?? (async () => undefined));
   const launch = vi.fn(async () => ({
     newContext,
     close: browserClose,
@@ -257,7 +379,10 @@ describe("exportDocument", () => {
       extension: "pdf",
       browserSource: "explicit",
     });
-    expect(browser.launch).toHaveBeenCalledWith({ executablePath: "/configured/chrome" });
+    expect(browser.launch).toHaveBeenCalledWith({
+      executablePath: "/configured/chrome",
+      chromiumSandbox: true,
+    });
     expect(browser.page.pdf).toHaveBeenCalledWith({
       format: "A4",
       printBackground: true,
@@ -322,6 +447,65 @@ describe("exportDocument", () => {
         },
       ),
     ).rejects.toMatchObject({ code: "EXPORT_FAILED" });
+    expect(browser.contextClose).toHaveBeenCalledOnce();
+    expect(browser.browserClose).toHaveBeenCalledOnce();
+  });
+
+  it("maps browser launch failures to EXPORT_FAILED", async () => {
+    const launch = vi.fn(async () => {
+      throw new Error("launch failed");
+    });
+
+    await expect(
+      exportDocument(
+        {
+          format: "pdf",
+          title: "PDF export",
+          articleHtml: "<p>正文</p>",
+          home: "/unused",
+        },
+        {
+          browser: { launch },
+          inspectRuntime: async () => explicitRuntime,
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: "EXPORT_FAILED",
+      details: { cause: "launch failed" },
+    });
+  });
+
+  it("keeps the export error and closes the browser when context cleanup fails", async () => {
+    const browser = browserFixture(
+      {
+        pdf: vi.fn(async () => {
+          throw new Error("render failed");
+        }),
+      },
+      {
+        contextClose: async () => {
+          throw new Error("context close failed");
+        },
+      },
+    );
+
+    await expect(
+      exportDocument(
+        {
+          format: "pdf",
+          title: "PDF export",
+          articleHtml: "<p>正文</p>",
+          home: "/unused",
+        },
+        {
+          browser: browser.adapter,
+          inspectRuntime: async () => explicitRuntime,
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: "EXPORT_FAILED",
+      details: { cause: "render failed" },
+    });
     expect(browser.contextClose).toHaveBeenCalledOnce();
     expect(browser.browserClose).toHaveBeenCalledOnce();
   });

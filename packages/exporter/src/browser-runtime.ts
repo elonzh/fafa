@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { access, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -70,7 +71,8 @@ function runtimeIdentity(options: RuntimeIdentity): Omit<BrowserRuntimeManifest,
 
 async function isExecutable(path: string): Promise<boolean> {
   try {
-    await access(path);
+    if (!(await stat(path)).isFile()) return false;
+    if (process.platform !== "win32") await access(path, constants.X_OK);
     return true;
   } catch {
     return false;
@@ -116,7 +118,7 @@ async function readManagedRuntime(
 async function defaultProbeChannel(channel: SystemBrowserChannel): Promise<boolean> {
   try {
     const { chromium } = await import("playwright-core");
-    const browser = await chromium.launch({ channel, headless: true });
+    const browser = await chromium.launch({ channel, headless: true, chromiumSandbox: true });
     await browser.close();
     return true;
   } catch {
@@ -151,16 +153,31 @@ async function defaultRunInstaller(request: BrowserInstallerRequest): Promise<st
   await execFileAsync(process.execPath, [request.cliPath, "install", "chromium-headless-shell"], {
     env: request.environment,
   });
-  const playwrightEntry = require.resolve("playwright-core");
+  return resolveHeadlessShellExecutable(request.browserDirectory, request.environment);
+}
+
+export async function resolveHeadlessShellExecutable(
+  browserDirectory: string,
+  environment: NodeJS.ProcessEnv = {
+    ...process.env,
+    PLAYWRIGHT_BROWSERS_PATH: browserDirectory,
+  },
+): Promise<string> {
+  const coreBundleEntry = require.resolve("playwright-core/lib/coreBundle");
   const script = [
-    `const loaded = await import(${JSON.stringify(pathToFileURL(playwrightEntry).href)});`,
-    "const playwright = loaded.default ?? loaded;",
-    "process.stdout.write(playwright.chromium.executablePath());",
+    `const loaded = await import(${JSON.stringify(pathToFileURL(coreBundleEntry).href)});`,
+    "const coreBundle = loaded.default ?? loaded;",
+    "const executable = coreBundle.registry.registry.findExecutable('chromium-headless-shell');",
+    "process.stdout.write(executable.executablePath() ?? '');",
   ].join("\n");
   const result = await execFileAsync(process.execPath, ["--input-type=module", "--eval", script], {
-    env: request.environment,
+    env: environment,
   });
-  return result.stdout.trim();
+  const executablePath = result.stdout.trim();
+  if (!(await isExecutable(executablePath))) {
+    throw new Error(`Installed Chromium headless shell was not found: ${executablePath}`);
+  }
+  return executablePath;
 }
 
 async function writeManifestAtomically(path: string, manifest: BrowserRuntimeManifest): Promise<void> {

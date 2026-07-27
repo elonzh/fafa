@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProject, upsertAccount } from "@fafa/config";
@@ -92,6 +92,7 @@ describe("FaFaService", () => {
     const home = join(root, ".home");
     const browserPath = join(root, "chrome");
     await writeFile(browserPath, "#!/bin/sh\n");
+    if (process.platform !== "win32") await chmod(browserPath, 0o755);
     const service = await FaFaService.open(root, {
       wechat: new FakeWechatClient(),
       home,
