@@ -92,7 +92,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.resolve-release.outputs.tag }}
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11
       - uses: actions/setup-node@v6
@@ -169,7 +169,7 @@ jobs:
         if: steps.marketplace.outputs.configured == 'true'
         with:
           ref: ${{ needs.resolve-release.outputs.tag }}
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         if: steps.marketplace.outputs.configured == 'true'
         with:
           version: 11
