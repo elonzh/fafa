@@ -1,0 +1,177 @@
+import {
+  type SupportedLocale,
+  type TranslationCatalog,
+  type Translator,
+  createTranslator,
+  normalizeLocale,
+} from "@fafa/i18n";
+import { FaFaError } from "@fafa/domain";
+
+const englishMessages = {
+  "app.description": "FaFa local-first content rendering and platform draft delivery",
+  "option.json": "write a stable JSON result to stdout",
+  "option.project": "project path (defaults to the current directory)",
+  "option.home": "user configuration directory (or use FAFA_HOME)",
+  "option.language": "interface language: en or zh-CN (or use FAFA_LANGUAGE)",
+  "init.description": "create a FaFa project",
+  "init.success": "Created {root}",
+  "articles.description": "list local source articles",
+  "articles.count": "{count} article(s)",
+  "theme.description": "manage WeChat CSS themes",
+  "theme.list.description": "list built-in themes",
+  "theme.list.count": "{count} built-in theme(s)",
+  "theme.set.description": "set the project default theme",
+  "theme.set.preset": "built-in theme id",
+  "theme.set.file": "project-local CSS theme file",
+  "theme.set.choice": "Specify exactly one of --preset or --file",
+  "theme.set.unknown": "Unknown built-in WeChat theme: {id}",
+  "theme.set.success": "Set project theme to {reference}",
+  "codeTheme.description": "manage Shiki code themes",
+  "codeTheme.list.description": "list built-in Shiki code themes",
+  "codeTheme.list.count": "{count} Shiki code theme(s)",
+  "codeTheme.set.description": "set the project default Shiki code theme",
+  "codeTheme.set.preset": "built-in Shiki code theme id",
+  "codeTheme.set.success": "Set project code theme to {reference}",
+  "caption.description": "manage image caption modes",
+  "caption.list.description": "list supported image caption modes",
+  "caption.list.count": "{count} image caption mode(s)",
+  "caption.set.description": "set the project default image caption mode",
+  "caption.set.mode": "image caption mode id",
+  "caption.set.success": "Set project image caption mode to {reference}",
+  "stdin.sourcePath": "Reading Markdown from stdin requires --source-path",
+  "check.failed": "Article failed validation",
+  "check.description": "validate an article without network access",
+  "sourcePath.description": "existing note identity and asset base for stdin",
+  "check.success": "Check passed: {articleId}",
+  "render.description": "render an offline WeChat preview",
+  "render.output": "preview output path",
+  "render.success": "Rendered {output}",
+  "draft.description": "manage platform drafts",
+  "draft.push.description": "create or update a WeChat draft",
+  "draft.account": "target WeChat account",
+  "draft.dryRun": "plan without remote calls",
+  "draft.planFailed": "Draft plan failed validation",
+  "draft.planSuccess": "Dry run: {action} draft, upload {uploads}, reuse {reused}",
+  "draft.pushSuccess": "{action} WeChat draft {mediaId}",
+  "draft.created": "Created",
+  "draft.updated": "Updated",
+  "operations.description": "list recent local operations",
+  "operations.limit": "maximum records",
+  "operations.limitError": "--limit must be an integer from 1 to 500",
+  "operations.count": "{count} operation(s)",
+  "account.description": "manage WeChat accounts and credentials",
+  "account.add.description": "add or update an account",
+  "account.id": "stable local account id",
+  "account.name": "display name",
+  "account.appId": "WeChat AppID",
+  "account.test": "mark as a test account",
+  "account.secretEnv": "read AppSecret from this environment variable and store it in config",
+  "account.emptyEnv": "Environment variable {name} is empty",
+  "account.saved": "Saved account {id}",
+  "account.list.description": "list configured accounts (never prints secrets)",
+  "account.count": "{count} account(s)",
+  "account.remove.description": "remove an account and its stored credential",
+  "account.removed": "Removed account {id}",
+  "account.probe.description": "verify token and draft API capability without changing drafts",
+  "account.available": "Account {id} draft API is available",
+  "language.unsupported": "Unsupported language: {language}. Use en or zh-CN.",
+} as const;
+
+export type CliMessageKey = keyof typeof englishMessages;
+export type CliTranslator = Translator<CliMessageKey>;
+
+const chineseMessages = {
+  "app.description": "FaFa 本地优先内容渲染与平台草稿投递工具",
+  "option.json": "将稳定的 JSON 结果写入标准输出",
+  "option.project": "项目路径（默认使用当前目录）",
+  "option.home": "用户配置目录（也可使用 FAFA_HOME）",
+  "option.language": "界面语言：en 或 zh-CN（也可使用 FAFA_LANGUAGE）",
+  "init.description": "创建 FaFa 项目",
+  "init.success": "已创建 {root}",
+  "articles.description": "列出本地源文稿",
+  "articles.count": "共 {count} 篇源文稿",
+  "theme.description": "管理微信公众号 CSS 主题",
+  "theme.list.description": "列出内置主题",
+  "theme.list.count": "共 {count} 个内置主题",
+  "theme.set.description": "设置项目默认主题",
+  "theme.set.preset": "内置主题 ID",
+  "theme.set.file": "项目内 CSS 主题文件",
+  "theme.set.choice": "--preset 与 --file 必须且只能指定一个",
+  "theme.set.unknown": "未知的内置微信主题：{id}",
+  "theme.set.success": "项目主题已设为 {reference}",
+  "codeTheme.description": "管理 Shiki 代码主题",
+  "codeTheme.list.description": "列出内置 Shiki 代码主题",
+  "codeTheme.list.count": "共 {count} 个内置 Shiki 代码主题",
+  "codeTheme.set.description": "设置项目默认 Shiki 代码主题",
+  "codeTheme.set.preset": "内置 Shiki 代码主题 ID",
+  "codeTheme.set.success": "项目代码主题已设为 {reference}",
+  "caption.description": "管理图片图注模式",
+  "caption.list.description": "列出支持的图片图注模式",
+  "caption.list.count": "共 {count} 个图片图注模式",
+  "caption.set.description": "设置项目默认图片图注模式",
+  "caption.set.mode": "图片图注模式 ID",
+  "caption.set.success": "项目图片图注模式已设为 {reference}",
+  "stdin.sourcePath": "从标准输入读取 Markdown 时必须提供 --source-path",
+  "check.failed": "源文稿校验未通过",
+  "check.description": "离线校验源文稿",
+  "sourcePath.description": "标准输入对应的现有笔记身份与素材基准路径",
+  "check.success": "校验通过：{articleId}",
+  "render.description": "生成离线微信预览",
+  "render.output": "预览输出路径",
+  "render.success": "已渲染 {output}",
+  "draft.description": "管理平台草稿",
+  "draft.push.description": "创建或更新微信公众号草稿",
+  "draft.account": "目标微信公众号账号",
+  "draft.dryRun": "只生成计划，不调用远端接口",
+  "draft.planFailed": "草稿投递预检未通过",
+  "draft.planSuccess": "预检：{action}草稿，上传 {uploads} 个素材，复用 {reused} 个素材",
+  "draft.pushSuccess": "{action}微信公众号草稿 {mediaId}",
+  "draft.created": "已创建",
+  "draft.updated": "已更新",
+  "operations.description": "列出最近的本地操作",
+  "operations.limit": "最大记录数",
+  "operations.limitError": "--limit 必须是 1 到 500 之间的整数",
+  "operations.count": "共 {count} 条操作",
+  "account.description": "管理微信公众号账号与凭据",
+  "account.add.description": "添加或更新账号",
+  "account.id": "稳定的本地账号 ID",
+  "account.name": "显示名称",
+  "account.appId": "微信公众号 AppID",
+  "account.test": "标记为测试账号",
+  "account.secretEnv": "从此环境变量读取 AppSecret 并保存到配置",
+  "account.emptyEnv": "环境变量 {name} 为空",
+  "account.saved": "已保存账号 {id}",
+  "account.list.description": "列出已配置账号（绝不输出凭据）",
+  "account.count": "共 {count} 个账号",
+  "account.remove.description": "移除账号及其已保存凭据",
+  "account.removed": "已移除账号 {id}",
+  "account.probe.description": "在不修改草稿的前提下验证 Token 与草稿接口能力",
+  "account.available": "账号 {id} 的草稿接口可用",
+  "language.unsupported": "不支持语言 {language}，请使用 en 或 zh-CN。",
+} as const satisfies Record<CliMessageKey, string>;
+
+const cliMessages = {
+  en: englishMessages,
+  "zh-CN": chineseMessages,
+} satisfies TranslationCatalog<CliMessageKey>;
+
+export function createCliTranslator(locale: SupportedLocale): CliTranslator {
+  return createTranslator(locale, cliMessages);
+}
+
+export function resolveCliLocale(value: string | undefined, fallback: SupportedLocale): SupportedLocale {
+  if (!value) return fallback;
+  if (!/^(?:en|en[-_].*|zh|zh[-_].*)$/i.test(value.trim())) {
+    throw new FaFaError(
+      "CONFIG_INVALID",
+      createCliTranslator(fallback)("language.unsupported", { language: value }),
+    );
+  }
+  return normalizeLocale(value, fallback);
+}
+
+export function languageFromArgv(argv: readonly string[]): string | undefined {
+  const index = argv.findIndex((argument) => argument === "--language");
+  if (index >= 0) return argv[index + 1];
+  return argv.find((argument) => argument.startsWith("--language="))?.slice("--language=".length);
+}
