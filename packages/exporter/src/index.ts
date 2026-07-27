@@ -1,4 +1,5 @@
 import { FaFaError } from "@fafa/domain";
+import type { ExportFormat } from "./filename.js";
 import {
   type BrowserRuntimeSource,
   type BrowserRuntimeStatus,
@@ -9,9 +10,7 @@ import { createExportDocument } from "./document.js";
 
 export * from "./browser-runtime.js";
 export * from "./document.js";
-
-export const EXPORT_FORMATS = ["html", "pdf", "png"] as const;
-export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+export * from "./filename.js";
 
 export interface ExportDocumentOptions {
   format: ExportFormat;

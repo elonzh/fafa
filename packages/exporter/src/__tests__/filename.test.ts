@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { exportFilename, safeFilename } from "../filename.js";
+
+describe("export filenames", () => {
+  it("preserves distinct normalized Unicode article IDs", () => {
+    expect(exportFilename("文章/公众号文章", "pdf")).toBe("文章-公众号文章.pdf");
+    expect(exportFilename("文章/另一篇", "pdf")).toBe("文章-另一篇.pdf");
+    expect(exportFilename("Cafe\u0301", "html")).toBe("Café.html");
+  });
+
+  it.each([
+    ["CON. ", "_CON"],
+    ["aux.txt", "_aux.txt"],
+    ["LPT9", "_LPT9"],
+  ])("guards the Windows-reserved stem %s", (input, expected) => {
+    expect(safeFilename(input)).toBe(expected);
+  });
+
+  it("replaces control and cross-platform forbidden characters", () => {
+    expect(safeFilename('weekly\u0000<>:"/\\|?*report')).toBe("weekly-report");
+  });
+
+  it.each(["", ".", "..", " . "])("falls back for an empty filename stem %j", (input) => {
+    expect(safeFilename(input)).toBe("article");
+  });
+});

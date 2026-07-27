@@ -1,7 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { safeFilename } from "@fafa/exporter";
 import type { Command } from "commander";
-import { assertValid, buildInput, safeFilename } from "../article.js";
+import { assertValid, buildInput } from "../article.js";
 import { type CliContext, withService } from "../context.js";
 import { emitDiagnostics, success } from "../io.js";
 

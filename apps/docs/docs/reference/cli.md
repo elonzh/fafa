@@ -27,7 +27,7 @@
 | `fafa operations [--limit <number>]`                   | 查看本地操作记录           |
 | `fafa account add/list/remove/probe`                   | 管理账号并无副作用探测接口 |
 
-从标准输入校验或渲染时必须提供 `--source-path`，让 Obsidian 嵌入和相对素材具有明确的现有笔记身份。`draft push --dry-run` 不调用远端写接口；真实投递需要明确确认并只写入草稿箱。
+从标准输入校验、渲染或导出时必须提供 `--source-path`，让 Obsidian 嵌入和相对素材具有明确的现有笔记身份。`draft push --dry-run` 不调用远端写接口；真实投递需要明确确认并只写入草稿箱。
 
 ## 导出
 
@@ -38,12 +38,15 @@ fafa --project . check content/hello.md
 fafa --project . export content/hello.md --format html
 fafa --project . export content/hello.md --format pdf --out article.pdf
 fafa --project . export content/hello.md --format png --width 430
+cat draft.md | fafa --project . export - --source-path content/hello.md --format html
 ```
 
 `--format` 默认为 `html`。未指定 `--out` 时，文件写入
 `.fafa/exports/<文章 ID>.<格式>`。PNG 默认宽度为 390 CSS 像素、设备像素比为 2；
 `--width` 接受 240–2000 且只影响 PNG。HTML 不需要浏览器；PDF 使用 A4，PNG 输出完整长图。
 所有格式都复用共享应用层构建结果，不调用微信公众号，也不修改 Markdown、front matter 或项目配置。
+默认文件名保留 Unicode 文章 ID，并统一替换跨平台非法字符、规避 Windows 保留名；不同中文
+文章 ID 不会被压缩成同一个 ASCII 占位名。
 
 PDF 和 PNG 按以下优先级寻找运行时：
 

@@ -88,6 +88,53 @@ describe("FaFaService", () => {
     service.close();
   });
 
+  it("rejects export diagnostics with the shared validation error before resolving a browser", async () => {
+    const { root } = await fixture();
+    const sourcePath = join(root, "content", "hello.md");
+    const source = await readFile(sourcePath, "utf8");
+    await writeFile(sourcePath, `${source}\n<div>raw HTML</div>\n`);
+    const inspectRuntime = vi.fn(async () => {
+      throw new Error("browser resolution must not run for an invalid article");
+    });
+    const service = await FaFaService.open(root, {
+      wechat: new FakeWechatClient(),
+      home: join(root, ".home"),
+      exporter: { inspectRuntime },
+    });
+
+    await expect(service.exportArticle("content/hello.md", { format: "pdf" })).rejects.toMatchObject({
+      code: "CHECK_FAILED",
+      details: {
+        diagnostics: expect.arrayContaining([
+          expect.objectContaining({ code: "RAW_HTML_NOT_ALLOWED", severity: "error" }),
+        ]),
+      },
+    });
+    expect(inspectRuntime).not.toHaveBeenCalled();
+    service.close();
+  });
+
+  it("allows export when the shared build contains only warning diagnostics", async () => {
+    const { root } = await fixture();
+    const sourcePath = join(root, "content", "hello.md");
+    const source = await readFile(sourcePath, "utf8");
+    await writeFile(sourcePath, `${source}\n\`\`\`not-a-shiki-language\nwarning only\n\`\`\`\n`);
+    const service = await FaFaService.open(root, {
+      wechat: new FakeWechatClient(),
+      home: join(root, ".home"),
+    });
+
+    const build = await service.build("content/hello.md");
+    expect(build.artifact.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "CODE_LANGUAGE_UNSUPPORTED", severity: "warning" }),
+    );
+    await expect(service.exportArticle("content/hello.md", { format: "html" })).resolves.toMatchObject({
+      articleId: "hello",
+      format: "html",
+    });
+    service.close();
+  });
+
   it("inspects and installs browser runtimes from user home without loading a project", async () => {
     const home = await mkdtemp(join(tmpdir(), "fafa-browser-home-"));
     temporaryDirectories.push(home);
@@ -264,6 +311,14 @@ describe("FaFaService", () => {
     expect(build.previewHtml).toContain("data:image/png;base64,");
     expect(build.previewHtml).toContain("LaTeX: E = mc^2");
     expect(build.previewHtml).toContain("background-color: #24292e");
+
+    const exported = await service.exportArticle("content/diagram.md", { format: "html" });
+    const exportedHtml = new TextDecoder().decode(exported.bytes);
+    expect(exportedHtml).toContain("data:image/png;base64,");
+    expect(exportedHtml).toContain("LaTeX: E = mc^2");
+    expect(exportedHtml).not.toContain("data-fafa-line");
+    expect(exportedHtml).not.toContain("fafa-preview-fab");
+    expect(exportedHtml).not.toContain("<script");
 
     const receipt = await service.pushDraft("content/diagram.md", "main");
     expect(receipt.action).toBe("created");

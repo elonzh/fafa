@@ -19,7 +19,7 @@ Activity Bar 的 FaFa 视图展示项目、递归文章树、公众号账号和�
 
 ## 导出
 
-文章树、资源管理器、Markdown 编辑器和预览 Webview 的右键菜单，以及预览悬浮菜单，都调用同一个 `fafa.exportArticle` 命令。选择格式后，VS Code 显示保存对话框；默认文件名使用文章 ID，默认位置是源文稿所在目录。确认目标后，扩展才通过共享应用层构建文章，并使用 VS Code 文件系统 API 写入所选位置。
+文章树、资源管理器、Markdown 编辑器和预览 Webview 的右键菜单，以及预览悬浮菜单，都调用同一个 `fafa.exportArticle` 命令。选择格式后，VS Code 显示保存对话框；默认文件名使用文章 ID，默认位置是源文稿所在目录。默认文件名保留 Unicode，并统一替换跨平台非法字符、规避 Windows 保留名。确认目标后，扩展才通过共享应用层构建文章，并使用 VS Code 文件系统 API 写入所选位置。
 
 支持三种格式：
 
@@ -33,7 +33,7 @@ PDF 和 PNG 依次使用：
 2. 与当前 Playwright Core 版本和平台匹配的 FaFa 受管理运行时；
 3. 系统 Chrome 或 Edge stable channel。
 
-VSIX 只包含 `playwright-core` JavaScript 包，不捆绑 Chromium，也不会在扩展激活或普通导出时下载浏览器。未找到浏览器时，扩展只提供“安装 FaFa 浏览器”或打开 `fafa.browserPath` 设置。只有用户明确选择安装后，匹配版本的 Chromium Headless Shell 才会写入 `<FAFA_HOME>/browsers/`，不会写入项目 `.fafa/`。
+VSIX 只包含 `playwright-core` JavaScript 包，不捆绑 Chromium，也不会在扩展激活或普通导出时下载浏览器。未找到浏览器时，扩展只提供“安装 FaFa 浏览器”或打开 `fafa.browserPath` 设置。只有用户明确选择安装后，匹配版本的 Chromium Headless Shell 才会写入 `<FAFA_HOME>/browsers/`，不会写入项目 `.fafa/`。安装完成或打开设置后，扩展会明确提示重新执行导出，不会同时报告旧的浏览器缺失错误。
 
 导出要求受信任工作区，但不会调用微信公众号、草稿预检、素材上传或草稿接口。导出文档来自共享应用层的清洁构建结果，不会截取 Webview DOM，也不包含悬浮菜单、同步脚本、设备外壳或源码定位标记。
 

@@ -18,7 +18,9 @@ Global options are `--project <path>`, `--home <path>`, `--language <locale>` (`
 | `fafa operations [--limit <number>]`                   | inspect local operation history          |
 | `fafa account add/list/remove/probe`                   | manage accounts and probe without writes |
 
-Input from stdin requires `--source-path` so relative assets and Obsidian embeds have an existing note identity. `draft push --dry-run` is a side-effect-free preflight. A real write requires explicit confirmation and only reaches the draft box.
+Checking, rendering, or exporting input from stdin requires `--source-path` so relative assets and
+Obsidian embeds have an existing note identity. `draft push --dry-run` is a side-effect-free
+preflight. A real write requires explicit confirmation and only reaches the draft box.
 
 ## Export
 
@@ -29,6 +31,7 @@ fafa --project . check content/hello.md
 fafa --project . export content/hello.md --format html
 fafa --project . export content/hello.md --format pdf --out article.pdf
 fafa --project . export content/hello.md --format png --width 430
+cat draft.md | fafa --project . export - --source-path content/hello.md --format html
 ```
 
 `--format` defaults to `html`. Without `--out`, FaFa writes
@@ -36,6 +39,9 @@ fafa --project . export content/hello.md --format png --width 430
 `--width` accepts 240–2000 and only affects PNG. HTML needs no browser, PDF uses A4, and PNG captures
 the full article. Every format reuses the shared application build and never calls WeChat or changes
 Markdown, front matter, or project configuration.
+Default filenames preserve Unicode article IDs while replacing cross-platform forbidden characters
+and guarding Windows-reserved names, so distinct Chinese IDs do not collapse to the same ASCII
+placeholder.
 
 PDF and PNG resolve a runtime in this order:
 

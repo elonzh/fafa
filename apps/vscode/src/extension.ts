@@ -8,6 +8,7 @@ import {
   exportDestinationLabel,
   exportQuickPickItems,
   type ExportQuickPickItem,
+  type ExportRecoveryResult,
 } from "./export.js";
 import { createVscodeTranslator } from "./i18n.js";
 import {
@@ -251,19 +252,29 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     return summary;
   }
 
-  async function recoverMissingBrowser(): Promise<void> {
+  async function installExportBrowserRuntime(): Promise<void> {
+    await withProgress(t("export.installingBrowser"), () => workspace.installExportBrowser());
+  }
+
+  async function recoverMissingBrowser(): Promise<ExportRecoveryResult> {
     const choice = await vscode.window.showErrorMessage(
       t("export.missingBrowser"),
       t("export.installBrowser"),
       t("export.configureBrowser"),
     );
     if (choice === t("export.installBrowser")) {
-      await vscode.commands.executeCommand("fafa.installExportBrowser");
-      return;
+      await installExportBrowserRuntime();
+      const message = t("export.retryAfterBrowserRecovery");
+      void vscode.window.showInformationMessage(message);
+      return { status: "needsRetry", message };
     }
     if (choice === t("export.configureBrowser")) {
       await vscode.commands.executeCommand("workbench.action.openSettings", "fafa.browserPath");
+      const message = t("export.retryAfterBrowserRecovery");
+      void vscode.window.showInformationMessage(message);
+      return { status: "needsRetry", message };
     }
+    return { status: "cancelled", message: t("export.cancelled") };
   }
 
   context.subscriptions.push(
@@ -396,7 +407,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   register(context, workspace, "fafa.installExportBrowser", async () => {
     if (!(await requireTrustedWorkspace())) return;
-    await withProgress(t("export.installingBrowser"), () => workspace.installExportBrowser());
+    await installExportBrowserRuntime();
     void vscode.window.showInformationMessage(t("export.browserInstalled"));
   });
 

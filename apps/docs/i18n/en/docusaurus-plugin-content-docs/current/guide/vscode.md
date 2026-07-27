@@ -15,7 +15,7 @@ Preview-only widths, scripts and source-position markers never enter project con
 
 ## Export
 
-Article tree items, Explorer, Markdown editors, the preview Webview context menu and the preview floating menu all invoke the same `fafa.exportArticle` command. After you choose a format, VS Code opens a save dialog. The default filename uses the article ID and the default location is the source article directory. FaFa builds the article through the shared application layer only after you confirm the destination, then writes the bytes through the VS Code filesystem API.
+Article tree items, Explorer, Markdown editors, the preview Webview context menu and the preview floating menu all invoke the same `fafa.exportArticle` command. After you choose a format, VS Code opens a save dialog. The default filename uses the article ID and the default location is the source article directory. Default filenames preserve Unicode while replacing cross-platform forbidden characters and guarding Windows-reserved names. FaFa builds the article through the shared application layer only after you confirm the destination, then writes the bytes through the VS Code filesystem API.
 
 Three formats are available:
 
@@ -29,7 +29,7 @@ PDF and PNG resolve a browser in this order:
 2. a FaFa-managed runtime matching the current Playwright Core version and platform;
 3. the system Chrome or Edge stable channel.
 
-The VSIX contains only the `playwright-core` JavaScript package and no Chromium binary. Extension activation and ordinary exports never download a browser. When no browser is available, the extension only offers to install the FaFa browser or open the `fafa.browserPath` setting. A matching Chromium Headless Shell is written to `<FAFA_HOME>/browsers/` only after the user explicitly chooses installation; it is never stored in project `.fafa/`.
+The VSIX contains only the `playwright-core` JavaScript package and no Chromium binary. Extension activation and ordinary exports never download a browser. When no browser is available, the extension only offers to install the FaFa browser or open the `fafa.browserPath` setting. A matching Chromium Headless Shell is written to `<FAFA_HOME>/browsers/` only after the user explicitly chooses installation; it is never stored in project `.fafa/`. After installation or opening the setting, the extension explicitly asks you to run the export again instead of also reporting the stale missing-browser error.
 
 Export requires a trusted workspace, but it does not call WeChat, run draft preflight, upload assets or invoke draft APIs. The document comes from the clean shared application build; FaFa never captures the preview Webview DOM, and the export contains no floating menu, synchronization script, device shell or source-position marker.
 

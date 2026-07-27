@@ -86,7 +86,7 @@ fafa --json --project <root> draft push <article> --account <account-id> --dry-r
 - 使用 `$...$` 书写行内 LaTeX 公式，使用独占一段的 `$$...$$` 书写块级公式。FaFa 会用受限 MathJax 组件离线生成静态图片并走正常素材管线；不要在正文中加入 MathJax 脚本、外部公式服务、`\require` 或手工生成的公式 HTML/SVG。
 - 图片使用项目内相对路径或 HTTPS 来源。不得在 Markdown 中将其替换为临时微信 URL。
 - 草稿投递时让 FaFa 将正文图片上传到微信图文图片接口，只把封面写入永久素材库；不要为了取得正文 URL 而预先创建永久图片素材。
-- 从 stdin 校验或渲染 Markdown 时，把 `-` 作为文章参数，并用 `--source-path` 指向已有源文稿，使相对素材和文章身份能够确定性解析；stdin 内容必须包含完整 front matter。
+- 从 stdin 校验、渲染或导出 Markdown 时，把 `-` 作为文章参数，并用 `--source-path` 指向已有源文稿，使相对素材和文章身份能够确定性解析；stdin 内容必须包含完整 front matter。
 - 使用 `![[note]]`、`![[note#heading]]` 或 `![[note#^block-id]]` 引用共享片段。让 FaFa 负责展开、路径校验和循环检测，不要预先复制片段内容。
 - Obsidian 普通内部链接在微信中不能跳转到本地笔记；保留有意义的别名文字，并在需要外部跳转时改用标准 HTTPS 链接。
 

@@ -10,6 +10,11 @@ import {
 } from "../export.js";
 import { createVscodeTranslator } from "../i18n.js";
 
+const CANCELLED_RECOVERY = {
+  status: "cancelled" as const,
+  message: "Export cancelled",
+};
+
 describe("VS Code article export", () => {
   it("uses localized labels while keeping stable format identifiers", () => {
     expect(exportQuickPickItems(createVscodeTranslator("en"))).toEqual([
@@ -95,6 +100,7 @@ describe("VS Code article export", () => {
       isMissingBrowser: () => false,
       recoverMissingBrowser: async () => {
         calls.push("recover-browser");
+        return CANCELLED_RECOVERY;
       },
     });
 
@@ -131,6 +137,7 @@ describe("VS Code article export", () => {
       isMissingBrowser: () => false,
       recoverMissingBrowser: async () => {
         calls.push("recover-browser");
+        return CANCELLED_RECOVERY;
       },
     });
 
@@ -168,6 +175,7 @@ describe("VS Code article export", () => {
       isMissingBrowser: () => false,
       recoverMissingBrowser: async () => {
         calls.push("recover-browser");
+        return CANCELLED_RECOVERY;
       },
     });
 
@@ -203,6 +211,7 @@ describe("VS Code article export", () => {
       isMissingBrowser: () => false,
       recoverMissingBrowser: async () => {
         calls.push("recover-browser");
+        return CANCELLED_RECOVERY;
       },
     });
 
@@ -210,9 +219,13 @@ describe("VS Code article export", () => {
     expect(calls).toEqual(["select-format", "select-destination", "export", "write"]);
   });
 
-  it("offers browser recovery and still propagates BROWSER_NOT_FOUND", async () => {
+  it("returns an explicit retry state after browser recovery without rethrowing the stale error", async () => {
     const calls: string[] = [];
     const failure = Object.assign(new Error("browser missing"), { code: "BROWSER_NOT_FOUND" });
+    const recovery = {
+      status: "needsRetry" as const,
+      message: "Browser is ready; run export again",
+    };
     const coordinator = createExportCoordinator({
       cancelledMessage: "Export cancelled",
       selectFormat: async () => {
@@ -238,11 +251,38 @@ describe("VS Code article export", () => {
         error instanceof Error && "code" in error && error.code === "BROWSER_NOT_FOUND",
       recoverMissingBrowser: async () => {
         calls.push("recover-browser");
+        return recovery;
       },
     });
 
-    await expect(coordinator({ articleId: "article" })).rejects.toBe(failure);
+    await expect(coordinator({ articleId: "article" })).resolves.toEqual(recovery);
     expect(calls).toEqual(["select-format", "select-destination", "export", "recover-browser"]);
+  });
+
+  it("propagates a browser recovery failure instead of the stale missing-browser error", async () => {
+    const missingBrowser = Object.assign(new Error("browser missing"), { code: "BROWSER_NOT_FOUND" });
+    const recoveryFailure = new Error("browser installation failed");
+    const coordinator = createExportCoordinator({
+      cancelledMessage: "Export cancelled",
+      selectFormat: async () => ({
+        format: "png" as const,
+        label: "PNG",
+        description: "PNG export",
+      }),
+      selectDestination: async () => ({ uri: "file:///article.png" }),
+      exportArticle: async () => {
+        throw missingBrowser;
+      },
+      write: async () => undefined,
+      successMessage: () => "Exported",
+      recordSuccess: () => undefined,
+      isMissingBrowser: (error) => error === missingBrowser,
+      recoverMissingBrowser: async () => {
+        throw recoveryFailure;
+      },
+    });
+
+    await expect(coordinator({ articleId: "article" })).rejects.toBe(recoveryFailure);
   });
 
   it("runs selection, export, write, and success recording in order", async () => {
@@ -293,6 +333,7 @@ describe("VS Code article export", () => {
       isMissingBrowser: () => false,
       recoverMissingBrowser: async () => {
         calls.push("recover-browser");
+        return CANCELLED_RECOVERY;
       },
     });
 

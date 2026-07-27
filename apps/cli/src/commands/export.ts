@@ -1,9 +1,9 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { FaFaError } from "@fafa/domain";
-import { EXPORT_FORMATS, type ExportFormat } from "@fafa/exporter";
+import { EXPORT_FORMATS, type ExportFormat, exportFilename } from "@fafa/exporter";
 import type { Command } from "commander";
-import { safeFilename } from "../article.js";
+import { readStdinSource } from "../article.js";
 import { type CliCommandDependencies, type CliContext, withService } from "../context.js";
 import { success } from "../io.js";
 
@@ -12,6 +12,7 @@ interface ExportOptions {
   out?: string;
   width?: string;
   browserPath?: string;
+  sourcePath?: string;
 }
 
 function parseFormat(value: string, context: CliContext): ExportFormat {
@@ -36,7 +37,7 @@ function parseWidth(
 }
 
 function defaultOutput(root: string, articleId: string, format: ExportFormat): string {
-  return join(root, ".fafa", "exports", `${safeFilename(articleId)}.${format}`);
+  return join(root, ".fafa", "exports", exportFilename(articleId, format));
 }
 
 export function registerExportCommand(
@@ -50,7 +51,8 @@ export function registerExportCommand(
     .option("--format <format>", t("export.format"), "html")
     .option("--out <path>", t("export.output"))
     .option("--width <pixels>", t("export.width"))
-    .option("--browser-path <path>", t("export.browserPath"));
+    .option("--browser-path <path>", t("export.browserPath"))
+    .option("--source-path <path>", t("sourcePath.description"));
   command.action(async (article: string) => {
     const options = command.opts<ExportOptions>();
     const format = parseFormat(options.format, context);
@@ -58,12 +60,19 @@ export function registerExportCommand(
     const exportArticle =
       dependencies.exportArticle ??
       ((service, articleInput, exportOptions) => service.exportArticle(articleInput, exportOptions));
-    await withService(context.serviceStart(article), context.globals().home, async (service) => {
-      const exported = await exportArticle(service, article, {
-        format,
-        ...(width === undefined ? {} : { width }),
-        ...(options.browserPath ? { browserPath: options.browserPath } : {}),
-      });
+    const exportOptions = {
+      format,
+      ...(width === undefined ? {} : { width }),
+      ...(options.browserPath ? { browserPath: options.browserPath } : {}),
+    };
+    const start = context.serviceStart(article === "-" ? options.sourcePath : article);
+    await withService(start, context.globals().home, async (service) => {
+      const exported =
+        article === "-"
+          ? await readStdinSource(options.sourcePath, context.io, context.locale()).then((source) =>
+              service.exportSource(source.markdown, source.sourcePath, exportOptions),
+            )
+          : await exportArticle(service, article, exportOptions);
       const output = options.out
         ? resolve(options.out)
         : defaultOutput(service.project.root, exported.articleId, format);

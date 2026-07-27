@@ -1,8 +1,10 @@
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ExportFormat } from "@fafa/exporter";
+import { type ExportFormat, exportFilename } from "@fafa/exporter";
 import type { VscodeTranslator } from "./i18n.js";
 import type { ArticleTarget } from "./model.js";
+
+export { exportFilename } from "@fafa/exporter";
 
 export interface ExportQuickPickItem {
   format: ExportFormat;
@@ -11,7 +13,12 @@ export interface ExportQuickPickItem {
 }
 
 export interface ExportActionResult {
-  status: "success" | "cancelled";
+  status: "success" | "cancelled" | "needsRetry";
+  message: string;
+}
+
+export interface ExportRecoveryResult {
+  status: "cancelled" | "needsRetry";
   message: string;
 }
 
@@ -33,7 +40,7 @@ export interface ExportCoordinatorDependencies<Target, Destination, Exported ext
     message: string,
   ): PromiseLike<void> | void;
   isMissingBrowser(error: unknown): boolean;
-  recoverMissingBrowser(error: unknown): PromiseLike<void>;
+  recoverMissingBrowser(error: unknown): PromiseLike<ExportRecoveryResult>;
 }
 
 export function createExportCoordinator<Target, Destination, Exported extends ExportedBytes>(
@@ -57,7 +64,7 @@ export function createExportCoordinator<Target, Destination, Exported extends Ex
       return { status: "success", message };
     } catch (error) {
       if (dependencies.isMissingBrowser(error)) {
-        await dependencies.recoverMissingBrowser(error);
+        return dependencies.recoverMissingBrowser(error);
       }
       throw error;
     }
@@ -90,16 +97,6 @@ export function exportQuickPickItems(t: VscodeTranslator): ExportQuickPickItem[]
       description: t("export.descriptionPng"),
     },
   ];
-}
-
-export function exportFilename(articleId: string, format: ExportFormat): string {
-  let stem = articleId
-    .normalize("NFC")
-    .replaceAll(/[\p{Cc}<>:"/\\|?*]+/gu, "-")
-    .replace(/[. ]+$/gu, "");
-  if (!stem || stem === "." || stem === "..") stem = "article";
-  if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(stem)) stem = `_${stem}`;
-  return `${stem}.${format}`;
 }
 
 export function defaultExportUri(target: ArticleTarget, format: ExportFormat): URL {

@@ -12,10 +12,19 @@ export async function buildInput(
   locale: SupportedLocale,
 ): Promise<BuildResult> {
   if (article !== "-") return service.build(article);
+  const source = await readStdinSource(sourcePath, io, locale);
+  return service.buildSource(source.markdown, source.sourcePath);
+}
+
+export async function readStdinSource(
+  sourcePath: string | undefined,
+  io: CliIo,
+  locale: SupportedLocale,
+): Promise<{ markdown: string; sourcePath: string }> {
   if (!sourcePath) {
     throw new FaFaError("CONFIG_INVALID", createCliTranslator(locale)("stdin.sourcePath"));
   }
-  return service.buildSource(await io.readStdin(), sourcePath);
+  return { markdown: await io.readStdin(), sourcePath };
 }
 
 export function assertValid(build: BuildResult, locale: SupportedLocale): void {
@@ -24,8 +33,4 @@ export function assertValid(build: BuildResult, locale: SupportedLocale): void {
       diagnostics: build.artifact.diagnostics,
     });
   }
-}
-
-export function safeFilename(value: string): string {
-  return value.replaceAll(/[^a-zA-Z0-9._-]+/g, "-");
 }

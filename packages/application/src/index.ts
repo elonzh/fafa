@@ -416,6 +416,24 @@ export class FaFaService {
 
   async exportArticle(articleInput: string, options: ArticleExportOptions): Promise<ArticleExportResult> {
     const build = await this.build(articleInput);
+    return this.exportBuild(build, options);
+  }
+
+  async exportSource(
+    markdown: string,
+    sourceInput: string,
+    options: ArticleExportOptions,
+  ): Promise<ArticleExportResult> {
+    const build = await this.buildSource(markdown, sourceInput);
+    return this.exportBuild(build, options);
+  }
+
+  private async exportBuild(build: BuildResult, options: ArticleExportOptions): Promise<ArticleExportResult> {
+    if (hasErrors(build.artifact.diagnostics)) {
+      throw new FaFaError("CHECK_FAILED", "Article failed validation", {
+        diagnostics: build.artifact.diagnostics,
+      });
+    }
     const exported = await exportDocument(
       {
         format: options.format,

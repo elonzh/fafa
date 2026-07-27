@@ -224,6 +224,21 @@ describe("fafa CLI", () => {
     expect(help.stdout.join("")).toContain("创建 FaFa 项目");
   });
 
+  it.each([
+    ["en", "existing note identity and asset base for stdin"],
+    ["zh-CN", "标准输入对应的现有笔记身份与素材基准路径"],
+  ])("localizes the export stdin source path option in %s", async (locale, description) => {
+    const command = capture();
+    const code = await runCli(
+      [process.execPath, "fafa", "--language", locale, "export", "--help"],
+      command.io,
+    );
+
+    expect(code).toBe(0);
+    expect(command.stdout.join("")).toContain("--source-path <path>");
+    expect(command.stdout.join("")).toContain(description);
+  });
+
   it("rejects unsupported explicit interface languages", async () => {
     const command = capture();
     expect(
@@ -349,6 +364,89 @@ describe("fafa CLI", () => {
       data: { format: "html", output, buildHash: expect.any(String) },
     });
     expect(await readFile(output, "utf8")).toContain("Stable article");
+  });
+
+  it("keeps distinct Unicode article ids in separate default export files", async () => {
+    const { root } = await projectFixture();
+    await writeFile(
+      join(root, "content", "first.md"),
+      "---\nid: 中文文章\ntitle: First article\n---\n# First\n\n![cover](hello/cover.png)\n",
+    );
+    await writeFile(
+      join(root, "content", "second.md"),
+      "---\nid: 另一篇文章\ntitle: Second article\n---\n# Second\n\n![cover](hello/cover.png)\n",
+    );
+    const first = capture();
+    const second = capture();
+
+    expect(
+      await runCli(
+        [process.execPath, "fafa", "--project", root, "--json", "export", "content/first.md"],
+        first.io,
+      ),
+    ).toBe(0);
+    expect(
+      await runCli(
+        [process.execPath, "fafa", "--project", root, "--json", "export", "content/second.md"],
+        second.io,
+      ),
+    ).toBe(0);
+
+    const firstOutput = join(root, ".fafa", "exports", "中文文章.html");
+    const secondOutput = join(root, ".fafa", "exports", "另一篇文章.html");
+    expect(JSON.parse(first.stdout.join("")).data.output).toBe(firstOutput);
+    expect(JSON.parse(second.stdout.join("")).data.output).toBe(secondOutput);
+    expect(await readFile(firstOutput, "utf8")).toContain("First article");
+    expect(await readFile(secondOutput, "utf8")).toContain("Second article");
+  });
+
+  it("exports Markdown from stdin using the source note identity and relative asset base", async () => {
+    const { root } = await projectFixture();
+    const markdown =
+      "---\nid: stdin-export\ntitle: Export from stdin\n---\n# Export from stdin\n\n![cover](hello/cover.png)\n";
+    const command = capture(markdown);
+    const code = await runCli(
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--json",
+        "export",
+        "-",
+        "--source-path",
+        "content/hello.md",
+      ],
+      command.io,
+    );
+
+    const output = join(root, ".fafa", "exports", "stdin-export.html");
+    expect(code).toBe(0);
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "export",
+      data: { format: "html", output, buildHash: expect.any(String) },
+    });
+    expect(await readFile(output, "utf8")).toContain("Export from stdin");
+  });
+
+  it("requires a source note identity when exporting Markdown from stdin", async () => {
+    const { root } = await projectFixture();
+    const command = capture("---\ntitle: Missing identity\n---\n# Missing identity\n");
+    const code = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "export", "-"],
+      command.io,
+    );
+
+    expect(code).toBe(2);
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: false,
+      error: {
+        code: "CONFIG_INVALID",
+        message: expect.stringContaining("--source-path"),
+        exitCode: 2,
+      },
+    });
   });
 
   it("forwards an explicit browser path for PDF export and writes the returned bytes", async () => {
