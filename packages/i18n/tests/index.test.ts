@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTranslator, formatMessage, localeFromEnvironment, normalizeLocale } from "./index.js";
+import { createTranslator, formatMessage, localeFromEnvironment, normalizeLocale } from "../src/index.js";
 
 describe("i18n", () => {
   it("normalizes Chinese locale variants and falls back to English", () => {

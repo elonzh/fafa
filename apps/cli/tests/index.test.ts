@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type CliIo, createCli, runCli } from "./index.js";
+import { type CliIo, createCli, runCli } from "../src/index.js";
 import cliManifest from "../package.json" with { type: "json" };
 
 const TINY_PNG = Buffer.from(

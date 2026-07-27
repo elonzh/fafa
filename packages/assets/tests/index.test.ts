@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { MAX_WECHAT_ARTICLE_IMAGE_BYTES, fetchRemoteImage, resolveAsset } from "./index";
+import { MAX_WECHAT_ARTICLE_IMAGE_BYTES, fetchRemoteImage, resolveAsset } from "../src/index";
 
 const onePixelPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nL8AAAAASUVORK5CYII=",

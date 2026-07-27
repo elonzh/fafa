@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemoryTokenStore } from "@fafa/wechat-client";
 import { describe, expect, it, vi } from "vitest";
-import { FaFaWechatClient, JsonTokenStore } from "./index.js";
+import { FaFaWechatClient, JsonTokenStore } from "../src/index.js";
 
 function json(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {

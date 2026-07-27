@@ -5,10 +5,10 @@
     "moduleResolution": "NodeNext",
     "lib": ["ES2022"],
     "types": ["node", "vscode"],
-    "rootDir": "src",
+    "rootDir": ".",
     "outDir": "dist",
     "declaration": false,
     "declarationMap": false
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "tests/**/*.ts"]
 }

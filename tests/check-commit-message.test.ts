@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateCommitMessage } from "./check-commit-message.mjs";
+import { validateCommitMessage } from "../scripts/check-commit-message.mjs";
 
 describe("commit message convention", () => {
   it("accepts a Conventional Commits header with a complete Chinese body", () => {

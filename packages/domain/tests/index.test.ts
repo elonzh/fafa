@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FaFaError, hasErrors } from "./index";
+import { FaFaError, hasErrors } from "../src/index";
 
 describe("domain primitives", () => {
   it("detects blocking diagnostics", () => {

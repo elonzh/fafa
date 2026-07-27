@@ -133,13 +133,13 @@ export async function validateReleaseRepository(repositoryRoot) {
   );
   requireCondition(errors, !/WECHAT|APP_SECRET/i.test(workflowText), "Release 工作流不得引用微信凭据");
 
-  const cliSource = await readFile(join(repositoryRoot, "apps/cli/src/index.ts"), "utf8");
+  const cliProgramSource = await readFile(join(repositoryRoot, "apps/cli/src/program.ts"), "utf8");
   const vscodeVerifier = await readFile(
     join(repositoryRoot, "apps/vscode/scripts/verify-package.mjs"),
     "utf8",
   );
-  requireCondition(errors, cliSource.includes("cliManifest.version"), "CLI 版本必须来自自身 manifest");
-  requireCondition(errors, !cliSource.includes('.version("0.1.0")'), "CLI 不得硬编码版本");
+  requireCondition(errors, cliProgramSource.includes("cliManifest.version"), "CLI 版本必须来自自身 manifest");
+  requireCondition(errors, !cliProgramSource.includes('.version("0.1.0")'), "CLI 不得硬编码版本");
   requireCondition(
     errors,
     vscodeVerifier.includes("pathToFileURL(mathJaxRoot).href"),

@@ -57,7 +57,7 @@ Expected: FAIL，错误指出 `../src/i18n.js` 不存在。
 
 - [ ] **Step 4: 运行 i18n 与现有 CLI 测试**
 
-Run: `pnpm exec vitest run apps/cli/tests/i18n.test.ts apps/cli/src/index.test.ts`
+Run: `pnpm exec vitest run apps/cli/tests/i18n.test.ts apps/cli/tests/index.test.ts`
 
 Expected: PASS。
 

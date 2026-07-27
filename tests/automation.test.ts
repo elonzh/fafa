@@ -1,9 +1,9 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { validateAutomationDocuments, verifyAutomation } from "./automation-contract.mjs";
-import { expectedReleaseAssets, validateReleaseAssetNames } from "./release-assets.mjs";
-import { validateReleaseRepository } from "./release-contract.mjs";
+import { validateAutomationDocuments, verifyAutomation } from "../scripts/automation-contract.mjs";
+import { expectedReleaseAssets, validateReleaseAssetNames } from "../scripts/release-assets.mjs";
+import { validateReleaseRepository } from "../scripts/release-contract.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 

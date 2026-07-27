@@ -8,7 +8,7 @@ import {
   setFrontmatterCodeTheme,
   setFrontmatterImageCaption,
   setFrontmatterTheme,
-} from "./model.js";
+} from "../src/model.js";
 
 describe("VS Code extension helpers", () => {
   it("selects the deepest content library for a file", () => {
