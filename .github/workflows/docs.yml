@@ -24,7 +24,7 @@ jobs:
     env:
       FAFA_DOCS_BASE: /fafa/
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
         with:
           version: 11

@@ -48,7 +48,7 @@ jobs:
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Require an existing tag and draft Release
@@ -89,7 +89,7 @@ jobs:
             target: win32-x64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve-release.outputs.tag }}
       - uses: pnpm/action-setup@v4
@@ -122,7 +122,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve-release.outputs.tag }}
       - uses: actions/download-artifact@v4
@@ -165,7 +165,7 @@ jobs:
             echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "VSCE_PAT is not configured; GitHub Release remains the authoritative channel."
           fi
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         if: steps.marketplace.outputs.configured == 'true'
         with:
           ref: ${{ needs.resolve-release.outputs.tag }}
