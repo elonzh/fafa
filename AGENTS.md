@@ -36,7 +36,7 @@
 
 - 使用 Node.js 22、pnpm 11 和仓库已有的 Taskfile/Oxc/Vitest/Tsup 工具链。
 - 常规改动至少运行受影响包的类型检查和测试；交付前运行 `pnpm check`。
-- 测试代码不得与实现代码混放。应用和包测试分别放在其 workspace 的 `tests/` 目录，仓库级脚本与自动化契约测试放在根 `tests/` 目录；TypeScript 与 Vitest 配置必须覆盖这些目录。
+- 测试代码不得与实现代码混放。应用和包测试分别放在其 workspace 的 `__tests__/` 目录，仓库级脚本与自动化契约测试放在根 `__tests__/` 目录；TypeScript 与 Vitest 配置必须覆盖这些目录。
 - 全新 checkout 中不得依赖本地残留的 `dist/` 或 `out/`；全库测试和 VSIX 打包必须先按 workspace 依赖顺序构建内部包。
 - 跨平台打包与验证脚本不得把文件系统绝对路径直接交给 URL/ESM 加载器；需要加载本地资源时使用标准 `file:` URL，并在 Windows runner 验证。
 - 修改 VS Code 扩展或打包内容后运行 `task vscode:verify`。

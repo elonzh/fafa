@@ -3,7 +3,7 @@
 ## 目标
 
 在不改变 FaFa CLI 命令、参数、退出码、人类可读输出和 JSON 协议的前提下，拆分
-`apps/cli/src/index.ts` 的职责，并将仓库测试从实现目录迁移到独立的 `tests/` 目录。
+`apps/cli/src/index.ts` 的职责，并将仓库测试从实现目录迁移到独立的 `__tests__/` 目录。
 
 ## CLI 边界
 
@@ -23,9 +23,9 @@
 
 测试按被测 workspace 归属：
 
-- 应用测试放在 `apps/<name>/tests/`。
-- 包测试放在 `packages/<name>/tests/`。
-- 仓库脚本和自动化契约测试放在根 `tests/`。
+- 应用测试放在 `apps/<name>/__tests__/`。
+- 包测试放在 `packages/<name>/__tests__/`。
+- 仓库脚本和自动化契约测试放在根 `__tests__/`。
 
 迁移只调整文件位置、相对导入、Vitest 匹配规则和 TypeScript 检查范围，不改变测试语义。
 真实微信公众号集成测试仍由专用脚本显式启用，普通测试不得访问远端。

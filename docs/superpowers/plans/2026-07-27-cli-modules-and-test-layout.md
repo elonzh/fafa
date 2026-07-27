@@ -4,11 +4,11 @@
 > (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use
 > checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 保持 CLI 外部行为不变，拆分命令与翻译职责，并将全仓测试迁入独立 `tests/` 目录。
+**Goal:** 保持 CLI 外部行为不变，拆分命令与翻译职责，并将全仓测试迁入独立 `__tests__/` 目录。
 
 **Architecture:** `program.ts` 组装 Commander 根命令，`commands/` 按领域注册命令，
 `context.ts`、`io.ts` 和 `article.ts` 提供入口共享能力，`i18n.ts` 独立维护 CLI 翻译资源。
-Vitest 只发现 workspace 或仓库根 `tests/` 下的测试。
+Vitest 只发现 workspace 或仓库根 `__tests__/` 下的测试。
 
 **Tech Stack:** TypeScript、Commander、`@fafa/i18n`、Vitest、Tsup、Oxc。
 
@@ -25,7 +25,7 @@ Vitest 只发现 workspace 或仓库根 `tests/` 下的测试。
 
 **Files:**
 
-- Create: `apps/cli/tests/i18n.test.ts`
+- Create: `apps/cli/__tests__/i18n.test.ts`
 - Create: `apps/cli/src/i18n.ts`
 - Create: `apps/cli/src/io.ts`
 - Create: `apps/cli/src/context.ts`
@@ -47,7 +47,7 @@ expect(languageFromArgv(["node", "fafa", "--language=zh-CN"])).toBe("zh-CN");
 
 - [ ] **Step 2: 运行测试并确认缺少模块**
 
-Run: `pnpm exec vitest run apps/cli/tests/i18n.test.ts`
+Run: `pnpm exec vitest run apps/cli/__tests__/i18n.test.ts`
 
 Expected: FAIL，错误指出 `../src/i18n.js` 不存在。
 
@@ -57,7 +57,7 @@ Expected: FAIL，错误指出 `../src/i18n.js` 不存在。
 
 - [ ] **Step 4: 运行 i18n 与现有 CLI 测试**
 
-Run: `pnpm exec vitest run apps/cli/tests/i18n.test.ts apps/cli/tests/index.test.ts`
+Run: `pnpm exec vitest run apps/cli/__tests__/i18n.test.ts apps/cli/__tests__/index.test.ts`
 
 Expected: PASS。
 
@@ -91,7 +91,7 @@ Expected: PASS。
 
 Run: `pnpm --filter @fafa/cli typecheck`
 
-Run: `pnpm exec vitest run apps/cli/tests`
+Run: `pnpm exec vitest run apps/cli/__tests__`
 
 Run: `pnpm --filter @fafa/cli build`
 
@@ -101,9 +101,9 @@ Expected: 全部 PASS。
 
 **Files:**
 
-- Move: `apps/*/src/*.test.ts` to `apps/*/tests/*.test.ts`
-- Move: `packages/*/src/*.test.ts` to `packages/*/tests/*.test.ts`
-- Move: `scripts/*.test.ts` to `tests/*.test.ts`
+- Move: `apps/*/src/*.test.ts` to `apps/*/__tests__/*.test.ts`
+- Move: `packages/*/src/*.test.ts` to `packages/*/__tests__/*.test.ts`
+- Move: `scripts/*.test.ts` to `__tests__/*.test.ts`
 - Modify: `apps/*/tsconfig.json`
 - Modify: `packages/*/tsconfig.json`
 - Modify: `vitest.config.ts`
@@ -112,7 +112,7 @@ Expected: 全部 PASS。
 
 **Interfaces:**
 
-- Produces: 只从独立 `tests/` 目录发现并类型检查测试的仓库约定。
+- Produces: 只从独立 `__tests__/` 目录发现并类型检查测试的仓库约定。
 
 - [ ] **Step 1: 移动测试并更新相对导入**
 
@@ -123,14 +123,14 @@ Expected: 全部 PASS。
 Vitest include 使用：
 
 ```ts
-["packages/*/tests/**/*.test.ts", "apps/*/tests/**/*.test.ts", "tests/**/*.test.ts"];
+["packages/*/__tests__/**/*.test.ts", "apps/*/__tests__/**/*.test.ts", "__tests__/**/*.test.ts"];
 ```
 
-各 TypeScript workspace 同时包含 `src/**/*.ts` 与 `tests/**/*.ts`。
+各 TypeScript workspace 同时包含 `src/**/*.ts` 与 `__tests__/**/*.ts`。
 
 - [ ] **Step 3: 更新真实微信集成测试脚本和长期规则**
 
-`test:integration:wechat` 指向 `packages/application/tests/wechat.integration.test.ts`；
+`test:integration:wechat` 指向 `packages/application/__tests__/wechat.integration.test.ts`；
 `AGENTS.md` 记录测试必须放在独立目录的长期约定。
 
 - [ ] **Step 4: 运行完整验证**
