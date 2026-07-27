@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProject, upsertAccount } from "@fafa/config";
@@ -9,7 +9,7 @@ import type {
   WechatPermanentImageUploadResult,
 } from "@fafa/wechat-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FaFaService, FaFaStateStore } from "../index.js";
+import { FaFaService, FaFaStateStore, inspectExportBrowser, installExportBrowser } from "../index.js";
 
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lPccvwAAAABJRU5ErkJggg==",
@@ -73,6 +73,7 @@ describe("FaFaService", () => {
 
     expect(build).toHaveBeenCalledOnce();
     expect(exported).toMatchObject({
+      articleId: "hello",
       format: "html",
       mimeType: "text/html; charset=utf-8",
       extension: "html",
@@ -85,6 +86,39 @@ describe("FaFaService", () => {
     expect(html).not.toContain("fafa-preview-fab");
     expect(html).not.toContain("<script");
     service.close();
+  });
+
+  it("inspects and installs browser runtimes from user home without loading a project", async () => {
+    const home = await mkdtemp(join(tmpdir(), "fafa-browser-home-"));
+    temporaryDirectories.push(home);
+    const browserPath = join(home, "chrome");
+    const installedPath = join(home, "managed-chrome");
+    await writeFile(browserPath, "#!/bin/sh\n");
+    await writeFile(installedPath, "#!/bin/sh\n");
+    if (process.platform !== "win32") {
+      await chmod(browserPath, 0o755);
+      await chmod(installedPath, 0o755);
+    }
+
+    await expect(inspectExportBrowser(home, { browserPath })).resolves.toEqual({
+      status: "ready",
+      source: "explicit",
+      executablePath: browserPath,
+    });
+    await expect(
+      installExportBrowser(home, {
+        runInstaller: async ({ browserDirectory }) => {
+          expect(browserDirectory).toBe(join(home, "browsers"));
+          return installedPath;
+        },
+      }),
+    ).resolves.toEqual({
+      status: "ready",
+      source: "managed",
+      executablePath: installedPath,
+    });
+    await expect(access(join(home, "fafa.config.yaml"))).rejects.toThrow();
+    await expect(access(join(home, ".fafa"))).rejects.toThrow();
   });
 
   it("exposes browser inspection and maps installation failures to a stable error", async () => {

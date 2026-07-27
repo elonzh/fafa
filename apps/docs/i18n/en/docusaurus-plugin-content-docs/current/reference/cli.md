@@ -32,7 +32,7 @@ fafa --project . export content/hello.md --format png --width 430
 ```
 
 `--format` defaults to `html`. Without `--out`, FaFa writes
-`.fafa/exports/<article-filename>.<format>`. PNG defaults to 390 CSS pixels at device scale factor 2;
+`.fafa/exports/<article-id>.<format>`. PNG defaults to 390 CSS pixels at device scale factor 2;
 `--width` accepts 240–2000 and only affects PNG. HTML needs no browser, PDF uses A4, and PNG captures
 the full article. Every format reuses the shared application build and never calls WeChat or changes
 Markdown, front matter, or project configuration.

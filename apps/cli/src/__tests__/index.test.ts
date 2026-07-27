@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FaFaError } from "@fafa/domain";
@@ -329,6 +329,28 @@ describe("fafa CLI", () => {
     expect(await readFile(result.data.output, "utf8")).toContain("<!doctype html>");
   });
 
+  it("uses the built article id for the default HTML output when it differs from the filename", async () => {
+    const { root } = await projectFixture();
+    await writeFile(
+      join(root, "content", "source-name.md"),
+      "---\nid: stable-article-id\ntitle: Stable article\n---\n# Stable article\n\n![cover](hello/cover.png)\n",
+    );
+    const command = capture();
+    const code = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "export", "content/source-name.md"],
+      command.io,
+    );
+
+    const output = join(root, ".fafa", "exports", "stable-article-id.html");
+    expect(code).toBe(0);
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "export",
+      data: { format: "html", output, buildHash: expect.any(String) },
+    });
+    expect(await readFile(output, "utf8")).toContain("Stable article");
+  });
+
   it("forwards an explicit browser path for PDF export and writes the returned bytes", async () => {
     const { root } = await projectFixture();
     const output = join(root, "article.pdf");
@@ -356,6 +378,7 @@ describe("fafa CLI", () => {
           expect(article).toBe("content/hello.md");
           expect(options).toEqual({ format: "pdf", browserPath: "/browser" });
           return {
+            articleId: "hello",
             format: "pdf",
             bytes: new TextEncoder().encode("%PDF-test"),
             mimeType: "application/pdf",
@@ -403,6 +426,7 @@ describe("fafa CLI", () => {
         exportArticle: async (_service, _article, options) => {
           expect(options).toEqual({ format: "png", width: 430 });
           return {
+            articleId: "hello",
             format: "png",
             bytes: TINY_PNG,
             mimeType: "image/png",
@@ -443,50 +467,74 @@ describe("fafa CLI", () => {
     });
   });
 
-  it("reports browser status with a stable command name without starting a browser in the test", async () => {
-    const { root } = await projectFixture();
+  it("reports browser status from an explicit home outside any FaFa project", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "fafa-cli-non-project-"));
+    const home = await mkdtemp(join(tmpdir(), "fafa-cli-browser-home-"));
+    temporaryDirectories.push(cwd, home);
+    const previousCwd = process.cwd();
     const command = capture();
-    const code = await runCli(
-      [process.execPath, "fafa", "--project", root, "--json", "browser", "status"],
-      command.io,
-      {
-        inspectExportBrowser: async () => ({ status: "missing", source: "missing" }),
-      },
-    );
+    try {
+      process.chdir(cwd);
+      const code = await runCli(
+        [process.execPath, "fafa", "--home", home, "--json", "browser", "status"],
+        command.io,
+        {
+          inspectExportBrowser: async (receivedHome) => {
+            expect(receivedHome).toBe(home);
+            return { status: "missing", source: "missing" };
+          },
+        },
+      );
 
-    expect(code).toBe(0);
-    expect(JSON.parse(command.stdout.join(""))).toEqual({
-      ok: true,
-      command: "browser.status",
-      data: { status: "missing", source: "missing" },
-    });
+      expect(code).toBe(0);
+      expect(JSON.parse(command.stdout.join(""))).toEqual({
+        ok: true,
+        command: "browser.status",
+        data: { status: "missing", source: "missing" },
+      });
+      await expect(access(join(cwd, ".fafa"))).rejects.toThrow();
+    } finally {
+      process.chdir(previousCwd);
+    }
   });
 
-  it("installs a browser only through the explicitly invoked injected shared operation", async () => {
-    const { root } = await projectFixture();
+  it("installs from FAFA_HOME outside any FaFa project only after the explicit command", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "fafa-cli-non-project-"));
+    const home = await mkdtemp(join(tmpdir(), "fafa-cli-browser-home-"));
+    temporaryDirectories.push(cwd, home);
+    const previousCwd = process.cwd();
+    const previousHome = process.env.FAFA_HOME;
     const command = capture();
-    const code = await runCli(
-      [process.execPath, "fafa", "--project", root, "--json", "browser", "install"],
-      command.io,
-      {
-        installExportBrowser: async () => ({
+    try {
+      process.chdir(cwd);
+      process.env.FAFA_HOME = home;
+      const code = await runCli([process.execPath, "fafa", "--json", "browser", "install"], command.io, {
+        installExportBrowser: async (receivedHome) => {
+          expect(receivedHome).toBe(home);
+          return {
+            status: "ready",
+            source: "managed",
+            executablePath: join(home, "browsers", "chromium-headless-shell"),
+          };
+        },
+      });
+
+      expect(code).toBe(0);
+      expect(JSON.parse(command.stdout.join(""))).toEqual({
+        ok: true,
+        command: "browser.install",
+        data: {
           status: "ready",
           source: "managed",
-          executablePath: "/managed/chromium-headless-shell",
-        }),
-      },
-    );
-
-    expect(code).toBe(0);
-    expect(JSON.parse(command.stdout.join(""))).toEqual({
-      ok: true,
-      command: "browser.install",
-      data: {
-        status: "ready",
-        source: "managed",
-        executablePath: "/managed/chromium-headless-shell",
-      },
-    });
+          executablePath: join(home, "browsers", "chromium-headless-shell"),
+        },
+      });
+      await expect(access(join(cwd, ".fafa"))).rejects.toThrow();
+    } finally {
+      process.chdir(previousCwd);
+      if (previousHome === undefined) delete process.env.FAFA_HOME;
+      else process.env.FAFA_HOME = previousHome;
+    }
   });
 
   it("supports stdin only with an explicit source note identity", async () => {

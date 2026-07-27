@@ -41,7 +41,7 @@ fafa --project . export content/hello.md --format png --width 430
 ```
 
 `--format` 默认为 `html`。未指定 `--out` 时，文件写入
-`.fafa/exports/<文章文件名>.<格式>`。PNG 默认宽度为 390 CSS 像素、设备像素比为 2；
+`.fafa/exports/<文章 ID>.<格式>`。PNG 默认宽度为 390 CSS 像素、设备像素比为 2；
 `--width` 接受 240–2000 且只影响 PNG。HTML 不需要浏览器；PDF 使用 A4，PNG 输出完整长图。
 所有格式都复用共享应用层构建结果，不调用微信公众号，也不修改 Markdown、front matter 或项目配置。
 

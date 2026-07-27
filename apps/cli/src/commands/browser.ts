@@ -1,5 +1,9 @@
+import {
+  inspectExportBrowser as inspectExportBrowserFromHome,
+  installExportBrowser as installExportBrowserFromHome,
+} from "@fafa/application";
 import type { Command } from "commander";
-import { type CliCommandDependencies, type CliContext, withService } from "../context.js";
+import { type CliCommandDependencies, type CliContext } from "../context.js";
 import { success } from "../io.js";
 
 export function registerBrowserCommands(
@@ -14,11 +18,10 @@ export function registerBrowserCommands(
   status.option("--browser-path <path>", t("export.browserPath"));
   status.action(async () => {
     const options = status.opts<{ browserPath?: string }>();
-    const inspect =
-      dependencies.inspectExportBrowser ??
-      ((service, inspectionOptions) => service.inspectExportBrowser(inspectionOptions));
-    const result = await withService(context.serviceStart(), context.globals().home, async (service) =>
-      inspect(service, options.browserPath ? { browserPath: options.browserPath } : {}),
+    const inspect = dependencies.inspectExportBrowser ?? inspectExportBrowserFromHome;
+    const result = await inspect(
+      context.home(),
+      options.browserPath ? { browserPath: options.browserPath } : {},
     );
     success(
       context.io,
@@ -33,10 +36,8 @@ export function registerBrowserCommands(
 
   const install = browser.command("install").description(t("browser.install.description"));
   install.action(async () => {
-    const installBrowser = dependencies.installExportBrowser ?? ((service) => service.installExportBrowser());
-    const result = await withService(context.serviceStart(), context.globals().home, async (service) =>
-      installBrowser(service),
-    );
+    const installBrowser = dependencies.installExportBrowser ?? installExportBrowserFromHome;
+    const result = await installBrowser(context.home());
     success(
       context.io,
       context.json(),

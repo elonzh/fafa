@@ -23,6 +23,7 @@ export interface ExportDocumentOptions {
 }
 
 export interface ArticleExportResult {
+  articleId: string;
   format: ExportFormat;
   bytes: Uint8Array;
   mimeType: string;
@@ -31,7 +32,7 @@ export interface ArticleExportResult {
   browserSource: BrowserRuntimeSource | "none";
 }
 
-export type ExportDocumentResult = Omit<ArticleExportResult, "buildHash">;
+export type ExportDocumentResult = Omit<ArticleExportResult, "articleId" | "buildHash">;
 
 export interface BrowserRouteAdapter {
   abort(): Promise<void>;

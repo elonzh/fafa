@@ -342,6 +342,20 @@ export type ArticleExportOptions = Pick<ExportDocumentOptions, "format" | "width
 export type ExportBrowserInspectionOptions = Omit<InspectBrowserRuntimeOptions, "home">;
 export type ExportBrowserInstallOptions = Omit<InstallBrowserRuntimeOptions, "home">;
 
+export function inspectExportBrowser(
+  home: string,
+  options: ExportBrowserInspectionOptions = {},
+): Promise<BrowserRuntimeStatus> {
+  return inspectBrowserRuntime({ home, ...options });
+}
+
+export function installExportBrowser(
+  home: string,
+  options: ExportBrowserInstallOptions = {},
+): Promise<BrowserRuntimeStatus> {
+  return installBrowserRuntime({ home, ...options });
+}
+
 export class FaFaService {
   readonly project: LoadedProject;
   readonly state: FaFaStateStore;
@@ -415,16 +429,17 @@ export class FaFaService {
     );
     return {
       ...exported,
+      articleId: build.artifact.articleId,
       buildHash: build.artifact.buildHash,
     };
   }
 
   inspectExportBrowser(options: ExportBrowserInspectionOptions = {}): Promise<BrowserRuntimeStatus> {
-    return inspectBrowserRuntime({ home: this.home, ...options });
+    return inspectExportBrowser(this.home, options);
   }
 
   installExportBrowser(options: ExportBrowserInstallOptions = {}): Promise<BrowserRuntimeStatus> {
-    return installBrowserRuntime({ home: this.home, ...options });
+    return installExportBrowser(this.home, options);
   }
 
   private async buildParsed(articleDir: string, parsed: ParsedArticle): Promise<BuildResult> {

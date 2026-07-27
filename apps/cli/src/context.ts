@@ -1,4 +1,4 @@
-import type { FaFaService } from "@fafa/application";
+import type { FaFaService, inspectExportBrowser, installExportBrowser } from "@fafa/application";
 import { getFaFaHome } from "@fafa/config";
 import type { SupportedLocale } from "@fafa/i18n";
 import type { Command } from "commander";
@@ -19,10 +19,13 @@ export interface CliCommandDependencies {
     options: Parameters<FaFaService["exportArticle"]>[1],
   ) => ReturnType<FaFaService["exportArticle"]>;
   inspectExportBrowser?: (
-    service: FaFaService,
-    options: Parameters<FaFaService["inspectExportBrowser"]>[0],
-  ) => ReturnType<FaFaService["inspectExportBrowser"]>;
-  installExportBrowser?: (service: FaFaService) => ReturnType<FaFaService["installExportBrowser"]>;
+    home: string,
+    options: Parameters<typeof inspectExportBrowser>[1],
+  ) => ReturnType<typeof inspectExportBrowser>;
+  installExportBrowser?: (
+    home: string,
+    options?: Parameters<typeof installExportBrowser>[1],
+  ) => ReturnType<typeof installExportBrowser>;
 }
 
 export interface CliContext {

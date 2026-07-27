@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { FaFaError } from "@fafa/domain";
 import { EXPORT_FORMATS, type ExportFormat } from "@fafa/exporter";
 import type { Command } from "commander";
@@ -35,10 +35,8 @@ function parseWidth(
   return width;
 }
 
-function defaultOutput(root: string, article: string, format: ExportFormat): string {
-  const extension = extname(article);
-  const name = safeFilename(basename(article, extension));
-  return join(root, ".fafa", "exports", `${name}.${format}`);
+function defaultOutput(root: string, articleId: string, format: ExportFormat): string {
+  return join(root, ".fafa", "exports", `${safeFilename(articleId)}.${format}`);
 }
 
 export function registerExportCommand(
@@ -68,7 +66,7 @@ export function registerExportCommand(
       });
       const output = options.out
         ? resolve(options.out)
-        : defaultOutput(service.project.root, article, format);
+        : defaultOutput(service.project.root, exported.articleId, format);
       await mkdir(dirname(output), { recursive: true });
       await writeFile(output, exported.bytes);
       success(
