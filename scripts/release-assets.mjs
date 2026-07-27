@@ -1,9 +1,5 @@
 export function expectedReleaseAssets(version) {
   return [
-    `FaFa-${version}-arm64.dmg`,
-    `FaFa-${version}-arm64.zip`,
-    `FaFa-${version}-x64.dmg`,
-    `FaFa-${version}-x64.zip`,
     `fafa-vscode-${version}-darwin-arm64.vsix`,
     `fafa-vscode-${version}-darwin-x64.vsix`,
     `fafa-vscode-${version}-linux-x64.vsix`,

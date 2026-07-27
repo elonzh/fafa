@@ -23,9 +23,9 @@ defaults:
 
 ## `.gitignore`
 
-If the configuration directory contains `.gitignore`, automatic discovery, the desktop content tree and file watching all follow it. Generated directories such as `.fafa`, `node_modules`, `dist`, `out`, `release` and `coverage` are also excluded.
+If the configuration directory contains `.gitignore`, automatic discovery and VS Code file watching both follow it. Generated directories such as `.fafa`, `node_modules`, `dist`, `out`, `release` and `coverage` are also excluded.
 
-Ignored Markdown is absent from automatic discovery. A project-local file explicitly specified through the CLI, a picker or a document reference is still allowed. This keeps drafts out of the tree without making an explicit operation impossible.
+Ignored Markdown is absent from automatic discovery. A project-local file explicitly specified through the CLI, a VS Code command or a document reference is still allowed. This keeps drafts out of the tree without making an explicit operation impossible.
 
 ## Local state
 

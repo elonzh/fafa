@@ -15,7 +15,6 @@ const documentationPages = [
   "guide/content-library.md",
   "guide/markdown.md",
   "guide/obsidian.md",
-  "guide/desktop.md",
   "guide/vscode.md",
   "reference/configuration.md",
   "reference/frontmatter.md",
@@ -192,7 +191,7 @@ describe("documentation site", () => {
       "明确确认",
       "草稿箱",
       "VSCE_PAT",
-      "CSC_LINK",
+      "四个平台 VSIX",
       "SHA256SUMS",
     ]) {
       expect(chinese, `中文文档缺少 ${marker}`).toContain(marker);
@@ -211,7 +210,7 @@ describe("documentation site", () => {
       "explicit confirmation",
       "draft box",
       "VSCE_PAT",
-      "CSC_LINK",
+      "four platform VSIX",
       "SHA256SUMS",
     ]) {
       expect(english, `英文文档缺少 ${marker}`).toContain(marker);
@@ -220,6 +219,8 @@ describe("documentation site", () => {
     expect(chinese).toContain("省略 `contentDirs` 时");
     expect(chinese).toContain("显式指定");
     expect(chinese).not.toMatch(/自动正式发布|自动发布公众号文章/);
+    expect(chinese).not.toMatch(/Electron|FaFa\.app|桌面应用/);
     expect(english).not.toMatch(/automatically publish(?:es)? (?:a |the )?WeChat article/i);
+    expect(english).not.toMatch(/Electron|FaFa\.app|Desktop app/);
   });
 });

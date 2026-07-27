@@ -1,14 +1,20 @@
 # 安装
 
-## 桌面应用
+## CLI
 
-从 [GitHub Releases](https://github.com/elonzh/fafa/releases/latest) 下载与 Mac 架构对应的 DMG 或 ZIP。正式发行物同时提供 `arm64` 与 `x64`，并经过 Developer ID 签名和 Apple 公证；可用同一 Release 中的 `SHA256SUMS` 校验下载。
+当前开发阶段从源码运行 CLI，需要 Node.js 22、pnpm 11 和 Task：
 
-`FaFa.app` 自带 GUI 和 CLI。内置 CLI 位于应用资源目录，桌面端与命令行共享同一配置、主题和渲染实现。
+```sh
+pnpm install
+task dev:install:cli
+fafa --version
+```
+
+`task dev:install:cli` 构建 CLI 并把 `apps/cli/dist/bin.js` 链接到 `~/.local/bin/fafa`。确保 `~/.local/bin` 已加入 `PATH`；卸载使用 `task dev:uninstall:cli`。不安装链接时，也可以在仓库中使用 `pnpm fafa`。
 
 ## VS Code 扩展
 
-下载与当前 VS Code 平台匹配的 VSIX：
+从 [GitHub Releases](https://github.com/elonzh/fafa/releases/latest) 下载与当前 VS Code 平台匹配的 VSIX，并用同一 Release 中的 `SHA256SUMS` 校验：
 
 - `darwin-arm64`
 - `darwin-x64`
@@ -17,12 +23,15 @@
 
 在 VS Code 中运行“Extensions: Install from VSIX...”，选择下载文件。配置 `VSCE_PAT` 的正式版本也会同步到 VS Code Marketplace，但 GitHub Release 始终是权威下载源。
 
-## 从源码运行
+从源码构建当前平台扩展：
 
 ```sh
 pnpm install
-pnpm check
-task dev:install
+task vscode:verify
 ```
 
-`task dev:install` 把开发版 CLI 链接到 `~/.local/bin/fafa`，并把 Codex Skill 链接到 `~/.agents/skills/fafa`。卸载使用 `task dev:uninstall`。离线 `check` 与 `render` 不需要公众号账号或网络。
+产物位于 `release/fafa-vscode-<version>-<platform>-<arch>.vsix`。离线 `check` 与 `render` 不需要公众号账号或网络。
+
+## Codex Skill
+
+运行 `task dev:install:skill` 把仓库内 Skill 链接到 `~/.agents/skills/fafa`；卸载使用 `task dev:uninstall:skill`。`task dev:install` 和 `task dev:uninstall` 可以成组管理 CLI 与 Skill。

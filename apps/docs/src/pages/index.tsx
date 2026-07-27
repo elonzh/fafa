@@ -30,7 +30,7 @@ const copy: Record<"zh-CN" | "en", HomeCopy> = {
       },
       {
         title: "一套核心，多个入口",
-        description: "CLI、桌面端、VS Code 扩展和 Codex Skill 复用相同的渲染与校验能力。",
+        description: "CLI、VS Code 扩展和 Codex Skill 复用相同的渲染与校验能力。",
       },
       {
         title: "只投递草稿",
@@ -53,7 +53,7 @@ const copy: Record<"zh-CN" | "en", HomeCopy> = {
       {
         title: "One core, multiple interfaces",
         description:
-          "The CLI, desktop app, VS Code extension and Codex Skill share the same rendering and validation rules.",
+          "The CLI, VS Code extension and Codex Skill share the same rendering and validation rules.",
       },
       {
         title: "Drafts only",

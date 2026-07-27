@@ -22,4 +22,4 @@ Shiki 使用 Oniguruma/WASM；若升级依赖后出现 `Invalid flags`，确认�
 
 ## 打包问题
 
-桌面端使用 `task desktop:verify`，VSIX 使用 `task vscode:verify`。原生 Sharp 必须与目标平台一致；正式 macOS Release 还必须通过签名和公证校验。
+VSIX 使用 `task vscode:verify` 验证。原生 Sharp 必须与目标平台一致，因此四个平台的扩展需要分别在对应 runner 上构建。

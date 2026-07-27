@@ -16,6 +16,6 @@
 
 预览默认使用电脑自适应宽度，不限制正文最大宽度；切换到手机模式时只把正文区域限制为 390px，不绘制额外设备外壳。宽度选择按预览面板保留，但不会写入源文稿或公众号 HTML。预览与 Markdown 编辑器默认双向同步滚动，可在悬浮菜单中临时关闭。选择的文章主题、代码高亮主题和图片图注会分别写入源文稿的 `theme`、`codeTheme` 与 `imageCaption` front matter。图注支持 title 优先、alt 优先、仅 title、仅 alt、文件名和不显示；带语言标识的围栏代码由 Shiki 高亮，`$...$` 与 `$$...$$` LaTeX 公式由 MathJax 转为静态图片，`mermaid` 围栏也会在构建阶段转为静态图片。正式投递 HTML 不包含预览使用的宽度限制、源码行标记或运行时脚本。
 
-扩展与 FaFa CLI、桌面端共享内容格式、用户配置和 `.fafa/state.json`。扩展不会正式发布文章；最终发布必须在微信公众号后台人工完成。
+扩展与 FaFa CLI 共享内容格式、用户配置和 `.fafa/state.json`。扩展不会正式发布文章；最终发布必须在微信公众号后台人工完成。
 
 开发仓库中可直接按 F5 启动 Extension Development Host；预启动任务会构建扩展，并自动打开 `examples/getting-started` 工作区目录。

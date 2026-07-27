@@ -29,7 +29,7 @@
   "view.welcome": "The currently open folder is not initialized for FaFa.\n[Initialize Current Workspace Folder](command:fafa.initializeLibrary)",
   "config.autoCheck": "Automatically check deliverable Markdown source documents on save and update Problems.",
   "config.autoRefresh": "Automatically rebuild open previews when files in a workspace folder are saved.",
-  "config.home": "Optional FaFa user configuration directory. Leave empty to share the CLI and desktop default.",
+  "config.home": "Optional FaFa user configuration directory. Leave empty to share the CLI default.",
   "config.operationLimit": "Maximum number of records shown in Recent Operations.",
   "capability.untrusted": "Untrusted workspaces can only open source documents. Checking, previewing, theme processing, and draft delivery require workspace trust."
 }

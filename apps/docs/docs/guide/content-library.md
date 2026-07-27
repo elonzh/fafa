@@ -23,9 +23,9 @@ defaults:
 
 ## `.gitignore`
 
-如果配置文件所在目录有 `.gitignore`，文章自动发现、桌面内容树和文件变化监听都会遵循其规则。`node_modules`、`dist`、`out`、`release`、`coverage` 与 `.fafa` 也不会被自动扫描。
+如果配置文件所在目录有 `.gitignore`，文章自动发现与 VS Code 文件变化监听都会遵循其规则。`node_modules`、`dist`、`out`、`release`、`coverage` 与 `.fafa` 也不会被自动扫描。
 
-自动发现会过滤被忽略的 Markdown；通过 CLI 参数、桌面选取或文稿引用显式指定的项目内文件仍允许处理。这让草稿或私有素材可以保持不出现在内容树中，同时在明确指定时继续校验。
+自动发现会过滤被忽略的 Markdown；通过 CLI 参数、VS Code 命令或文稿引用显式指定的项目内文件仍允许处理。这让草稿或私有素材可以保持不出现在内容树中，同时在明确指定时继续校验。
 
 ## 本地状态
 

@@ -1,6 +1,6 @@
 # 设计决策摘要
 
-本摘要归纳 [第一轮产品与架构问卷](./QUESTIONNAIRE.md) 和 [第二轮关系与边界问卷](./QUESTIONNAIRE-ROUND-2.md) 的已确认方向，并纳入 2026-07-18 的后续修订。后续显式修订优先于问卷推荐项：英文产品名固定为 FaFa，凭据改为用户配置文件，内容库直接采用 Obsidian 兼容的普通笔记模型，文章元信息统一存入 Markdown front matter 并保持账号无关；产品上线前不保留被替换的数据结构或配置兼容分支。
+本摘要归纳 [第一轮产品与架构问卷](./QUESTIONNAIRE.md) 和 [第二轮关系与边界问卷](./QUESTIONNAIRE-ROUND-2.md) 的已确认方向，并纳入后续显式修订。后续修订优先于问卷推荐项：英文产品名固定为 FaFa，凭据改为用户配置文件，内容库直接采用 Obsidian 兼容的普通笔记模型，文章元信息统一存入 Markdown front matter 并保持账号无关，软件入口收敛为 CLI 与 VS Code 扩展；产品上线前不保留被替换的数据结构或配置兼容分支。
 
 ## 产品边界
 
@@ -9,7 +9,7 @@
 - MVP 从本地源文稿出发，完成校验、渲染、素材处理、预览和公众号草稿投递。
 - 系统支持配置多个平台账号并在操作前切换目标账号，但一次操作只针对一个账号。
 - 不提供程序化正式发布能力；群发或正式发布始终由用户在平台后台人工完成。
-- CLI 先行，Electron 复用同一应用核心；macOS 优先。
+- CLI 提供终端与自动化能力，VS Code 扩展提供图形化编辑、预览、诊断和草稿操作；不再维护 Electron 桌面端。
 - MVP 不包含内置 AI 写作、内置编辑器、品牌一致性、团队协作、云同步、定时群发、数据分析和其它平台适配。
 
 ## 内容所有权
@@ -47,31 +47,31 @@
 ## 公众号集成与安全
 
 - 实现适配器前，使用真实测试账号探测 token、IP 白名单、素材、草稿新增和草稿更新能力。
-- CLI 与桌面端读取同一用户配置文件；AppID 与 AppSecret 保存在账号条目中，CLI 和桌面返回值始终移除 AppSecret。
+- CLI 与 VS Code 扩展读取同一用户配置文件；AppID 与 AppSecret 保存在账号条目中，所有返回值始终移除 AppSecret。
 - 首版使用本地直连和预检，传输层保留未来连接自托管网关的边界。
 - Access Token 统一获取、缓存和刷新，并预留外部 token provider。
 - 所有远端操作带本地 operation ID 和构建哈希；更新失败不静默新建草稿。
 - 日志记录阶段、脱敏摘要、平台错误码和 operation ID，绝不记录 secret 或 token。
 
-## CLI 与桌面端
+## CLI 与 VS Code
 
 - CLI 保留 `check`、`render` 和 `draft push` 等领域动作；正式发布永久位于产品边界之外，不预留对应命令、权限或状态模型。
 - 所有 CLI 命令支持稳定退出码和 `--json`；机器输出与诊断输出分离。
 - `check` 和 `render` 完全离线；草稿投递提供无副作用预检。
 - Codex Skill 只编排 CLI，不复制核心规则。
-- Electron 和 CLI 调用同一应用服务，不通过 shell 文本协议互相调用。
-- macOS 发行版只交付一个 `FaFa.app`；GUI 与 CLI 使用同一个 Electron 可执行文件和打包后的应用代码，`fafa` 只是应用内的命令行启动器。
-- 桌面 MVP 提供多内容库文件树、Markdown 编辑、问题面板、预览、账号设置和操作记录。
+- VS Code 扩展直接调用同一应用服务，不通过 shell 文本协议包装 CLI。
+- VS Code 扩展以当前打开的目录或多根工作区为边界，提供源文稿树、Markdown 预览、Problems、账号设置和操作记录。
+- 不维护 Electron、独立桌面窗口、DMG/ZIP 或 Apple 签名公证发行链路。
 
 ## 架构与交付
 
-- 使用 pnpm workspace monorepo 和 TypeScript；领域、Markdown、微信渲染、平台适配、应用服务、CLI、桌面端保持逻辑边界。
+- 使用 pnpm workspace monorepo 和 TypeScript；领域、Markdown、微信渲染、平台适配、应用服务、CLI 与 VS Code 扩展保持逻辑边界。
 - Markdown、共享片段与素材保留在内容库；构建回执、远端映射和操作记录由应用保存在固定内部位置，不提供项目级路径配置。
 - MVP 不需要云后端，不采用完整事件溯源。
 - 先限时评估 Apache-2.0 的 `@wenyan-md/core`，通过适配器隔离后决定复用或重写。
 - 当前是个人项目，不以最终许可证或商业模式阻塞 MVP；可以复用宽松许可证依赖，对 AGPL 项目只借鉴公开方法，不复制其代码或主题。
-- 里程碑顺序为：离线 check/render → 测试账号草稿投递 → Electron 管理与预览。
-- 本地开发包使用临时签名；公开 macOS 发行物必须完成 Developer ID 签名与公证，签名凭据不进入仓库。
+- 里程碑顺序为：离线 check/render → 测试账号草稿投递 → VS Code 管理与预览。
+- GitHub Release 交付四个平台的 VSIX 与 `SHA256SUMS`；CLI 在开发阶段从源码构建和安装。
 
 ## 访谈结论
 

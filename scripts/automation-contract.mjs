@@ -60,18 +60,13 @@ export function validateAutomationDocuments({ ci, docs, dependabot }) {
     record(ciJobs.quality)["runs-on"] === "ubuntu-24.04",
     "quality 必须使用 ubuntu-24.04",
   );
-  requireCondition(
-    errors,
-    record(ciJobs["desktop-package"])["runs-on"] === "macos-15",
-    "桌面打包验证必须使用 macos-15 ARM64",
-  );
+  requireCondition(errors, !("desktop-package" in ciJobs), "CI 不得保留桌面打包作业");
   const vscodeMatrix = list(record(record(record(ciJobs["vscode-package"]).strategy).matrix).os);
   for (const runner of ["macos-15", "macos-15-intel", "ubuntu-24.04", "windows-2025"]) {
     requireCondition(errors, vscodeMatrix.includes(runner), `VSIX 矩阵缺少 ${runner}`);
   }
   for (const [name, job] of [
     ["quality", ciJobs.quality],
-    ["desktop-package", ciJobs["desktop-package"]],
     ["vscode-package", ciJobs["vscode-package"]],
   ]) {
     validateSetup(errors, job, `CI ${name}`);
@@ -82,6 +77,7 @@ export function validateAutomationDocuments({ ci, docs, dependabot }) {
     !/WECHAT|APP_SECRET|test:integration:wechat/i.test(ciText),
     "CI 不得读取微信凭据或运行真实微信测试",
   );
+  requireCondition(errors, !/electron|desktop:verify|FaFa\.app/i.test(ciText), "CI 不得构建桌面应用");
 
   const docsOn = record(docs.on);
   const docsJobs = record(docs.jobs);
@@ -171,6 +167,16 @@ export async function verifyAutomation(repositoryRoot) {
 
   const taskfile = parse(await readFile(join(repositoryRoot, "Taskfile.yml"), "utf8"));
   const tasks = record(taskfile.tasks);
+  for (const name of [
+    "desktop:build",
+    "desktop:package",
+    "desktop:verify",
+    "desktop:dist",
+    "app:install:cli",
+    "app:uninstall:cli",
+  ]) {
+    requireCondition(errors, !(name in tasks), `Taskfile 不得保留桌面任务 ${name}`);
+  }
   requireCondition(
     errors,
     list(record(tasks["vscode:verify"]).deps).includes("vscode:build"),

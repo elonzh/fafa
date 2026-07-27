@@ -72,98 +72,6 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  desktop:
-    name: Desktop (${{ matrix.arch }})
-    needs: resolve-release
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            arch: arm64
-          - os: macos-15-intel
-            arch: x64
-    runs-on: ${{ matrix.os }}
-    env:
-      CSC_LINK: ${{ secrets.CSC_LINK }}
-      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.resolve-release.outputs.tag }}
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-      - uses: go-task/setup-task@v1
-      - name: Require signing and notarization credentials
-        id: apple-key
-        shell: bash
-        run: |
-          set -euo pipefail
-          missing=()
-          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
-            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
-          done
-          if (( ${#missing[@]} > 0 )); then
-            echo "Missing release secrets: ${missing[*]}" >&2
-            exit 1
-          fi
-          key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
-          printf '%s' "$APPLE_API_KEY_P8" > "$key_path"
-          chmod 600 "$key_path"
-          echo "APPLE_API_KEY=$key_path" >> "$GITHUB_ENV"
-          echo "key-path=$key_path" >> "$GITHUB_OUTPUT"
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
-      - name: Verify the development package
-        run: task desktop:verify
-      - name: Build signed and notarized distribution
-        run: task desktop:dist
-      - name: Verify signatures, Gatekeeper and stapling
-        id: metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
-          arch="$(node -p "process.arch")"
-          if [[ "$arch" != "${{ matrix.arch }}" ]]; then
-            echo "Runner architecture $arch does not match matrix ${{ matrix.arch }}" >&2
-            exit 1
-          fi
-          app_dir="release/mac/FaFa.app"
-          if [[ "$arch" == "arm64" ]]; then app_dir="release/mac-arm64/FaFa.app"; fi
-          dmg="release/FaFa-${version}-${arch}.dmg"
-          zip="release/FaFa-${version}-${arch}.zip"
-          test -f "$dmg"
-          test -f "$zip"
-          node apps/desktop/scripts/verify-package.mjs "$app_dir"
-          codesign --verify --deep --strict --verbose=2 "$app_dir"
-          spctl --assess --type execute --verbose=4 "$app_dir"
-          xcrun stapler validate "$app_dir"
-          xcrun stapler validate "$dmg"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "arch=$arch" >> "$GITHUB_OUTPUT"
-      - name: Upload desktop artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-desktop-${{ matrix.arch }}
-          if-no-files-found: error
-          retention-days: 7
-          path: |
-            release/FaFa-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.arch }}.dmg
-            release/FaFa-${{ steps.metadata.outputs.version }}-${{ steps.metadata.outputs.arch }}.zip
-      - name: Remove temporary App Store Connect key
-        if: always()
-        shell: bash
-        run: rm -f "${{ steps.apple-key.outputs.key-path }}"
-
   vscode:
     name: VSIX (${{ matrix.target }})
     needs: resolve-release
@@ -209,7 +117,7 @@ jobs:
 
   publish-release:
     name: Publish complete GitHub Release
-    needs: [resolve-release, desktop, vscode]
+    needs: [resolve-release, vscode]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -20,7 +20,6 @@ describe("repository automation", () => {
         concurrency: { "cancel-in-progress": false },
         jobs: {
           quality: { "runs-on": "ubuntu-latest", steps: [{ run: "pnpm test:integration:wechat" }] },
-          "desktop-package": { "runs-on": "macos-latest", steps: [] },
           "vscode-package": { strategy: { matrix: { os: ["ubuntu-24.04"] } }, steps: [] },
         },
       },
@@ -45,12 +44,12 @@ describe("repository automation", () => {
 
   it("rejects missing, duplicate and undeclared release assets", () => {
     const expected = expectedReleaseAssets("0.1.0");
-    expect(expected).toHaveLength(8);
+    expect(expected).toHaveLength(4);
     expect(validateReleaseAssetNames(expected, "0.1.0")).toEqual([]);
     expect(validateReleaseAssetNames([...expected.slice(1), expected[1], "unexpected.txt"], "0.1.0")).toEqual(
       expect.arrayContaining([
-        "缺少发行物：FaFa-0.1.0-arm64.dmg",
-        "发行物重名：FaFa-0.1.0-arm64.zip",
+        "缺少发行物：fafa-vscode-0.1.0-darwin-arm64.vsix",
+        "发行物重名：fafa-vscode-0.1.0-darwin-x64.vsix",
         "存在未声明发行物：unexpected.txt",
       ]),
     );

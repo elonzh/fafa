@@ -12,4 +12,3 @@ out/
 release/
 apps/docs/.docusaurus/
 apps/docs/build/
-apps/desktop/.vite/

@@ -26,7 +26,7 @@ fafa --project . check article.md
 fafa --project . render article.md
 ```
 
-`check` 完全离线。`render` 默认把包含内联图片的 HTML 写到 `.fafa/previews/`。Shiki、Mermaid、LaTeX、图片图注和主题都在共享构建层处理，因此 CLI、桌面端和 VS Code 得到相同结果。
+`check` 完全离线。`render` 默认把包含内联图片的 HTML 写到 `.fafa/previews/`。Shiki、Mermaid、LaTeX、图片图注和主题都在共享构建层处理，因此 CLI 与 VS Code 得到相同结果。
 
 ## 投递草稿
 

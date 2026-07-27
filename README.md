@@ -7,7 +7,7 @@
 
 发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 
-它同时提供 CLI、Codex Skill、Electron 桌面端和 VS Code 扩展。四个入口复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。macOS 发行版把 GUI 和 CLI 放在同一个 `FaFa.app` 中；VS Code 扩展则把编辑、Problems 诊断、预览和草稿工作流直接带入编辑器。
+它提供 CLI 和 VS Code 扩展两个软件入口，并附带编排 CLI 的 Codex Skill。所有入口复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。CLI 适合终端与自动化，VS Code 扩展则把编辑、Problems 诊断、预览和草稿工作流直接带入编辑器。
 
 > 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
 
@@ -23,13 +23,13 @@
 - 使用 Shiki 在构建期高亮围栏代码块，支持项目默认值和文章级 `codeTheme` 主题选择。
 - 使用 MathJax 在构建期把行内与块级 LaTeX 公式转换为静态 PNG。
 - 支持按 title、alt 或文件名生成图片图注，并允许项目默认值和文章级覆盖。
-- CLI、Electron 桌面端和 VS Code 扩展提供完整的简体中文与英文界面。
+- CLI 和 VS Code 扩展提供完整的简体中文与英文界面。
 - 将 Mermaid 围栏离线渲染为静态 PNG，并纳入普通素材的预览、哈希缓存和公众号上传流程。
 - 生成包含 data URL 图片的离线 HTML 预览。
 - 探测微信公众号 Token 与草稿接口能力。
 - 正文图片通过图文图片接口上传且不写入永久素材库；封面单独上传为永久素材。首次创建草稿，后续原位更新由发发记录的同一草稿。
 - 用构建哈希阻止“构建后内容已经变化”时继续投递。
-- 通过 CLI JSON 协议、Codex Skill、Electron 桌面界面或 VS Code 扩展操作。
+- 通过 CLI JSON 协议、Codex Skill 或 VS Code 扩展操作。
 
 共享 Markdown 片段使用 Obsidian 嵌入语法，并参与最终构建哈希；片段发生变化后，下一次构建和投递预检会得到新的结果。
 
@@ -44,7 +44,7 @@ flowchart LR
 
 ## 环境要求
 
-- macOS（桌面端首要支持平台；核心文件格式保持跨平台）
+- macOS、Windows 或 Linux
 - Node.js 22.12 或更高版本
 - pnpm 11
 - 一个具备草稿与素材接口权限的微信公众号测试账号，用于远端能力
@@ -125,7 +125,7 @@ task dev:uninstall:skill
 
 安装和卸载任务不会覆盖或删除同名的普通文件，也不会删除指向其它位置的符号链接。
 
-`task dev:install` 面向源码开发的快速循环，只构建独立 CLI。要验证用户最终拿到的 GUI/CLI 统一包，使用下文的 `task desktop:verify`。
+`task dev:install` 面向源码开发的快速循环，只构建独立 CLI；VS Code 扩展使用下文的 `task vscode:verify` 单独验证。
 
 ## 内容结构
 
@@ -155,7 +155,7 @@ defaults:
   author: 作者名
 ```
 
-`contentDirs` 可以配置多个项目内目录，每个目录都会递归发现 Markdown。省略该字段时，默认使用 `fafa.config.yaml` 所在目录。项目根目录存在 `.gitignore` 时，FaFa 会用它过滤文章自动发现、桌面内容树和文件变化刷新；CLI 显式指定的 Markdown 与文稿显式引用的本地素材仍可正常处理。
+`contentDirs` 可以配置多个项目内目录，每个目录都会递归发现 Markdown。省略该字段时，默认使用 `fafa.config.yaml` 所在目录。项目根目录存在 `.gitignore` 时，FaFa 会用它过滤文章自动发现和 VS Code 文件变化刷新；CLI 显式指定的 Markdown 与文稿显式引用的本地素材仍可正常处理。
 
 标题、作者、摘要、封面、原文链接、评论设置和单篇主题都保存在 Markdown front matter：
 
@@ -339,7 +339,7 @@ generate-article | fafa --project /path/to/project --json check - \
 
 ## 微信账号与凭据
 
-AppID 与 AppSecret 一起保存在 FaFa 用户配置目录的 `config.json`。FaFa 原子写入该文件并使用 `0600` 权限；`account list`、CLI JSON 和桌面 IPC 返回值始终移除 AppSecret。
+AppID 与 AppSecret 一起保存在 FaFa 用户配置目录的 `config.json`。FaFa 原子写入该文件并使用 `0600` 权限；`account list`、CLI JSON 和 VS Code 扩展返回值始终移除 AppSecret。
 
 为避免 Secret 出现在 shell 历史中，CLI 从指定环境变量读取一次，然后写入配置：
 
@@ -385,7 +385,6 @@ fafa --json --project /path/to/project draft push content/my-article.md --accoun
 
 FaFa 当前支持 `zh-CN` 和 `en` 两种界面语言。语言只影响软件界面、帮助文本和主题/图注说明，不会改写 Markdown 正文、front matter、稳定命令 ID、配置字段或构建结果。
 
-- 桌面端首次启动时跟随操作系统语言，可在左下角语言菜单中即时切换；选择保存在本机。
 - VS Code 扩展跟随 VS Code 的 Display Language。命令、视图、设置说明、通知和预览悬浮菜单会一起切换。
 - CLI 优先使用 `--language en|zh-CN`，其次读取 `FAFA_LANGUAGE`，再回退到 `LC_ALL`、`LC_MESSAGES` 或 `LANG`：
 
@@ -409,60 +408,6 @@ pnpm test:integration:wechat
 
 测试会探测 Token 与草稿权限，把示例 SVG 经 FaFa 素材管线转换后上传为永久图片，创建并更新一篇草稿，最后删除草稿和永久素材。任一清理步骤失败都会使测试失败，避免把测试数据静默留在公众号后台。
 
-## Electron 桌面端
-
-开发模式：
-
-```sh
-pnpm --filter @fafa/desktop dev
-```
-
-生产构建并启动：
-
-```sh
-pnpm --filter @fafa/desktop build
-pnpm --filter @fafa/desktop start
-```
-
-桌面端提供多内容库树、Markdown 编辑、文件变化后的自动重建、手机/宽屏预览、问题面板、账号配置、草稿两步确认、操作记录和中英文界面切换。
-
-### GUI/CLI 统一打包
-
-生成本地开发用、临时签名的应用包，并对 GUI 资源、内置 CLI、预置主题和完整素材渲染管线做端到端验证：
-
-```sh
-task desktop:verify
-```
-
-产物位于 `release/mac-arm64/FaFa.app`。双击应用进入桌面界面；CLI 启动器位于 `FaFa.app/Contents/Resources/bin/fafa`，它通过 `ELECTRON_RUN_AS_NODE` 使用同一个 `FaFa.app/Contents/MacOS/FaFa` 可执行文件运行 CLI 入口，不再要求用户另装 Node.js 或独立 CLI 运行时。
-
-应用安装到 `/Applications/FaFa.app` 后，将内置 CLI 链接到 `~/.local/bin`：
-
-```sh
-task app:install:cli
-fafa --version
-```
-
-验证尚未移入 `/Applications` 的本地产物时，可显式指定应用位置：
-
-```sh
-FAFA_APP_PATH="$PWD/release/mac-arm64/FaFa.app" task app:install:cli
-```
-
-卸载命令行链接不会删除应用本身，也不会删除不属于该应用的同名文件或链接：
-
-```sh
-task app:uninstall:cli
-```
-
-生成 DMG 和 ZIP：
-
-```sh
-task desktop:dist
-```
-
-发行物写入 `release/`。`desktop:package` 只用于本地开发验证；对外分发前仍须配置 Apple Developer ID 签名和公证。`desktop:dist` 会让 electron-builder 使用当前环境中可用的发行证书，但仓库不保存证书或公证凭据。
-
 ## VS Code 扩展
 
 扩展位于 [`apps/vscode`](./apps/vscode)，直接复用 `@fafa/application`，不要求另外安装 `fafa` 命令。扩展不维护单独的内容库列表，而是以 VS Code 当前打开的目录或多根工作区为唯一管理边界；每个可用目录的根部包含 `fafa.config.yaml`。活动栏会出现“发发 FaFa”：
@@ -473,7 +418,7 @@ task desktop:dist
 - Markdown 编辑器与预览支持双向同步滚动，资源管理器、编辑器和“源文稿”视图提供右键操作。
 - 校验结果写入 Problems，保存可投递源文稿时默认自动更新。
 - 微信预览使用禁用脚本并设置严格 CSP 的 Webview；保存正文、共享片段、素材或主题后可自动重建。
-- “公众号账号”与 CLI、桌面端共享用户配置和凭据，可添加、编辑、移除并探测 Token 与草稿接口。
+- “公众号账号”与 CLI 共享用户配置和凭据，可添加、编辑、移除并探测 Token 与草稿接口。
 - 草稿投递始终先运行无副作用预检，展示创建/更新与素材数量，再通过模态确认执行；扩展没有正式发布能力。
 - “最近操作”读取同一份 `.fafa/state.json`，可查看投递状态和错误回执。
 - 未信任工作区只允许打开源文稿；校验、预览、主题处理与草稿投递必须先启用 VS Code Workspace Trust。
@@ -509,19 +454,11 @@ Skill 不复制核心规则，也不会寻找隐藏的正式发布入口。
 
 ```mermaid
 flowchart LR
-  FINDER["双击 FaFa.app"] --> EXEC
-  TERMINAL["终端 fafa"] --> LAUNCHER["App 内 CLI 启动器"]
+  TERMINAL["终端 fafa"] --> CLI["CLI 入口"]
+  SKILL["Codex Skill"] --> CLI
   VSCODE["VS Code 扩展"] --> APP
-  LAUNCHER -->|"Electron Node 模式"| EXEC
-  subgraph BUNDLE["FaFa.app 唯一发行包"]
-    EXEC["同一个 Electron 可执行文件"]
-    EXEC -->|"按启动方式选择"| DESKTOP["Electron 桌面入口"]
-    EXEC -->|"按启动方式选择"| CLI["CLI 入口"]
-    THEMES["预置 CSS 主题"]
-  end
   CLI --> APP["应用服务"]
-  DESKTOP --> APP
-  THEMES --> RENDERER
+  THEMES["预置 CSS 主题"] --> RENDERER
   APP --> FILES["Markdown 与素材"]
   APP --> STATE["FaFa 内部状态"]
   APP --> MARKDOWN["Markdown AST"]
@@ -541,7 +478,7 @@ flowchart LR
 - `packages/wechat-client`：项目无关的公众号请求、Token 抽象、素材和草稿 API；不依赖其他 FaFa 包。
 - `packages/wechat-adapter`：文件 Token 缓存、FaFa 错误转换和默认客户端装配；无正式发布 API。
 - `packages/application`：离线构建、幂等交付、JSON 状态映射和操作记录。
-- `apps/cli`、`apps/desktop`、`apps/vscode`：三个交互入口，共享同一应用核心。
+- `apps/cli`、`apps/vscode`：命令行与编辑器入口，共享同一应用核心。
 
 ## 开发与验证
 

@@ -12,12 +12,12 @@
 
 ## 架构与实现
 
-- CLI、Electron 桌面端、VS Code 扩展和 Codex Skill 必须复用 `packages/application` 及其下层领域能力，不得复制渲染、校验、素材或草稿规则。
+- FaFa 只维护 CLI 与 VS Code 扩展两个软件入口；不得重新引入 Electron、桌面应用或桌面发行任务。CLI、VS Code 扩展和 Codex Skill 必须复用 `packages/application` 及其下层领域能力，不得复制渲染、校验、素材或草稿规则。
 - 图片图注策略必须在共享渲染层实现，项目默认值写入 `defaults.imageCaption`，单篇覆盖写入文章 `imageCaption` front matter；入口不得自行拼接图注 HTML。
 - 代码高亮必须在共享渲染层使用 Shiki 构建，所选主题写入项目默认值或文章 `codeTheme` front matter；不得由各入口分别高亮。
 - 共享 Shiki 高亮器必须使用 Oniguruma/WASM 正则引擎，不得改用依赖 ES2024 `RegExp v` 标志的 JavaScript 引擎；VS Code 扩展宿主会与其他扩展共享可能被兼容层修改的正则全局状态。
 - 软件界面完整支持 `zh-CN` 与 `en`。语言规范化与插值复用 `packages/i18n`；各入口的翻译资源由对应入口维护。协议命令、状态、配置键、主题 ID 和 front matter 字段不得翻译。
-- VS Code 的扩展清单与运行时 Webview/通知必须同时本地化；桌面语言选择只属于本机界面状态，不得写入项目配置或文章 front matter。
+- VS Code 的扩展清单与运行时 Webview/通知必须同时本地化；界面语言不得写入项目配置或文章 front matter。
 - Mermaid 围栏代码必须在构建阶段转换为静态图片并进入现有素材哈希与上传流程；SVG 栅格化前必须把 CSS 变量与 `color-mix()` 实体化为静态颜色，最终微信公众号 HTML 不得依赖 Mermaid 运行时脚本或内嵌 SVG。
 - 行内与块级 LaTeX 公式必须在共享渲染层使用受限 MathJax 组件转换为静态 PNG，并进入现有素材哈希与上传流程；不得加载运行时扩展、外部链接或在最终微信公众号 HTML 中保留 MathJax 脚本、字体、LaTeX 源码和内嵌 SVG。
 - 微信公众号正文图片（包括普通配图、Mermaid 和 LaTeX 生成图）必须使用 `/cgi-bin/media/uploadimg`，只缓存返回 URL；只有草稿封面可使用永久素材接口并缓存 `media_id`。不得为了统一接口而把正文图片写入公众号永久素材库。
@@ -28,7 +28,7 @@
 - `apps/docs` 是唯一公开文档源并且必须完全使用 Docusaurus 构建；不得重新引入 VitePress、并行维护第二套站点配置或把内部工程记录纳入站点内容。文档 workspace 不得声明 `type: module`，否则 Docusaurus 生成的 CommonJS registry 无法完成服务端构建。`docs/adr`、`docs/discovery`、`docs/implementation` 与 `docs/superpowers` 只保存内部记录，不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
 - 文档站容器镜像必须使用多阶段构建，运行阶段只包含 Docusaurus 静态输出和 Nginx 配置，并以非 root 用户监听 `8080`；镜像必须声明 `/healthz` 健康检查，Podman 构建必须使用能保留该检查的 Docker 镜像格式，交付前实际构建、运行并验证中英文页面与无扩展名路由。
 - GitHub Actions 必须显式声明最小权限并固定 Node.js 22、pnpm 11 和受支持 runner；Pull Request 工作流不得读取发布、Apple、Marketplace 或微信 Secrets，也不得运行真实微信集成测试。
-- Release Please 是唯一版本、标签和 GitHub Release 入口；所有 workspace manifest 必须与根版本一致。项目进入 `1.0.0` 前，破坏性变更只能提升 `0.x` 次版本，不得自动跨入稳定版主版本。正式 macOS 发行物必须经过 Developer ID 签名、Apple 公证和 stapling，所有必需制品与 `SHA256SUMS` 齐全前 Release 必须保持草稿，不得手工发标签或公开未验证制品。
+- Release Please 是唯一版本、标签和 GitHub Release 入口；所有 workspace manifest 必须与根版本一致。项目进入 `1.0.0` 前，破坏性变更只能提升 `0.x` 次版本，不得自动跨入稳定版主版本。GitHub Release 只包含四个平台的 VSIX 与 `SHA256SUMS`；所有必需制品齐全前 Release 必须保持草稿，不得手工发标签或公开未验证制品。
 - `CHANGELOG.md` 由 Release Please 独占生成并排除格式重排；不得手工维护、格式化或在功能提交中预先创建。
 - 修改现有文件时保留用户无关改动，不执行破坏性 Git 操作，不提交生成的 `out/`、`release/`、`.fafa/` 或缓存目录。
 
@@ -36,9 +36,9 @@
 
 - 使用 Node.js 22、pnpm 11 和仓库已有的 Taskfile/Oxc/Vitest/Tsup 工具链。
 - 常规改动至少运行受影响包的类型检查和测试；交付前运行 `pnpm check`。
-- 全新 checkout 中不得依赖本地残留的 `dist/` 或 `out/`；全库测试、VSIX 和桌面打包必须先按 workspace 依赖顺序构建内部包。
+- 全新 checkout 中不得依赖本地残留的 `dist/` 或 `out/`；全库测试和 VSIX 打包必须先按 workspace 依赖顺序构建内部包。
 - 跨平台打包与验证脚本不得把文件系统绝对路径直接交给 URL/ESM 加载器；需要加载本地资源时使用标准 `file:` URL，并在 Windows runner 验证。
-- 修改桌面发行能力后运行 `task desktop:verify`；修改 VS Code 扩展或打包内容后运行 `task vscode:verify`。
+- 修改 VS Code 扩展或打包内容后运行 `task vscode:verify`。
 - 安装 Git 钩子使用 `prek install`，全库手动检查使用 `prek run --all-files`。
 - 测试不得访问真实公众号，除非用户明确要求运行已隔离的远端集成测试并提供所需环境。
 

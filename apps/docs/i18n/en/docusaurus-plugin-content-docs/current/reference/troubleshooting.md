@@ -16,4 +16,4 @@ Shiki must use Oniguruma/WASM. An `Invalid flags` regression after dependency wo
 
 Run `fafa account probe <id>` to test the token, permissions and IP allowlist without changing drafts. Body images use `/cgi-bin/media/uploadimg`; only covers use permanent media. `draft push --dry-run` is the safe preflight.
 
-Use `task desktop:verify` for the macOS bundle and `task vscode:verify` for the current-platform VSIX. Public Mac releases must also pass signing and notarization checks.
+Use `task vscode:verify` for the current-platform VSIX. Native Sharp must match the target, so each of the four platform extensions is built on its corresponding runner.

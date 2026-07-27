@@ -11,7 +11,6 @@ const sidebars: SidebarsConfig = {
         "guide/content-library",
         "guide/markdown",
         "guide/obsidian",
-        "guide/desktop",
         "guide/vscode",
       ],
     },
