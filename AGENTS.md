@@ -9,6 +9,7 @@
 - 真实草稿写入前必须先完成无副作用预检，并在内容与构建哈希未变化的前提下取得用户明确确认。
 - VS Code 扩展以当前打开的目录或多根工作区为管理边界，不维护独立的最近内容库列表，也不递归发现嵌套项目。
 - 预览专用的宽度限制、交互、脚本和源码定位标记不得写入 front matter、项目配置或最终微信公众号 HTML。
+- HTML、PDF 和 PNG 导出必须复用共享应用层构建结果；导出文档不得包含 Webview 悬浮菜单、同步脚本、设备外壳或源码定位标记，一次性格式、纸张和图片宽度不得写入内容或项目配置。
 
 ## 架构与实现
 
@@ -25,6 +26,7 @@
 - 项目状态只写入 `.fafa/`；该目录是运行时数据，必须保持在 Git 忽略范围内。
 - 主题文件和文章素材必须位于项目目录内；继续保留路径越界、危险 URL、原始 HTML 和不兼容微信 CSS 的校验。
 - 第三方依赖版本统一声明在 `pnpm-workspace.yaml` 的 catalog 中；各 workspace 包使用 `catalog:`，内部包使用 `workspace:*`。
+- PDF 与 PNG 导出只依赖 `playwright-core`，不得捆绑 Chromium。浏览器运行时依次使用显式路径、与当前 Playwright 版本和平台匹配的 FaFa 受管理运行时、Playwright 官方 `chrome`/`msedge` channel；下载只能由用户明确触发，安装子进程可设置独立 `PLAYWRIGHT_BROWSERS_PATH`，父进程不得修改该全局环境变量。
 - `apps/docs` 是唯一公开文档源并且必须完全使用 Docusaurus 构建；不得重新引入 VitePress、并行维护第二套站点配置或把内部工程记录纳入站点内容。文档 workspace 不得声明 `type: module`，否则 Docusaurus 生成的 CommonJS registry 无法完成服务端构建。`docs/adr`、`docs/discovery`、`docs/implementation` 与 `docs/superpowers` 只保存内部记录，不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
 - 文档站容器镜像必须使用多阶段构建，运行阶段只包含 Docusaurus 静态输出和 Nginx 配置，并以非 root 用户监听 `8080`；镜像必须声明 `/healthz` 健康检查，Podman 构建必须使用能保留该检查的 Docker 镜像格式，交付前实际构建、运行并验证中英文页面与无扩展名路由。
 - GitHub Actions 必须显式声明最小权限并固定 Node.js 22、pnpm 11 和受支持 runner；Pull Request 工作流不得读取发布、Apple、Marketplace 或微信 Secrets，也不得运行真实微信集成测试。

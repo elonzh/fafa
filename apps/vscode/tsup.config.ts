@@ -9,7 +9,7 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   dts: false,
-  external: ["vscode", "sharp"],
+  external: ["vscode", "sharp", "playwright-core"],
   noExternal: [/^@fafa\//],
   define: { "import.meta.url": '"file:///__fafa_vscode_bundle__"' },
 });

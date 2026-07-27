@@ -104,7 +104,10 @@ export type FaFaErrorCode =
   | "CREDENTIAL_MISSING"
   | "WECHAT_API_ERROR"
   | "STALE_BUILD"
-  | "DELIVERY_FAILED";
+  | "DELIVERY_FAILED"
+  | "BROWSER_NOT_FOUND"
+  | "BROWSER_INSTALL_FAILED"
+  | "EXPORT_FAILED";
 
 export class FaFaError extends Error {
   readonly code: FaFaErrorCode;

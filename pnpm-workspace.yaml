@@ -26,6 +26,7 @@ catalog:
   mdast-util-math: ^3.0.0
   oxfmt: ^0.59.0
   oxlint: ^1.74.0
+  playwright-core: ^1.58.2
   prism-react-renderer: ^2.4.1
   react: ^19.2.7
   react-dom: ^19.2.7

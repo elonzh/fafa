@@ -60,6 +60,61 @@ async function fixture(): Promise<{ root: string }> {
 }
 
 describe("FaFaService", () => {
+  it("exports the clean shared build as standalone UTF-8 HTML exactly once", async () => {
+    const { root } = await fixture();
+    const service = await FaFaService.open(root, {
+      wechat: new FakeWechatClient(),
+      home: join(root, ".home"),
+    });
+    const build = vi.spyOn(service, "build");
+
+    const exported = await service.exportArticle("content/hello.md", { format: "html" });
+    const html = new TextDecoder().decode(exported.bytes);
+
+    expect(build).toHaveBeenCalledOnce();
+    expect(exported).toMatchObject({
+      format: "html",
+      mimeType: "text/html; charset=utf-8",
+      extension: "html",
+      browserSource: "none",
+      buildHash: expect.any(String),
+    });
+    expect(html).toContain("Hello WeChat");
+    expect(html).toContain("data:image/png;base64,");
+    expect(html).not.toContain("data-fafa-line");
+    expect(html).not.toContain("fafa-preview-fab");
+    expect(html).not.toContain("<script");
+    service.close();
+  });
+
+  it("exposes browser inspection and maps installation failures to a stable error", async () => {
+    const { root } = await fixture();
+    const home = join(root, ".home");
+    const browserPath = join(root, "chrome");
+    await writeFile(browserPath, "#!/bin/sh\n");
+    const service = await FaFaService.open(root, {
+      wechat: new FakeWechatClient(),
+      home,
+    });
+
+    await expect(service.inspectExportBrowser({ browserPath })).resolves.toEqual({
+      status: "ready",
+      source: "explicit",
+      executablePath: browserPath,
+    });
+    await expect(
+      service.installExportBrowser({
+        runInstaller: async () => {
+          throw new Error("download failed");
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: "BROWSER_INSTALL_FAILED",
+      details: { cause: "download failed" },
+    });
+    service.close();
+  });
+
   it("builds a self-contained preview and plans an initial draft", async () => {
     const { root } = await fixture();
     const wechat = new FakeWechatClient();

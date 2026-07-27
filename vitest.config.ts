@@ -7,6 +7,7 @@ export default defineConfig({
       "@fafa/assets": new URL("./packages/assets/src/index.ts", import.meta.url).pathname,
       "@fafa/config": new URL("./packages/config/src/index.ts", import.meta.url).pathname,
       "@fafa/domain": new URL("./packages/domain/src/index.ts", import.meta.url).pathname,
+      "@fafa/exporter": new URL("./packages/exporter/src/index.ts", import.meta.url).pathname,
       "@fafa/markdown": new URL("./packages/markdown/src/index.ts", import.meta.url).pathname,
       "@fafa/renderer-wechat": new URL("./packages/renderer-wechat/src/index.ts", import.meta.url).pathname,
       "@fafa/wechat-adapter": new URL("./packages/wechat-adapter/src/index.ts", import.meta.url).pathname,

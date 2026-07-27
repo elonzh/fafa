@@ -23,6 +23,17 @@ import {
   type ResolvedAsset,
 } from "@fafa/domain";
 import {
+  type ArticleExportResult,
+  type ExportDocumentDependencies,
+  type ExportDocumentOptions,
+  type InspectBrowserRuntimeOptions,
+  type InstallBrowserRuntimeOptions,
+  type BrowserRuntimeStatus,
+  exportDocument,
+  inspectBrowserRuntime,
+  installBrowserRuntime,
+} from "@fafa/exporter";
+import {
   createCoverReference,
   manuscriptDisplayName,
   type ParsedArticle,
@@ -323,7 +334,13 @@ export interface FaFaServiceOptions {
   environment?: NodeJS.ProcessEnv;
   wechat?: WechatDraftClient;
   assetFetcher?: typeof fetch;
+  exporter?: ExportDocumentDependencies;
 }
+
+export type ArticleExportOptions = Pick<ExportDocumentOptions, "format" | "width" | "browserPath">;
+
+export type ExportBrowserInspectionOptions = Omit<InspectBrowserRuntimeOptions, "home">;
+export type ExportBrowserInstallOptions = Omit<InstallBrowserRuntimeOptions, "home">;
 
 export class FaFaService {
   readonly project: LoadedProject;
@@ -331,6 +348,7 @@ export class FaFaService {
   private readonly home: string;
   private readonly wechat: WechatDraftClient;
   private readonly assetFetcher: typeof fetch | undefined;
+  private readonly exporter: ExportDocumentDependencies;
 
   private constructor(project: LoadedProject, state: FaFaStateStore, options: FaFaServiceOptions) {
     this.project = project;
@@ -338,6 +356,7 @@ export class FaFaService {
     this.home = options.home ?? getFaFaHome(options.environment);
     this.wechat = options.wechat ?? createDefaultWechatClient(this.home);
     this.assetFetcher = options.assetFetcher;
+    this.exporter = options.exporter ?? {};
   }
 
   static async open(startPath = process.cwd(), options: FaFaServiceOptions = {}): Promise<FaFaService> {
@@ -379,6 +398,33 @@ export class FaFaService {
       source.sourcePath,
     );
     return this.buildParsed(source.articleDir, parsed);
+  }
+
+  async exportArticle(articleInput: string, options: ArticleExportOptions): Promise<ArticleExportResult> {
+    const build = await this.build(articleInput);
+    const exported = await exportDocument(
+      {
+        format: options.format,
+        title: build.metadata.title,
+        articleHtml: build.artifact.html,
+        home: this.home,
+        ...(options.width === undefined ? {} : { width: options.width }),
+        ...(options.browserPath ? { browserPath: options.browserPath } : {}),
+      },
+      this.exporter,
+    );
+    return {
+      ...exported,
+      buildHash: build.artifact.buildHash,
+    };
+  }
+
+  inspectExportBrowser(options: ExportBrowserInspectionOptions = {}): Promise<BrowserRuntimeStatus> {
+    return inspectBrowserRuntime({ home: this.home, ...options });
+  }
+
+  installExportBrowser(options: ExportBrowserInstallOptions = {}): Promise<BrowserRuntimeStatus> {
+    return installBrowserRuntime({ home: this.home, ...options });
   }
 
   private async buildParsed(articleDir: string, parsed: ParsedArticle): Promise<BuildResult> {

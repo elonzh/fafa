@@ -16,6 +16,7 @@
         "packages/assets/package.json",
         "packages/config/package.json",
         "packages/domain/package.json",
+        "packages/exporter/package.json",
         "packages/i18n/package.json",
         "packages/markdown/package.json",
         "packages/renderer-wechat/package.json",

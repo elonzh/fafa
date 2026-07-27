@@ -19,6 +19,7 @@
     "@fafa/assets": "workspace:*",
     "@fafa/config": "workspace:*",
     "@fafa/domain": "workspace:*",
+    "@fafa/exporter": "workspace:*",
     "@fafa/markdown": "workspace:*",
     "@fafa/renderer-wechat": "workspace:*",
     "@fafa/wechat-adapter": "workspace:*",
