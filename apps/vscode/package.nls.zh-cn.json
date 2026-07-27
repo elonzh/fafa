@@ -8,6 +8,8 @@
   "command.openArticle": "FaFa: 打开源文稿",
   "command.checkArticle": "FaFa: 校验当前源文稿",
   "command.previewArticle": "FaFa: 预览当前源文稿",
+  "command.exportArticle": "FaFa: 导出当前源文稿",
+  "command.installExportBrowser": "FaFa: 安装导出浏览器",
   "command.articleTheme": "FaFa: 设置文章主题",
   "command.articleCodeTheme": "FaFa: 设置文章代码高亮主题",
   "command.articleCaption": "FaFa: 设置文章图片图注",
@@ -30,6 +32,7 @@
   "config.autoCheck": "保存可投递的 Markdown 源文稿时自动校验并更新 Problems。",
   "config.autoRefresh": "保存工作区目录内文件时自动重建已经打开的预览。",
   "config.home": "可选的 FaFa 用户配置目录；留空时与 CLI 使用同一默认目录。",
+  "config.browserPath": "可选的 Chrome、Edge 或 Chromium 可执行文件绝对路径，用于 PDF 和 PNG 导出。",
   "config.operationLimit": "最近操作视图显示的最大记录数。",
-  "capability.untrusted": "不受信任的工作区只能打开源文稿；校验、预览、主题处理和草稿投递需要先信任工作区。"
+  "capability.untrusted": "不受信任的工作区只能打开源文稿；校验、预览、导出、浏览器安装、主题处理和草稿投递需要先信任工作区。"
 }

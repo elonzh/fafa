@@ -17,6 +17,26 @@ Activity Bar 的 FaFa 视图展示项目、递归文章树、公众号账号和�
 
 预览专用宽度、交互脚本和源码定位标记不会进入 front matter、项目配置或最终微信公众号 HTML。
 
+## 导出
+
+文章树、资源管理器、Markdown 编辑器和预览 Webview 的右键菜单，以及预览悬浮菜单，都调用同一个 `fafa.exportArticle` 命令。选择格式后，VS Code 显示保存对话框；默认文件名使用文章 ID，默认位置是源文稿所在目录。确认目标后，扩展才通过共享应用层构建文章，并使用 VS Code 文件系统 API 写入所选位置。
+
+支持三种格式：
+
+- HTML：自包含文档，不需要浏览器。
+- PDF：A4 纸张，保留背景。
+- PNG：完整长图，默认宽 390 CSS px、设备像素比为 2，即默认输出宽 780 像素。
+
+PDF 和 PNG 依次使用：
+
+1. `fafa.browserPath` 用户设置指定的 Chrome、Edge 或 Chromium 可执行文件绝对路径；
+2. 与当前 Playwright Core 版本和平台匹配的 FaFa 受管理运行时；
+3. 系统 Chrome 或 Edge stable channel。
+
+VSIX 只包含 `playwright-core` JavaScript 包，不捆绑 Chromium，也不会在扩展激活或普通导出时下载浏览器。未找到浏览器时，扩展只提供“安装 FaFa 浏览器”或打开 `fafa.browserPath` 设置。只有用户明确选择安装后，匹配版本的 Chromium Headless Shell 才会写入 `<FAFA_HOME>/browsers/`，不会写入项目 `.fafa/`。
+
+导出要求受信任工作区，但不会调用微信公众号、草稿预检、素材上传或草稿接口。导出文档来自共享应用层的清洁构建结果，不会截取 Webview DOM，也不包含悬浮菜单、同步脚本、设备外壳或源码定位标记。
+
 ## 多平台 VSIX
 
 Release 分别提供 `darwin-arm64`、`darwin-x64`、`win32-x64` 与 `linux-x64` VSIX，确保 Sharp 等原生依赖匹配 VS Code 所在平台。不要在另一平台重新命名或复用 VSIX。

@@ -1,6 +1,6 @@
 import { basename, join, relative, resolve } from "node:path";
-import type { BuildResult, DraftPushPlan, OperationRecord } from "@fafa/application";
-import { FaFaService } from "@fafa/application";
+import type { ArticleExportOptions, BuildResult, DraftPushPlan, OperationRecord } from "@fafa/application";
+import { FaFaService, installExportBrowser } from "@fafa/application";
 import {
   type AccountConfig,
   createProject,
@@ -16,6 +16,7 @@ import {
   upsertAccount,
 } from "@fafa/config";
 import { type Diagnostic as FaFaDiagnostic, type DraftReceipt, FaFaError } from "@fafa/domain";
+import type { ArticleExportResult, BrowserRuntimeStatus } from "@fafa/exporter";
 import {
   listCodeHighlightThemes,
   listImageCaptionModes,
@@ -350,6 +351,29 @@ export class FaFaWorkspace implements vscode.Disposable {
       if (diagnostics.length) this.setArticleDiagnostics(target, diagnostics);
       throw error;
     }
+  }
+
+  async exportArticle(
+    target: ArticleTarget,
+    options: Pick<ArticleExportOptions, "format" | "width">,
+  ): Promise<ArticleExportResult> {
+    const browserPath = vscode.workspace.getConfiguration("fafa").get<string>("browserPath", "").trim();
+    try {
+      return await this.withService(target.root, (service) =>
+        service.exportArticle(target.articlePath, {
+          ...options,
+          ...(browserPath ? { browserPath } : {}),
+        }),
+      );
+    } catch (error) {
+      const diagnostics = diagnosticsFromError(error);
+      if (diagnostics.length) this.setArticleDiagnostics(target, diagnostics);
+      throw error;
+    }
+  }
+
+  installExportBrowser(): Promise<BrowserRuntimeStatus> {
+    return installExportBrowser(this.home);
   }
 
   async planDraft(target: ArticleTarget, accountId: string): Promise<DraftPushPlan> {

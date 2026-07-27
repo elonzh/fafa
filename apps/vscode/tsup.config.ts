@@ -11,5 +11,8 @@ export default defineConfig({
   dts: false,
   external: ["vscode", "sharp", "playwright-core"],
   noExternal: [/^@fafa\//],
-  define: { "import.meta.url": '"file:///__fafa_vscode_bundle__"' },
+  banner: {
+    js: 'const __fafaImportMetaUrl = require("node:url").pathToFileURL(__filename).href;',
+  },
+  define: { "import.meta.url": "__fafaImportMetaUrl" },
 });

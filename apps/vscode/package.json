@@ -32,10 +32,12 @@
     "@fafa/application": "workspace:*",
     "@fafa/config": "workspace:*",
     "@fafa/domain": "workspace:*",
+    "@fafa/exporter": "workspace:*",
     "@fafa/i18n": "workspace:*",
     "@fafa/renderer-wechat": "workspace:*",
     "@fafa/wechat-adapter": "workspace:*",
     "mathjax": "catalog:",
+    "playwright-core": "catalog:",
     "sharp": "catalog:"
   },
   "devDependencies": {
@@ -86,6 +88,18 @@
         "title": "%command.previewArticle%",
         "category": "FaFa",
         "icon": "$(open-preview)"
+      },
+      {
+        "command": "fafa.exportArticle",
+        "title": "%command.exportArticle%",
+        "category": "FaFa",
+        "icon": "$(export)"
+      },
+      {
+        "command": "fafa.installExportBrowser",
+        "title": "%command.installExportBrowser%",
+        "category": "FaFa",
+        "icon": "$(cloud-download)"
       },
       {
         "command": "fafa.selectArticleTheme",
@@ -265,19 +279,24 @@
           "group": "fafa@3"
         },
         {
-          "command": "fafa.checkArticle",
+          "command": "fafa.exportArticle",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@4"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.checkArticle",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@5"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "view == fafa.articles && viewItem == fafa.article",
           "group": "fafa@6"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "view == fafa.articles && viewItem == fafa.article",
+          "group": "fafa@7"
         },
         {
           "command": "fafa.editAccount",
@@ -317,19 +336,24 @@
           "group": "fafa@4"
         },
         {
-          "command": "fafa.checkArticle",
+          "command": "fafa.exportArticle",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@5"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.checkArticle",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@6"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@7"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@8"
         }
       ],
       "editor/context": [
@@ -354,19 +378,24 @@
           "group": "fafa@4"
         },
         {
-          "command": "fafa.checkArticle",
+          "command": "fafa.exportArticle",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@5"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.checkArticle",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@6"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "resourceExtname == .md && fafa.hasProjects",
           "group": "fafa@7"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "resourceExtname == .md && fafa.hasProjects",
+          "group": "fafa@8"
         }
       ],
       "webview/context": [
@@ -386,14 +415,19 @@
           "group": "fafa@3"
         },
         {
-          "command": "fafa.planDraft",
+          "command": "fafa.exportArticle",
           "when": "webviewId == fafa.preview",
           "group": "fafa@4"
         },
         {
-          "command": "fafa.pushDraft",
+          "command": "fafa.planDraft",
           "when": "webviewId == fafa.preview",
           "group": "fafa@5"
+        },
+        {
+          "command": "fafa.pushDraft",
+          "when": "webviewId == fafa.preview",
+          "group": "fafa@6"
         }
       ],
       "editor/title": [
@@ -434,6 +468,12 @@
           "default": "",
           "scope": "window",
           "description": "%config.home%"
+        },
+        "fafa.browserPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "%config.browserPath%"
         },
         "fafa.operationLimit": {
           "type": "integer",

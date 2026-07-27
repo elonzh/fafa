@@ -231,4 +231,47 @@ describe("documentation site", () => {
     expect(english).not.toMatch(/automatically publish(?:es)? (?:a |the )?WeChat article/i);
     expect(english).not.toMatch(/Electron|FaFa\.app|Desktop app/);
   });
+
+  it("documents the bilingual VS Code export and optional browser flow", async () => {
+    const [readme, chinese, english] = await Promise.all([
+      readRepositoryFile("apps/vscode/README.md"),
+      readRepositoryFile("apps/docs/docs/guide/vscode.md"),
+      readRepositoryFile("apps/docs/i18n/en/docusaurus-plugin-content-docs/current/guide/vscode.md"),
+    ]);
+
+    for (const marker of [
+      "HTML",
+      "PDF",
+      "PNG",
+      "390 CSS px",
+      "fafa.browserPath",
+      "<FAFA_HOME>/browsers/",
+      "不会调用微信公众号",
+      "English",
+    ]) {
+      expect(readme, `VS Code README 缺少 ${marker}`).toContain(marker);
+    }
+    for (const marker of [
+      "HTML",
+      "PDF",
+      "PNG",
+      "390 CSS px",
+      "fafa.browserPath",
+      "<FAFA_HOME>/browsers/",
+      "不会调用微信公众号",
+    ]) {
+      expect(chinese, `中文 VS Code 文档缺少 ${marker}`).toContain(marker);
+    }
+    for (const marker of [
+      "HTML",
+      "PDF",
+      "PNG",
+      "390 CSS px",
+      "fafa.browserPath",
+      "<FAFA_HOME>/browsers/",
+      "does not call WeChat",
+    ]) {
+      expect(english, `英文 VS Code 文档缺少 ${marker}`).toContain(marker);
+    }
+  });
 });

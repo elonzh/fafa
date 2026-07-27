@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { hasErrors, FaFaError } from "@fafa/domain";
 import * as vscode from "vscode";
+import { defaultExportUri, exportQuickPickItems, type ExportQuickPickItem } from "./export.js";
 import { createVscodeTranslator } from "./i18n.js";
 import {
   type AccountTarget,
@@ -23,7 +24,7 @@ function register<Arguments extends unknown[]>(
   context: vscode.ExtensionContext,
   workspace: FaFaWorkspace,
   command: string,
-  action: (...arguments_: Arguments) => Promise<void> | void,
+  action: (...arguments_: Arguments) => Promise<unknown> | unknown,
 ): void {
   context.subscriptions.push(
     vscode.commands.registerCommand(command, (...arguments_: Arguments) =>
@@ -44,6 +45,10 @@ async function requireTrustedWorkspace(): Promise<boolean> {
   const choice = await vscode.window.showWarningMessage(t("trust.message"), t("trust.manage"));
   if (choice) await vscode.commands.executeCommand("workbench.trust.manage");
   return false;
+}
+
+function exportFilters(selected: ExportQuickPickItem): Record<string, string[]> {
+  return { [selected.label]: [selected.format] };
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -79,6 +84,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       return workspace.setArticleImageCaption(target, reference);
     },
+    exportArticle: async (target) =>
+      (await vscode.commands.executeCommand<string>("fafa.exportArticle", target)) ?? t("export.cancelled"),
     planDraft: (target) => planDraftTarget(target),
     pushDraft: (target) => pushDraftTarget(target),
     revealSource: (target, line) => workspace.revealArticleLine(target, line),
@@ -190,6 +197,69 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (choice) output.show(true);
     });
     return summary;
+  }
+
+  async function recoverMissingBrowser(): Promise<void> {
+    const choice = await vscode.window.showErrorMessage(
+      t("export.missingBrowser"),
+      t("export.installBrowser"),
+      t("export.configureBrowser"),
+    );
+    if (choice === t("export.installBrowser")) {
+      await vscode.commands.executeCommand("fafa.installExportBrowser");
+      return;
+    }
+    if (choice === t("export.configureBrowser")) {
+      await vscode.commands.executeCommand("workbench.action.openSettings", "fafa.browserPath");
+    }
+  }
+
+  async function exportArticleTarget(target: ArticleTarget): Promise<string> {
+    const selected = await vscode.window.showQuickPick(exportQuickPickItems(t), {
+      placeHolder: t("export.pickFormat"),
+    });
+    if (!selected) return t("export.cancelled");
+    const destination = await vscode.window.showSaveDialog({
+      title: t("export.saveTitle", { format: selected.format.toUpperCase() }),
+      defaultUri: vscode.Uri.parse(defaultExportUri(target, selected.format).href),
+      filters: exportFilters(selected),
+    });
+    if (!destination) return t("export.cancelled");
+
+    try {
+      const exported = await withProgress(
+        t("export.progress", {
+          article: target.name,
+          format: selected.format.toUpperCase(),
+        }),
+        () => workspace.exportArticle(target, { format: selected.format }),
+      );
+      await vscode.workspace.fs.writeFile(destination, exported.bytes);
+      const path = destination.fsPath || destination.toString();
+      const message = t("export.saved", { article: target.name, path });
+      output.appendLine(
+        JSON.stringify(
+          {
+            command: "export",
+            article: exported.articleId,
+            format: exported.format,
+            output: destination.toString(),
+            buildHash: exported.buildHash,
+            browserSource: exported.browserSource,
+          },
+          null,
+          2,
+        ),
+      );
+      void vscode.window.showInformationMessage(message);
+      return message;
+    } catch (error) {
+      if (error instanceof FaFaError && error.code === "BROWSER_NOT_FOUND") {
+        await recoverMissingBrowser();
+        return t("export.cancelled");
+      }
+      throw error;
+    }
   }
 
   context.subscriptions.push(
@@ -309,6 +379,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       });
     }
     previews.open(target, build);
+  });
+
+  register(context, workspace, "fafa.exportArticle", async (argument: ArticleCommandArgument) => {
+    if (!(await requireTrustedWorkspace())) return t("export.cancelled");
+    const target = await resolveArticleTarget(argument);
+    if (!target) return t("export.cancelled");
+    return exportArticleTarget(target);
+  });
+
+  register(context, workspace, "fafa.installExportBrowser", async () => {
+    if (!(await requireTrustedWorkspace())) return;
+    await withProgress(t("export.installingBrowser"), () => workspace.installExportBrowser());
+    void vscode.window.showInformationMessage(t("export.browserInstalled"));
   });
 
   register(context, workspace, "fafa.planDraft", async (argument: ArticleCommandArgument) => {

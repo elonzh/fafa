@@ -33,8 +33,10 @@ try {
 
   const sharpSource = await realpath(join(extensionRoot, "node_modules", "sharp"));
   const mathJaxSource = await realpath(join(extensionRoot, "node_modules", "mathjax"));
+  const playwrightSource = await realpath(join(extensionRoot, "node_modules", "playwright-core"));
   const installedSharp = JSON.parse(await readFile(join(sharpSource, "package.json"), "utf8"));
   const installedMathJax = JSON.parse(await readFile(join(mathJaxSource, "package.json"), "utf8"));
+  const installedPlaywright = JSON.parse(await readFile(join(playwrightSource, "package.json"), "utf8"));
   const packagedManifest = {
     ...manifest,
     private: undefined,
@@ -42,6 +44,7 @@ try {
     devDependencies: undefined,
     dependencies: {
       mathjax: installedMathJax.version,
+      "playwright-core": installedPlaywright.version,
       sharp: installedSharp.version,
     },
   };
@@ -52,6 +55,7 @@ try {
   const mathJaxModules = dirname(mathJaxSource);
   await copyPackage(sharpSource, join(stagingRoot, "node_modules", "sharp"));
   await copyPackage(mathJaxSource, join(stagingRoot, "node_modules", "mathjax"));
+  await copyPackage(playwrightSource, join(stagingRoot, "node_modules", "playwright-core"));
   await copyPackage(
     join(mathJaxModules, "@mathjax", "mathjax-newcm-font"),
     join(stagingRoot, "node_modules", "@mathjax", "mathjax-newcm-font"),

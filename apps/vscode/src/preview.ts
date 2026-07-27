@@ -25,6 +25,7 @@ interface PreviewActions {
   changeCodeTheme: (target: ArticleTarget, reference: string) => Promise<BuildResult>;
   chooseCodeTheme: (target: ArticleTarget) => Promise<BuildResult | undefined>;
   changeImageCaption: (target: ArticleTarget, reference: string) => Promise<BuildResult>;
+  exportArticle: (target: ArticleTarget) => Promise<string>;
   planDraft: (target: ArticleTarget) => Promise<string>;
   pushDraft: (target: ArticleTarget) => Promise<string>;
   revealSource: (target: ArticleTarget, line: number) => Promise<void>;
@@ -107,6 +108,7 @@ function previewHtml(build: BuildResult, webview: vscode.Webview, initialStatus 
       </div>
     </fieldset>
     <div class="fafa-preview-buttons">
+      <button type="button" data-fafa-action="exportArticle">${escapeHtml(t("preview.export"))}</button>
       <button type="button" data-fafa-action="planDraft">${escapeHtml(t("preview.plan"))}</button>
       <button type="button" class="fafa-primary" data-fafa-action="pushDraft">${escapeHtml(t("preview.push"))}</button>
     </div>
@@ -130,7 +132,7 @@ function previewHtml(build: BuildResult, webview: vscode.Webview, initialStatus 
 .fafa-preview-field{display:grid;gap:6px}.fafa-preview-field+.fafa-preview-field{margin-top:10px}.fafa-preview-field>span{color:#4b5563}.fafa-preview-field select{width:100%}
 .fafa-preview-device-picker{margin:10px 0 0;padding:0;border:0}.fafa-preview-device-picker legend{margin-bottom:6px;padding:0;color:#4b5563}
 .fafa-preview-device-options{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fafa-preview-device-options button[aria-pressed="true"]{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;font-weight:600}
-.fafa-preview-buttons{display:grid;grid-template-columns:1fr 1.35fr;gap:8px;margin-top:10px}
+.fafa-preview-buttons{display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:8px;margin-top:10px}
 .fafa-preview-menu button,.fafa-preview-menu select{height:34px;border:1px solid #d1d5db;border-radius:7px;background:#fff;color:#111827;font:inherit}
 .fafa-preview-menu button{padding:0 10px;cursor:pointer}.fafa-preview-menu button:hover{background:#f3f4f6}.fafa-preview-menu button:disabled,.fafa-preview-menu select:disabled{cursor:wait;opacity:.55}
 .fafa-preview-menu .fafa-primary{border-color:#2563eb;background:#2563eb;color:#fff}.fafa-preview-menu .fafa-primary:hover{background:#1d4ed8}
@@ -258,7 +260,13 @@ deviceOptions.forEach((option) => {
 document.querySelectorAll("[data-fafa-action]").forEach((button) => {
   button.addEventListener("click", () => {
     const action = button.dataset.fafaAction;
-    setBusy(action === "pushDraft" ? ${JSON.stringify(t("preview.syncingDraft"))} : ${JSON.stringify(t("preview.planningDraft"))});
+    setBusy(
+      action === "pushDraft"
+        ? ${JSON.stringify(t("preview.syncingDraft"))}
+        : action === "exportArticle"
+          ? ${JSON.stringify(t("preview.exporting"))}
+          : ${JSON.stringify(t("preview.planningDraft"))},
+    );
     vscode.postMessage({ type: action });
   });
 });
@@ -451,6 +459,11 @@ export class PreviewManager implements vscode.Disposable {
       }
       if (type === "planDraft") {
         const result = await this.actions.planDraft(entry.target);
+        await this.postMessage(entry, { type: "actionResult", message: result });
+        return;
+      }
+      if (type === "exportArticle") {
+        const result = await this.actions.exportArticle(entry.target);
         await this.postMessage(entry, { type: "actionResult", message: result });
         return;
       }

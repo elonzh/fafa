@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { access, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { access, mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +34,8 @@ try {
     "node_modules/mathjax/package.json",
     "node_modules/@mathjax/mathjax-newcm-font/package.json",
     "node_modules/sharp/package.json",
+    "node_modules/playwright-core/package.json",
+    "node_modules/playwright-core/cli.js",
   ];
   await Promise.all(required.map((path) => access(join(extension, path))));
 
@@ -61,15 +63,26 @@ try {
     "fafa.selectArticleCodeTheme",
     "fafa.selectArticleImageCaption",
     "fafa.selectImageCaption",
+    "fafa.exportArticle",
+    "fafa.installExportBrowser",
     "fafa.planDraft",
     "fafa.pushDraft",
   ]) {
     if (!commands.has(command)) throw new Error(`VSIX 缺少命令：${command}`);
   }
+  if (!packagedManifest.contributes?.configuration?.properties?.["fafa.browserPath"]) {
+    throw new Error("VSIX 缺少 fafa.browserPath 用户设置");
+  }
   for (const menu of ["view/item/context", "explorer/context", "editor/context", "webview/context"]) {
     const entries = packagedManifest.contributes?.menus?.[menu];
     if (!entries?.some((entry) => entry.command === "fafa.selectArticleImageCaption")) {
       throw new Error(`VSIX 图片图注命令缺少右键菜单贡献点：${menu}`);
+    }
+  }
+  for (const menu of ["view/item/context", "explorer/context", "editor/context", "webview/context"]) {
+    const entries = packagedManifest.contributes?.menus?.[menu];
+    if (!entries?.some((entry) => entry.command === "fafa.exportArticle")) {
+      throw new Error(`VSIX 导出命令缺少右键菜单贡献点：${menu}`);
     }
   }
   const bundle = await readFile(join(extension, "dist", "extension.cjs"), "utf8");
@@ -99,6 +112,78 @@ try {
     "  .catch((error) => { console.error(error); process.exitCode = 1; });",
   ].join("\n");
   await execFileAsync(process.execPath, ["-e", script, join(extension, "node_modules", "sharp")]);
+  const playwrightScript = [
+    "const { createRequire } = require('node:module');",
+    "const { pathToFileURL } = require('node:url');",
+    "const extensionRequire = createRequire(pathToFileURL(process.argv[1]).href);",
+    "const playwright = extensionRequire('playwright-core');",
+    "if (!playwright.chromium || typeof playwright.chromium.launch !== 'function') {",
+    "  throw new Error('playwright-core chromium API is unavailable');",
+    "}",
+  ].join("\n");
+  await execFileAsync(process.execPath, ["-e", playwrightScript, join(extension, "dist", "extension.cjs")]);
+  const browserStatusScript = [
+    "const { readFile } = require('node:fs/promises');",
+    "const Module = require('node:module');",
+    "const { dirname } = require('node:path');",
+    "const bundlePath = process.argv[1];",
+    "const home = process.argv[2];",
+    "class Placeholder {}",
+    "const fallback = new Proxy(function () {}, {",
+    "  apply() { return {}; },",
+    "  construct() { return {}; },",
+    "});",
+    "const vscode = new Proxy({",
+    "  env: { language: 'en' },",
+    "  DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2 },",
+    "  TreeItem: Placeholder,",
+    "}, { get(target, property) { return property in target ? target[property] : fallback; } });",
+    "const originalLoad = Module._load;",
+    "Module._load = function (request, parent, isMain) {",
+    "  if (request === 'vscode') return vscode;",
+    "  return originalLoad.call(this, request, parent, isMain);",
+    "};",
+    "(async () => {",
+    "  const source = await readFile(bundlePath, 'utf8');",
+    "  const extensionModule = new Module(bundlePath, module);",
+    "  extensionModule.filename = bundlePath;",
+    "  extensionModule.paths = Module._nodeModulePaths(dirname(bundlePath));",
+    "  extensionModule._compile(`${source}\\nmodule.exports.__inspectBrowserRuntime = inspectBrowserRuntime;`, bundlePath);",
+    "  const status = await extensionModule.exports.__inspectBrowserRuntime({",
+    "    home,",
+    "    probeChannel: async () => false,",
+    "  });",
+    "  if (status.status !== 'missing' || status.source !== 'missing') {",
+    "    throw new Error(`unexpected browser status: ${JSON.stringify(status)}`);",
+    "  }",
+    "})().catch((error) => { console.error(error); process.exitCode = 1; });",
+  ].join("\n");
+  await execFileAsync(
+    process.execPath,
+    ["-e", browserStatusScript, join(extension, "dist", "extension.cjs"), join(extracted, "runtime-home")],
+    { maxBuffer: 32 * 1024 * 1024 },
+  );
+
+  const packagedPaths = [];
+  async function collectPaths(root, prefix = "") {
+    for (const entry of await readdir(root, { withFileTypes: true })) {
+      const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
+      packagedPaths.push({ path: relativePath, directory: entry.isDirectory() });
+      if (entry.isDirectory()) await collectPaths(join(root, entry.name), relativePath);
+    }
+  }
+  await collectPaths(extension);
+  const forbidden = packagedPaths.find(
+    (entry) =>
+      entry.path.split("/").includes(".local-browsers") ||
+      (!entry.directory &&
+        /(?:^|\/)(?:chrome|chromium|msedge|headless_shell|chrome-headless-shell|headless-shell|Google Chrome|Microsoft Edge)(?:\.exe)?$/i.test(
+          entry.path,
+        )),
+  );
+  if (forbidden) {
+    throw new Error(`VSIX 不得包含浏览器目录或可执行文件：${forbidden.path}`);
+  }
   const formulaScript = [
     "const mathJaxRoot = process.argv[1];",
     "const { pathToFileURL } = require('node:url');",
@@ -143,7 +228,7 @@ try {
     );
   }
   process.stdout.write(
-    `FaFa VSIX 中英文清单、交互预览、右键菜单、Oniguruma 高亮、MathJax 与原生素材管线验证通过：${vsix}\n`,
+    `FaFa VSIX 中英文清单、导出菜单、Playwright Core、共享浏览器状态、无浏览器二进制、交互预览、Oniguruma 高亮、MathJax 与原生素材管线验证通过：${vsix}\n`,
   );
 } finally {
   await rm(extracted, { recursive: true, force: true });
