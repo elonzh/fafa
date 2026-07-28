@@ -181,6 +181,16 @@ describe("VS Code preview appearance", () => {
     expect(html).not.toMatch(/filter\s*:\s*invert/iu);
   });
 
+  it("provides high-contrast keyboard focus styles for night preview controls", () => {
+    const html = previewHtml(build, { cspSource: "vscode-webview://preview" });
+
+    expect(html).toContain('html[data-fafa-appearance="night"] .fafa-preview-fab:focus-visible');
+    expect(html).toContain('html[data-fafa-appearance="night"] .fafa-preview-menu button:focus-visible');
+    expect(html).toContain('html[data-fafa-appearance="night"] .fafa-preview-menu select:focus-visible');
+    expect(html).toContain('html[data-fafa-appearance="night"] .fafa-preview-sync input:focus-visible');
+    expect(html).toContain("outline:3px solid #93c5fd");
+  });
+
   it("restores and persists the panel appearance without messaging the extension host", () => {
     const html = previewHtml(build, { cspSource: "vscode-webview://preview" });
     const runtime = executePreviewScript(html, {

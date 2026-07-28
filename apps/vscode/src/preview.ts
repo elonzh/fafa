@@ -168,6 +168,7 @@ html[data-fafa-appearance="night"] .fafa-preview-menu button,html[data-fafa-appe
 html[data-fafa-appearance="night"] .fafa-preview-menu button:hover{background:#374151}
 html[data-fafa-appearance="night"] .fafa-preview-device-options button[aria-pressed="true"],html[data-fafa-appearance="night"] .fafa-preview-appearance-options button[aria-pressed="true"]{border-color:#60a5fa;background:#1e3a8a;color:#dbeafe}
 html[data-fafa-appearance="night"] .fafa-preview-menu .fafa-primary{border-color:#3b82f6;background:#2563eb;color:#fff}
+html[data-fafa-appearance="night"] .fafa-preview-fab:focus-visible,html[data-fafa-appearance="night"] .fafa-preview-menu button:focus-visible,html[data-fafa-appearance="night"] .fafa-preview-menu select:focus-visible,html[data-fafa-appearance="night"] .fafa-preview-sync input:focus-visible{outline:3px solid #93c5fd;outline-offset:3px}
 html[data-fafa-appearance="night"] #fafa-preview-status[data-fafa-status="error"]{color:#fca5a5}
 [data-fafa-line]{scroll-margin-top:16px}
 @keyframes fafa-pulse{50%{opacity:.42}}
