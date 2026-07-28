@@ -20,6 +20,13 @@ interface PreviewEntry {
   panel: vscode.WebviewPanel;
 }
 
+export interface PreviewDocumentBuild {
+  previewHtml: BuildResult["previewHtml"];
+  theme: Pick<BuildResult["theme"], "reference" | "name" | "description">;
+  codeTheme: Pick<BuildResult["codeTheme"], "id" | "name">;
+  metadata: Pick<BuildResult["metadata"], "imageCaption">;
+}
+
 interface PreviewActions {
   changeTheme: (target: ArticleTarget, reference: string) => Promise<BuildResult>;
   chooseTheme: (target: ArticleTarget) => Promise<BuildResult | undefined>;
@@ -58,7 +65,11 @@ function localizedThemeName(build: BuildResult): string {
   );
 }
 
-function previewHtml(build: BuildResult, webview: vscode.Webview, initialStatus = ""): string {
+export function previewHtml(
+  build: PreviewDocumentBuild,
+  webview: Pick<vscode.Webview, "cspSource">,
+  initialStatus = "",
+): string {
   const nonce = randomBytes(16).toString("hex");
   const presets = listWechatThemePresets(locale);
   const themes = presets.some((preset) => preset.id === build.theme.reference)
@@ -108,6 +119,13 @@ function previewHtml(build: BuildResult, webview: vscode.Webview, initialStatus 
         <button type="button" data-fafa-device-option="mobile" aria-pressed="false">${escapeHtml(t("preview.mobile"))}</button>
       </div>
     </fieldset>
+    <fieldset class="fafa-preview-appearance-picker">
+      <legend>${escapeHtml(t("preview.appearance"))}</legend>
+      <div class="fafa-preview-appearance-options">
+        <button type="button" data-fafa-appearance-option="day" aria-pressed="true">${escapeHtml(t("preview.day"))}</button>
+        <button type="button" data-fafa-appearance-option="night" aria-pressed="false">${escapeHtml(t("preview.night"))}</button>
+      </div>
+    </fieldset>
     <div class="fafa-preview-buttons">
       <button type="button" data-fafa-action="exportArticle">${escapeHtml(t("preview.export"))}</button>
       <button type="button" data-fafa-action="planDraft">${escapeHtml(t("preview.plan"))}</button>
@@ -121,8 +139,8 @@ function previewHtml(build: BuildResult, webview: vscode.Webview, initialStatus 
   const previewViewportStart = `${actions}<div class="fafa-preview-stage"><div id="fafa-preview-device" class="fafa-preview-viewport" data-fafa-device="desktop" aria-label="${escapeHtml(t("preview.desktopAria"))}">`;
   const previewViewportEnd = "</div></div>";
   const style = `<style>
-.fafa-preview-stage{box-sizing:border-box;min-height:100vh;overflow:hidden}
-.fafa-preview-viewport{box-sizing:border-box;min-height:100vh;margin:0 auto;background:#fff;transition:width .16s ease}
+.fafa-preview-stage{box-sizing:border-box;min-height:100vh;overflow:hidden;transition:background-color .16s ease}
+.fafa-preview-viewport{box-sizing:border-box;min-height:100vh;margin:0 auto;background:#fff;transition:width .16s ease,background-color .16s ease}
 .fafa-preview-viewport[data-fafa-device="desktop"]{width:100%}
 .fafa-preview-viewport[data-fafa-device="desktop"] .shell{box-sizing:border-box;max-width:none;margin:0;padding:24px;box-shadow:none}
 .fafa-preview-viewport[data-fafa-device="mobile"]{width:min(390px,100%)}
@@ -131,16 +149,26 @@ function previewHtml(build: BuildResult, webview: vscode.Webview, initialStatus 
 .fafa-preview-menu{position:absolute;right:0;bottom:58px;box-sizing:border-box;width:min(320px,calc(100vw - 32px));max-height:calc(100vh - 96px);padding:14px;overflow-y:auto;border:1px solid #e5e7eb;border-radius:12px;background:rgba(255,255,255,.98);box-shadow:0 16px 42px rgba(15,23,42,.2);backdrop-filter:blur(12px)}
 .fafa-preview-menu[hidden]{display:none}.fafa-preview-menu header{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}.fafa-preview-menu header strong{font-size:15px}.fafa-preview-menu header span{color:#6b7280}
 .fafa-preview-field{display:grid;gap:6px}.fafa-preview-field+.fafa-preview-field{margin-top:10px}.fafa-preview-field>span{color:#4b5563}.fafa-preview-field select{width:100%}
-.fafa-preview-device-picker{margin:10px 0 0;padding:0;border:0}.fafa-preview-device-picker legend{margin-bottom:6px;padding:0;color:#4b5563}
-.fafa-preview-device-options{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fafa-preview-device-options button[aria-pressed="true"]{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;font-weight:600}
+.fafa-preview-device-picker,.fafa-preview-appearance-picker{margin:10px 0 0;padding:0;border:0}.fafa-preview-device-picker legend,.fafa-preview-appearance-picker legend{margin-bottom:6px;padding:0;color:#4b5563}
+.fafa-preview-device-options,.fafa-preview-appearance-options{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fafa-preview-device-options button[aria-pressed="true"],.fafa-preview-appearance-options button[aria-pressed="true"]{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;font-weight:600}
 .fafa-preview-buttons{display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:8px;margin-top:10px}
 .fafa-preview-menu button,.fafa-preview-menu select{height:34px;border:1px solid #d1d5db;border-radius:7px;background:#fff;color:#111827;font:inherit}
 .fafa-preview-menu button{padding:0 10px;cursor:pointer}.fafa-preview-menu button:hover{background:#f3f4f6}.fafa-preview-menu button:disabled,.fafa-preview-menu select:disabled{cursor:wait;opacity:.55}
 .fafa-preview-menu .fafa-primary{border-color:#2563eb;background:#2563eb;color:#fff}.fafa-preview-menu .fafa-primary:hover{background:#1d4ed8}
 .fafa-preview-sync{display:flex;align-items:center;gap:7px;margin-top:12px;color:#4b5563;cursor:pointer}
-#fafa-preview-status{display:block;min-height:17px;margin-top:8px;color:#4b5563}
+#fafa-preview-status{display:block;min-height:17px;margin-top:8px;color:#4b5563}#fafa-preview-status[data-fafa-status="error"]{color:#b91c1c}
 .fafa-preview-fab{display:grid;width:48px;height:48px;margin-left:auto;padding:0;place-items:center;border:0;border-radius:50%;background:#2563eb;color:#fff;box-shadow:0 8px 24px rgba(37,99,235,.38);cursor:pointer;font:700 18px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;transition:transform .16s ease,box-shadow .16s ease}
 .fafa-preview-fab:hover{transform:translateY(-1px);box-shadow:0 10px 28px rgba(37,99,235,.45)}.fafa-preview-fab:focus-visible{outline:3px solid rgba(37,99,235,.28);outline-offset:3px}.fafa-preview-fab.is-busy span{animation:fafa-pulse 1s ease-in-out infinite}
+html[data-fafa-appearance="night"],html[data-fafa-appearance="night"] body,html[data-fafa-appearance="night"] .fafa-preview-stage{background:#111827;color-scheme:dark}
+html[data-fafa-appearance="night"] .fafa-preview-viewport,html[data-fafa-appearance="night"] .fafa-preview-viewport .shell{background:#191919}
+html[data-fafa-appearance="night"] .fafa-preview-actions{color:#f3f4f6}
+html[data-fafa-appearance="night"] .fafa-preview-menu{border-color:#374151;background:rgba(17,24,39,.98);box-shadow:0 16px 42px rgba(0,0,0,.48)}
+html[data-fafa-appearance="night"] .fafa-preview-menu header span,html[data-fafa-appearance="night"] .fafa-preview-field>span,html[data-fafa-appearance="night"] .fafa-preview-device-picker legend,html[data-fafa-appearance="night"] .fafa-preview-appearance-picker legend,html[data-fafa-appearance="night"] .fafa-preview-sync,html[data-fafa-appearance="night"] #fafa-preview-status{color:#cbd5e1}
+html[data-fafa-appearance="night"] .fafa-preview-menu button,html[data-fafa-appearance="night"] .fafa-preview-menu select{border-color:#4b5563;background:#1f2937;color:#f9fafb}
+html[data-fafa-appearance="night"] .fafa-preview-menu button:hover{background:#374151}
+html[data-fafa-appearance="night"] .fafa-preview-device-options button[aria-pressed="true"],html[data-fafa-appearance="night"] .fafa-preview-appearance-options button[aria-pressed="true"]{border-color:#60a5fa;background:#1e3a8a;color:#dbeafe}
+html[data-fafa-appearance="night"] .fafa-preview-menu .fafa-primary{border-color:#3b82f6;background:#2563eb;color:#fff}
+html[data-fafa-appearance="night"] #fafa-preview-status[data-fafa-status="error"]{color:#fca5a5}
 [data-fafa-line]{scroll-margin-top:16px}
 @keyframes fafa-pulse{50%{opacity:.42}}
 @media(max-width:480px){.fafa-preview-actions{right:14px;bottom:14px}.fafa-preview-menu{width:calc(100vw - 28px)}}
@@ -153,6 +181,7 @@ const codeTheme = document.getElementById("fafa-code-theme");
 const imageCaption = document.getElementById("fafa-image-caption");
 const device = document.getElementById("fafa-preview-device");
 const deviceOptions = [...document.querySelectorAll("[data-fafa-device-option]")];
+const appearanceOptions = [...document.querySelectorAll("[data-fafa-appearance-option]")];
 const sync = document.getElementById("fafa-sync-scroll");
 const status = document.getElementById("fafa-preview-status");
 const menu = document.getElementById("fafa-preview-menu");
@@ -160,6 +189,7 @@ const menuToggle = document.getElementById("fafa-preview-fab");
 const controls = [theme, codeTheme, imageCaption, ...document.querySelectorAll("[data-fafa-action]")];
 sync.checked = previousState.syncScroll !== false;
 let selectedDevice = previousState.device === "mobile" ? "mobile" : "desktop";
+let selectedAppearance = previousState.appearance === "night" ? "night" : "day";
 let programmaticScrollUntil = 0;
 let scrollFrame = 0;
 
@@ -178,14 +208,19 @@ function setBusy(message) {
 
 function clearBusy(message, error) {
   status.textContent = message || "";
-  status.style.color = error ? "#b91c1c" : "#4b5563";
+  status.dataset.fafaStatus = error ? "error" : "normal";
   menuToggle.classList.remove("is-busy");
   menuToggle.removeAttribute("aria-busy");
   controls.forEach((control) => { control.disabled = false; });
 }
 
 function rememberState() {
-  vscode.setState({ scrollY: window.scrollY, syncScroll: sync.checked, device: selectedDevice });
+  vscode.setState({
+    scrollY: window.scrollY,
+    syncScroll: sync.checked,
+    device: selectedDevice,
+    appearance: selectedAppearance,
+  });
 }
 
 function visibleSourceMarker() {
@@ -213,6 +248,18 @@ function setDevice(nextDevice, preservePosition) {
   });
   rememberState();
   if (anchor) requestAnimationFrame(() => anchor.scrollIntoView({ block: "start", behavior: "auto" }));
+}
+
+function setAppearance(nextAppearance) {
+  selectedAppearance = nextAppearance === "night" ? "night" : "day";
+  document.documentElement.dataset.fafaAppearance = selectedAppearance;
+  appearanceOptions.forEach((option) => {
+    option.setAttribute(
+      "aria-pressed",
+      String(option.dataset.fafaAppearanceOption === selectedAppearance),
+    );
+  });
+  rememberState();
 }
 
 menuToggle.addEventListener("click", () => {
@@ -255,6 +302,12 @@ imageCaption.addEventListener("change", () => {
 deviceOptions.forEach((option) => {
   option.addEventListener("click", () => {
     setDevice(option.dataset.fafaDeviceOption, true);
+  });
+});
+
+appearanceOptions.forEach((option) => {
+  option.addEventListener("click", () => {
+    setAppearance(option.dataset.fafaAppearanceOption);
   });
 });
 
@@ -308,6 +361,7 @@ window.addEventListener("scroll", () => {
 }, { passive: true });
 
 requestAnimationFrame(() => {
+  setAppearance(selectedAppearance);
   setDevice(selectedDevice, false);
   if (Number.isFinite(previousState.scrollY)) window.scrollTo(0, previousState.scrollY);
   setMenuOpen(Boolean(status.textContent.trim()));
@@ -318,7 +372,10 @@ requestAnimationFrame(() => {
   const withStyle = build.previewHtml.replace("</head>", `${style}</head>`);
   const withViewport = withStyle.replace(/<body(?:\s[^>]*)?>/i, (body) => `${body}${previewViewportStart}`);
   const interactive = withViewport.replace("</body>", `${previewViewportEnd}${script}</body>`);
-  return injectPreviewCsp(interactive, webview.cspSource, nonce);
+  const withAppearance = interactive.replace(/<html(?:\s[^>]*)?>/i, (html) =>
+    html.replace(/>$/u, ' data-fafa-appearance="day">'),
+  );
+  return injectPreviewCsp(withAppearance, webview.cspSource, nonce);
 }
 
 export class PreviewManager implements vscode.Disposable {

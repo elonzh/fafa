@@ -89,6 +89,8 @@ try {
   for (const marker of [
     "data-fafa-line",
     "data-fafa-device",
+    'data-fafa-appearance="day"',
+    "data-fafa-appearance-option",
     "fafa-preview-fab",
     "fafa-code-theme",
     "fafa-image-caption",

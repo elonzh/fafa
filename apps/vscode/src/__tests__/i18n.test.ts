@@ -22,4 +22,16 @@ describe("VS Code translations", () => {
     expect(zh("export.configureBrowser")).toBe("配置浏览器路径");
     expect(zh("export.retryAfterBrowserRecovery")).toBe("浏览器设置已变更，请重新执行导出。");
   });
+
+  it("localizes preview appearance modes without translating stable state IDs", () => {
+    const en = createVscodeTranslator("en");
+    const zh = createVscodeTranslator("zh-CN");
+
+    expect(en("preview.appearance")).toBe("Display mode");
+    expect(en("preview.day")).toBe("Day");
+    expect(en("preview.night")).toBe("Night");
+    expect(zh("preview.appearance")).toBe("显示模式");
+    expect(zh("preview.day")).toBe("日间");
+    expect(zh("preview.night")).toBe("夜间");
+  });
 });
