@@ -1,12 +1,14 @@
 # Themes and captions
 
-Built-in CSS themes are `default`, `minimal`, `warm`, `tech`, `elegant` and `green`:
+Built-in CSS themes are `default`, `minimal`, `warm`, `tech`, `elegant`, `green` and `official`:
 
 ```sh
 fafa theme list
-fafa --project . theme set --preset tech
+fafa --project . theme set --preset official
 fafa --project . theme set --file themes/brand.css
 ```
+
+`official` (Official Document) combines near-black body text, a centered title and restrained deep-red rules for notices, reports, policy explanations and institutional writing. It is a formal visual theme, not a standards-compliant government document template, and does not generate letterheads, document numbers, colophons or page numbers.
 
 Custom CSS must remain inside the project. The build resolves cascade and variables, inlines computed styles and removes temporary classes. External `url()`, `@import`, media queries, font or animation at-rules, fixed positioning and Grid are rejected.
 

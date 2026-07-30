@@ -19,7 +19,7 @@
 - 解析 Markdown/GFM，拒绝原始 HTML、越界素材路径和不安全图片地址。
 - 展开 Obsidian 整篇、标题、块和图片嵌入，并把内部链接安全降级为可读文字。
 - 处理文章图片、共享图片和 HTTPS 远程图片；按微信正文或封面用途转码、压缩并以内容哈希缓存。
-- 使用 CSS 主题渲染并在构建期转为全内联微信公众号 HTML，提供 6 个预置主题和项目自定义 CSS。
+- 使用 CSS 主题渲染并在构建期转为全内联微信公众号 HTML，提供 7 个预置主题和项目自定义 CSS。
 - 使用 Shiki 在构建期高亮围栏代码块，支持项目默认值和文章级 `codeTheme` 主题选择。
 - 使用 MathJax 在构建期把行内与块级 LaTeX 公式转换为静态 PNG。
 - 支持按 title、alt 或文件名生成图片图注，并允许项目默认值和文章级覆盖。
@@ -184,11 +184,11 @@ imageCaption: alt-first
 
 ## CSS 主题
 
-FaFa 内置 6 个主题：`default`（经典蓝）、`minimal`（极简黑白）、`warm`（暖橙人文）、`tech`（科技青）、`elegant`（雅致金棕）和 `green`（自然绿）。通过 CLI 查看并设置项目默认主题：
+FaFa 内置 7 个主题：`default`（经典蓝）、`minimal`（极简黑白）、`warm`（暖橙人文）、`tech`（科技青）、`elegant`（雅致金棕）、`green`（自然绿）和 `official`（公文红）。`official` 使用近黑正文、居中标题和克制的深红规则线，适合通知、报告、政策解读和机构文章；它提供的是正式公文气质，不是党政机关公文格式标准模板。通过 CLI 查看并设置项目默认主题：
 
 ```sh
 fafa theme list
-fafa --project /path/to/project theme set --preset tech
+fafa --project /path/to/project theme set --preset official
 ```
 
 自定义主题是项目内的普通 CSS 文件。设置后，`fafa.config.yaml` 的 `defaults.theme` 保存项目相对路径；文章 front matter 中的 `theme` 可覆盖项目默认值：

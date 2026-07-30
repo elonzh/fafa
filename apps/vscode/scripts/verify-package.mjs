@@ -31,6 +31,7 @@ try {
     "themes/tech.css",
     "themes/elegant.css",
     "themes/green.css",
+    "themes/official.css",
     "node_modules/mathjax/package.json",
     "node_modules/@mathjax/mathjax-newcm-font/package.json",
     "node_modules/sharp/package.json",

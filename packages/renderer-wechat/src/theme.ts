@@ -21,7 +21,7 @@ export interface WechatThemePresetSummary {
 }
 
 const MAX_THEME_CSS_BYTES = 256 * 1024;
-const presetIds = ["default", "minimal", "warm", "tech", "elegant", "green"] as const;
+const presetIds = ["default", "minimal", "warm", "tech", "elegant", "green", "official"] as const;
 const themeMessages = {
   en: {
     "default.name": "Classic Blue",
@@ -36,6 +36,9 @@ const themeMessages = {
     "elegant.description": "Refined and restrained for culture, books, and brand content.",
     "green.name": "Natural Green",
     "green.description": "Fresh and calm for health, nature, and sustainability.",
+    "official.name": "Official Document",
+    "official.description":
+      "Formal and restrained for notices, reports, policies, and institutional writing.",
     "custom.description": "Project theme file {path}",
   },
   "zh-CN": {
@@ -51,6 +54,8 @@ const themeMessages = {
     "elegant.description": "克制典雅，适合文化、读书和品牌内容。",
     "green.name": "自然绿",
     "green.description": "清爽平和，适合健康、自然和可持续主题。",
+    "official.name": "公文红",
+    "official.description": "庄重克制，适合通知、报告、政策解读和机构文章。",
     "custom.description": "项目主题文件 {path}",
   },
 } as const;

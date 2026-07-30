@@ -59,17 +59,38 @@ describe("wechat renderer", () => {
       { id: "tech", name: "科技青" },
       { id: "elegant", name: "雅致金棕" },
       { id: "green", name: "自然绿" },
+      { id: "official", name: "公文红" },
     ]);
     expect(listWechatThemePresets("en")).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: "default", name: "Classic Blue" }),
         expect.objectContaining({ id: "minimal", name: "Minimal Monochrome" }),
+        expect.objectContaining({ id: "official", name: "Official Document" }),
       ]),
     );
     expect(listCodeHighlightThemes("en")[0]?.description).toBe("A clear, neutral light code theme.");
     expect(listImageCaptionModes("en")).toContainEqual(
       expect.objectContaining({ id: "none", name: "Hidden" }),
     );
+  });
+
+  it("renders the official preset with formal inline document styles", async () => {
+    const theme = await resolveWechatTheme("/project", "official");
+    const result = await renderWechatArticle(
+      article(
+        "## 工作通知\n\n正文段落包含[办事指南](https://example.com)和`材料编号`。\n\n### 办理要求\n\n> 请按要求提交材料。\n\n| 材料 | 份数 |\n| --- | --- |\n| 申请表 | 1 |",
+      ),
+      metadata,
+      { theme },
+    );
+
+    expect(result.html).toContain("font-family: SimSun, STSong, serif");
+    expect(result.html).toContain("line-height: 2");
+    expect(result.html).toContain("text-indent: 2em");
+    expect(result.html).toContain("border-bottom: 2px solid #9f1239");
+    expect(result.html).toContain("border-left: 3px solid #9f1239");
+    expect(result.html).not.toContain("class=");
+    expect(result.diagnostics).toEqual([]);
   });
 
   it("renders standalone image captions with all supported selection modes", async () => {

@@ -85,7 +85,7 @@ describe("fafa CLI", () => {
     const listCode = await runCli([process.execPath, "fafa", "--json", "theme", "list"], list.io);
     const set = capture();
     const setCode = await runCli(
-      [process.execPath, "fafa", "--project", root, "--json", "theme", "set", "--preset", "tech"],
+      [process.execPath, "fafa", "--project", root, "--json", "theme", "set", "--preset", "official"],
       set.io,
     );
 
@@ -99,14 +99,15 @@ describe("fafa CLI", () => {
       "tech",
       "elegant",
       "green",
+      "official",
     ]);
     expect(setCode).toBe(0);
     expect(JSON.parse(set.stdout.join(""))).toMatchObject({
       ok: true,
       command: "theme.set",
-      data: { reference: "tech", source: "preset" },
+      data: { reference: "official", source: "preset" },
     });
-    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("theme: tech");
+    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("theme: official");
   });
 
   it("sets and renders a project-local CSS theme file", async () => {
