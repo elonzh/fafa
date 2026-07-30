@@ -7,7 +7,7 @@
 
 发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 
-它提供 CLI 和 VS Code 扩展两个软件入口，并附带编排 CLI 的 Codex Skill。所有入口复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。CLI 适合终端与自动化，VS Code 扩展则把编辑、Problems 诊断、预览和草稿工作流直接带入编辑器。
+它提供 CLI 和 VS Code 扩展两个软件入口，并附带编排 CLI 和创建主题的 Codex Skills。所有入口复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。CLI 适合终端与自动化，VS Code 扩展则把编辑、Problems 诊断、预览和草稿工作流直接带入编辑器。
 
 > 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
 
@@ -29,7 +29,7 @@
 - 探测微信公众号 Token 与草稿接口能力。
 - 正文图片通过图文图片接口上传且不写入永久素材库；封面单独上传为永久素材。首次创建草稿，后续原位更新由发发记录的同一草稿。
 - 用构建哈希阻止“构建后内容已经变化”时继续投递。
-- 通过 CLI JSON 协议、Codex Skill 或 VS Code 扩展操作。
+- 通过 CLI JSON 协议、Codex Skills 或 VS Code 扩展操作。
 
 共享 Markdown 片段使用 Obsidian 嵌入语法，并参与最终构建哈希；片段发生变化后，下一次构建和投递预检会得到新的结果。
 
@@ -95,7 +95,7 @@ pnpm fafa init /path/to/my-content
 
 ### 安装开发版本
 
-完成 `pnpm install` 并安装 [Task](https://taskfile.dev/) 后，可将当前仓库的 CLI 和 Skill 以符号链接方式安装到用户目录：
+完成 `pnpm install` 并安装 [Task](https://taskfile.dev/) 后，可将当前仓库的 CLI 和 Skills 以符号链接方式安装到用户目录：
 
 ```sh
 task dev:install
@@ -106,9 +106,10 @@ task dev:install
 ```text
 ~/.local/bin/fafa       -> apps/cli/dist/bin.js
 ~/.agents/skills/fafa   -> skills/fafa
+~/.agents/skills/creating-fafa-themes -> skills/creating-fafa-themes
 ```
 
-确保 `~/.local/bin` 已加入 `PATH`。源码更新后，运行 `task cli:build` 即可更新 CLI；Skill 直接指向仓库，无需重新安装。卸载时运行：
+确保 `~/.local/bin` 已加入 `PATH`。源码更新后，运行 `task cli:build` 即可更新 CLI；Skills 直接指向仓库，无需重新安装。卸载时运行：
 
 ```sh
 task dev:uninstall
@@ -222,6 +223,8 @@ CSS 直接面向渲染阶段的稳定语义 class，可使用层级、相邻元�
 主要选择器包括 `.fafa-article`、`.fafa-paragraph`、`.fafa-heading-1` 至 `.fafa-heading-6`、`.fafa-quote`、`.fafa-code-block`、`.fafa-inline-code`、`.fafa-list`、`.fafa-link`、`.fafa-image`、`.fafa-image-figure`、`.fafa-image-caption`、`.fafa-math-inline`、`.fafa-math-block`、`.fafa-table` 和 `.fafa-table-cell`。完整示例见 [`examples/getting-started/themes/brand.css`](./examples/getting-started/themes/brand.css)。
 
 构建时会应用 CSS 级联、解析自定义属性、把结果写入每个元素的 `style`，再移除临时 class 并运行微信硬规则校验。主题文件必须位于项目内；由于最终结果必须完全内联，`@import`、媒体查询、字体与动画 at-rule、外部 `url()`、固定定位和 Grid 会作为配置错误拒绝。
+
+创建或改进主题时使用 [`creating-fafa-themes`](./skills/creating-fafa-themes/SKILL.md) Skill。它会生成覆盖长短段落、标题、引用、列表、表格、代码、图片、Mermaid 和 LaTeX 的标准样稿，并要求分别导出和实际查看 390 CSS px 与 760 CSS px 长图。CSS 校验或 HTML 成功不足以证明视觉质量；浏览器不可用时视觉验收保持未完成。
 
 ## 代码高亮、LaTeX 与 Mermaid
 
@@ -438,9 +441,11 @@ task vscode:verify
 
 产物写入 `release/fafa-vscode-<version>-<platform>-<arch>.vsix`。VSIX 已包含预置主题和当前平台的 Sharp 原生素材管线；验证任务会解包产物并实际执行一次 PNG 转换。可在 VS Code 的“扩展：从 VSIX 安装…”中选择该文件。跨平台发行时必须分别在目标平台构建对应 VSIX。
 
-## Codex Skill
+## Codex Skills
 
-Skill 位于 [`skills/fafa`](./skills/fafa)。将该目录安装到 Codex 的 skills 目录并确保 `fafa` CLI 在 PATH 中。Skill 会按以下顺序编排现有命令：
+通用操作 Skill 位于 [`skills/fafa`](./skills/fafa)，主题创建与评审 Skill 位于 [`skills/creating-fafa-themes`](./skills/creating-fafa-themes)。使用 `task dev:install:skill` 将两者链接到 Codex 的 skills 目录，并确保 `fafa` CLI 在 PATH 中。
+
+`fafa` Skill 会按以下顺序编排现有命令：
 
 1. 修改 Markdown front matter、正文或素材。
 2. `check --json`，修复全部阻塞诊断。
@@ -448,14 +453,14 @@ Skill 位于 [`skills/fafa`](./skills/fafa)。将该目录安装到 Codex 的 sk
 4. `draft push --dry-run --json`，确认影响范围。
 5. 仅在用户明确要求时执行真实 `draft push`。
 
-Skill 不复制核心规则，也不会寻找隐藏的正式发布入口。
+`creating-fafa-themes` Skill 复用相同 CLI 和共享渲染层，通过标准样稿、390px/760px PNG 与实际图片查看约束主题质量。两个 Skill 都不复制核心规则，也不会寻找隐藏的正式发布入口。
 
 ## 架构
 
 ```mermaid
 flowchart LR
   TERMINAL["终端 fafa"] --> CLI["CLI 入口"]
-  SKILL["Codex Skill"] --> CLI
+  SKILL["Codex Skills"] --> CLI
   VSCODE["VS Code 扩展"] --> APP
   CLI --> APP["应用服务"]
   THEMES["预置 CSS 主题"] --> RENDERER

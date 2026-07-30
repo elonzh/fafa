@@ -18,6 +18,7 @@
 - FaFa 只维护 CLI 与 VS Code 扩展两个软件入口；不得重新引入 Electron、桌面应用或桌面发行任务。CLI、VS Code 扩展和 Codex Skill 必须复用 `packages/application` 及其下层领域能力，不得复制渲染、校验、素材或草稿规则。
 - 图片图注策略必须在共享渲染层实现，项目默认值写入 `defaults.imageCaption`，单篇覆盖写入文章 `imageCaption` front matter；入口不得自行拼接图注 HTML。
 - 内置文章主题 CSS 以 `packages/renderer-wechat/themes` 为唯一权威来源，并由共享渲染层注册；VS Code 的 `themes` 目录只能由现有素材复制步骤生成同内容镜像，不得单独编辑。新增主题必须覆盖共享渲染和入口选择测试，并在 VSIX 验证中显式检查对应 CSS 已打包。
+- 新建、修改或评审文章主题必须使用仓库的 `creating-fafa-themes` Skill 工作流，并实际检查标准样稿和可用真实文章的 390px 与 760px 日间 PNG。CSS 校验、单元测试、HTML 输出或文件尺寸不能替代视觉验收；浏览器不可用时必须把视觉验证标记为未完成。
 - 代码高亮必须在共享渲染层使用 Shiki 构建，所选主题写入项目默认值或文章 `codeTheme` front matter；不得由各入口分别高亮。
 - 共享 Shiki 高亮器必须使用 Oniguruma/WASM 正则引擎，不得改用依赖 ES2024 `RegExp v` 标志的 JavaScript 引擎；VS Code 扩展宿主会与其他扩展共享可能被兼容层修改的正则全局状态。
 - 软件界面完整支持 `zh-CN` 与 `en`。语言规范化与插值复用 `packages/i18n`；各入口的翻译资源由对应入口维护。协议命令、状态、配置键、主题 ID 和 front matter 字段不得翻译。

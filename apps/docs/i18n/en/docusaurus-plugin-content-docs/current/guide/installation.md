@@ -32,6 +32,13 @@ task vscode:verify
 
 The output is `release/fafa-vscode-<version>-<platform>-<arch>.vsix`. Offline `check` and `render` need neither a WeChat account nor network access.
 
-## Codex Skill
+## Codex Skills
 
-Run `task dev:install:skill` to link the repository Skill to `~/.agents/skills/fafa`; remove it with `task dev:uninstall:skill`. `task dev:install` and `task dev:uninstall` manage the CLI and Skill together.
+Run `task dev:install:skill` to link both repository skills:
+
+```text
+~/.agents/skills/fafa
+~/.agents/skills/creating-fafa-themes
+```
+
+`fafa` handles general article, theme, export and WeChat draft workflows. `creating-fafa-themes` creates or revises themes and requires actual inspection of standard-fixture PNGs at 390 and 760 CSS pixels. Remove both links with `task dev:uninstall:skill`. `task dev:install` and `task dev:uninstall` manage the CLI and both skills together.

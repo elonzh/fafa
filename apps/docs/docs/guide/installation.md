@@ -32,6 +32,13 @@ task vscode:verify
 
 产物位于 `release/fafa-vscode-<version>-<platform>-<arch>.vsix`。离线 `check` 与 `render` 不需要公众号账号或网络。
 
-## Codex Skill
+## Codex Skills
 
-运行 `task dev:install:skill` 把仓库内 Skill 链接到 `~/.agents/skills/fafa`；卸载使用 `task dev:uninstall:skill`。`task dev:install` 和 `task dev:uninstall` 可以成组管理 CLI 与 Skill。
+运行 `task dev:install:skill` 会把仓库内两个 Skill 链接到用户目录：
+
+```text
+~/.agents/skills/fafa
+~/.agents/skills/creating-fafa-themes
+```
+
+`fafa` 负责通用文章、主题、导出和公众号草稿工作流；`creating-fafa-themes` 负责创建或改进主题，并强制使用标准样稿实际查看 390 CSS px 与 760 CSS px PNG。卸载使用 `task dev:uninstall:skill`。`task dev:install` 和 `task dev:uninstall` 可以成组管理 CLI 与两个 Skill。

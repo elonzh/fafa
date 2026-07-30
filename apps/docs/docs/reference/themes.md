@@ -14,6 +14,18 @@ fafa --project . theme set --file themes/brand.css
 
 自定义 CSS 必须位于项目内。构建阶段会解析级联和 CSS 自定义属性，把结果全内联到 HTML，再移除临时 class。`@import`、外部 `url()`、媒体查询、字体或动画 at-rule、固定定位和 Grid 会被拒绝。
 
+### 创建与视觉验证
+
+源码开发时可安装 `creating-fafa-themes` Codex Skill：
+
+```sh
+task dev:install:skill
+```
+
+它为内置主题和项目 CSS 主题创建隔离的标准样稿，覆盖长短段落、标题、引用、列表、表格、代码、图片、Mermaid 与 LaTeX。主题完成前必须分别导出并实际查看 390 CSS px 和 760 CSS px 的日间 PNG；CSS 校验、单元测试或 HTML 渲染不能替代视觉检查。
+
+PNG 导出复用 FaFa 的浏览器运行时规则：显式浏览器路径、受管理运行时或系统 Chrome/Edge channel。Skill 不捆绑也不自动下载 Chromium；没有可用浏览器时只可报告 HTML 结果，并把视觉验收标记为未完成。
+
 ## Shiki 代码主题
 
 ```sh
