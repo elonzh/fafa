@@ -35,6 +35,7 @@
 - `apps/docs` 是唯一公开文档源并且必须完全使用 Docusaurus 构建；不得重新引入 VitePress、并行维护第二套站点配置或把内部工程记录纳入站点内容。文档 workspace 不得声明 `type: module`，否则 Docusaurus 生成的 CommonJS registry 无法完成服务端构建。`docs/adr`、`docs/discovery`、`docs/implementation` 与 `docs/superpowers` 只保存内部记录，不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
 - 文档站容器镜像必须使用多阶段构建，运行阶段只包含 Docusaurus 静态输出和 Nginx 配置，并以非 root 用户监听 `8080`；镜像必须声明 `/healthz` 健康检查，Podman 构建必须使用能保留该检查的 Docker 镜像格式，交付前实际构建、运行并验证中英文页面与无扩展名路由。
 - `https://cnb.cool/elonzh/fafa` 是权威代码托管地址，根目录 `.cnb.yml` 是唯一远端流水线配置；不得重新引入 GitHub Actions、Dependabot、Release Please 或双平台镜像流水线。CNB 流水线固定 Node.js 22、pnpm 11 和明确的 runner 架构。
+- CNB 构建环境 Dockerfile 固定放在仓库根目录 `Dockerfile.cnb`，`docker.build.dockerfile`、`by` 与 `versionBy` 必须引用该根级文件；不得移入隐藏目录，否则远端缓存未命中时可能无法组装构建上下文。
 - CNB Pull Request 流水线必须安装冻结锁文件依赖并运行完整 `pnpm check`；不得导入密钥仓库、读取发布、Marketplace 或微信凭据，也不得运行真实微信集成测试。`main` 推送必须先通过相同门禁，才能构建开发制品。
 - CNB SaaS runner 只允许构建并实际验证 `linux-x64` 开发版 VSIX；正式 Release 必须在目标系统分别验证 `darwin-arm64`、`darwin-x64`、`linux-x64`、`win32-x64`。组织自托管 runner 固定使用 `fafa:darwin-arm64`、`fafa:darwin-x64`、`fafa:win32-x64` 标签；标签与实际系统、架构不一致时必须失败。
 - 项目不自动修改版本、维护 `CHANGELOG.md` 或创建标签。维护者推送严格等于根版本的 `v<version>` 标签后，CNB `tag_push` 自动汇总四个平台 VSIX 并生成 `SHA256SUMS`；所有文件齐全后才可创建草稿，附件上传并经远端复核前不得公开 Release。发行说明由流水线临时生成，不提交到仓库。

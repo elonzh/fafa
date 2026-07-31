@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -10,6 +11,12 @@ const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 describe("repository automation", () => {
   it("provides the complete CNB pull request and main build contract", async () => {
     await expect(verifyAutomation(repositoryRoot)).resolves.toEqual([]);
+  });
+
+  it("keeps the CNB build Dockerfile in the staged root context", async () => {
+    await expect(readFile(resolve(repositoryRoot, "Dockerfile.cnb"), "utf8")).resolves.toContain(
+      "FROM node:22-bookworm",
+    );
   });
 
   it("rejects incomplete runners, unsafe integration and partial releases", () => {

@@ -27,7 +27,7 @@ function usesNode22(pipeline, buildImageSource) {
   const docker = record(record(pipeline).docker);
   if (/^node:22(?:\b|[-.])/.test(String(docker.image ?? ""))) return true;
   const build = record(docker.build);
-  return build.dockerfile === ".cnb/Dockerfile" && /^FROM\s+node:22(?:\b|[-.])/m.test(buildImageSource);
+  return build.dockerfile === "Dockerfile.cnb" && /^FROM\s+node:22(?:\b|[-.])/m.test(buildImageSource);
 }
 
 function validatesPnpm11(pipeline, buildImageSource) {
@@ -207,7 +207,7 @@ export function validateAutomationDocuments(cnb, { buildImageSource = "" } = {})
 export async function loadAutomationDocuments(repositoryRoot) {
   const [cnb, buildImageSource] = await Promise.all([
     readFile(join(repositoryRoot, ".cnb.yml"), "utf8").then((source) => parse(source, { merge: true })),
-    readFile(join(repositoryRoot, ".cnb/Dockerfile"), "utf8"),
+    readFile(join(repositoryRoot, "Dockerfile.cnb"), "utf8"),
   ]);
   return { cnb, buildImageSource };
 }

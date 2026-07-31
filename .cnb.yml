@@ -6,11 +6,11 @@
     cpus: 8
   docker:
     build:
-      dockerfile: .cnb/Dockerfile
+      dockerfile: Dockerfile.cnb
       by:
-        - .cnb/Dockerfile
+        - Dockerfile.cnb
       versionBy:
-        - .cnb/Dockerfile
+        - Dockerfile.cnb
     volumes:
       - /root/.local/share/pnpm
   env:
