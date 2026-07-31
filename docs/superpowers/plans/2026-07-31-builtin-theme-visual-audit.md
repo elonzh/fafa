@@ -35,7 +35,7 @@
 - Consumes: built `apps/cli/dist/bin.js`, `fafa --json theme list`, `prepare-validation-project.mjs`, `@fafa/exporter` browser runtime inspection, and `playwright-core`.
 - Produces: `parseArguments(argv)`, `screenshotFilename(theme, appearance, width)`, `createReviewDocument(previewHtml, appearance)`, and a CLI that writes `theme-review-report.json`.
 
-- [ ] **Step 1: Write failing script contracts**
+- [x] **Step 1: Write failing script contracts**
 
 Import the new module from `scripts/__tests__/theme-skill.test.ts` and assert:
 
@@ -49,7 +49,7 @@ expect(() => parseArguments(["--out", output, "--width", "480"])).toThrow("æœªçŸ
 
 Add an execution test that points `--out` at a non-empty directory and expects a refusal without deleting its sentinel file.
 
-- [ ] **Step 2: Run the focused test and verify RED**
+- [x] **Step 2: Run the focused test and verify RED**
 
 Run:
 
@@ -59,7 +59,7 @@ pnpm exec vitest run scripts/__tests__/theme-skill.test.ts
 
 Expected: FAIL because `render-theme-matrix.mjs` does not exist.
 
-- [ ] **Step 3: Implement pure document and argument helpers**
+- [x] **Step 3: Implement pure document and argument helpers**
 
 Implement:
 
@@ -79,7 +79,7 @@ export function createReviewDocument(previewHtml, appearance) {
 
 `parseArguments` accepts only `--out`, optional `--fafa` and optional `--browser-path`, resolves paths, and rejects duplicate or unknown flags.
 
-- [ ] **Step 4: Implement matrix orchestration**
+- [x] **Step 4: Implement matrix orchestration**
 
 The executable path must:
 
@@ -94,7 +94,7 @@ The executable path must:
 9. close page, context, and browser resources on success or failure;
 10. atomically write `theme-review-report.json`.
 
-- [ ] **Step 5: Document the four-quadrant workflow and durable rule**
+- [x] **Step 5: Document the four-quadrant workflow and durable rule**
 
 Update the skill commands to use:
 
@@ -104,7 +104,7 @@ node <skill-root>/scripts/render-theme-matrix.mjs --out "$review_root"
 
 Require actual inspection of all four images for each modified theme and all built-ins when `base.css` changes. Record the same durable rule in `AGENTS.md`.
 
-- [ ] **Step 6: Run focused checks and commit**
+- [x] **Step 6: Run focused checks and commit**
 
 Run:
 
