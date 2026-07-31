@@ -12,11 +12,13 @@ The preview uses a floating action menu rather than a fixed toolbar. It supports
 - Synchronized scrolling between editor and preview.
 - Side-effect-free preflight and explicitly confirmed `draft push` to the draft box.
 
-Day is the default. Night diagnostics darken the outer preview canvas and FaFa controls while keeping a light content surface. The theme's own text, background, code and image colors remain untouched, so a transparent light theme does not lose contrast on black. It is not an exact simulation of any particular WeChat client's color-conversion algorithm. Display mode and width are retained only in the current preview panel and never enter project configuration, front matter, exports or final WeChat HTML.
+Day is the default. Night diagnostics darken the outer preview canvas and FaFa controls while keeping a light content surface. The theme's own text, background, code and image colors remain untouched, so a transparent light theme does not lose contrast on black. It is not an exact simulation of any particular WeChat client's color-conversion algorithm. Display mode and width are retained only in the current preview panel and never enter project configuration, front matter or final WeChat HTML. When an export starts from the preview, its current display mode is used as a one-shot export option.
 
 ## Export
 
-Article tree items, Explorer, Markdown editors, the preview Webview context menu and the preview floating menu all invoke the same `fafa.exportArticle` command. After you choose a format, VS Code opens a save dialog. The default filename uses the article ID and the default location is the source article directory. Default filenames preserve Unicode while replacing cross-platform forbidden characters and guarding Windows-reserved names. FaFa builds the article through the shared application layer only after you confirm the destination, then writes the bytes through the VS Code filesystem API.
+Article tree items, Explorer, Markdown editors, the preview Webview context menu and the preview floating menu all invoke the same `fafa.exportArticle` command. Ordinary entry points ask for a format and day/night appearance; the preview floating menu uses the current preview appearance. VS Code then opens a save dialog. The default filename uses the article ID, adds `-night` for night exports, and defaults to the source article directory. Default filenames preserve Unicode while replacing cross-platform forbidden characters and guarding Windows-reserved names. FaFa builds the article through the shared application layer only after you confirm the destination, then writes the bytes through the VS Code filesystem API.
+
+Night export is a static dark outer canvas with a light content surface. It neither recolors nor inverts the article theme, code, ordinary images, Mermaid or LaTeX, and it never writes appearance to source content or project configuration. HTML, PDF and PNG all support the same appearance option.
 
 Three formats are available:
 

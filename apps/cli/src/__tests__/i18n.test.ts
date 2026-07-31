@@ -18,6 +18,18 @@ describe("CLI translations", () => {
   it("provides bilingual export and browser management copy", () => {
     expect(createCliTranslator("en")("export.description")).toBe("export an article as HTML, PDF, or PNG");
     expect(createCliTranslator("zh-CN")("export.description")).toBe("将文章导出为 HTML、PDF 或 PNG");
+    expect(createCliTranslator("en")("export.appearance")).toBe("export appearance: day or night");
+    expect(createCliTranslator("zh-CN")("export.appearance")).toBe("导出显示模式：day 或 night");
+    expect(
+      createCliTranslator("en")("export.appearanceError", {
+        appearance: "dusk",
+      }),
+    ).toBe("Unsupported export appearance: dusk. Use day or night.");
+    expect(
+      createCliTranslator("zh-CN")("export.appearanceError", {
+        appearance: "dusk",
+      }),
+    ).toBe("不支持导出显示模式 dusk，请使用 day 或 night。");
     expect(createCliTranslator("en")("browser.install.description")).toBe(
       "install the managed export browser",
     );

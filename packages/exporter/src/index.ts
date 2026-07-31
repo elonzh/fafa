@@ -1,5 +1,5 @@
 import { FaFaError } from "@fafa/domain";
-import type { ExportFormat } from "./filename.js";
+import type { ExportAppearance, ExportFormat } from "./filename.js";
 import {
   type BrowserRuntimeSource,
   type BrowserRuntimeStatus,
@@ -19,6 +19,7 @@ export interface ExportDocumentOptions {
   home: string;
   width?: number;
   browserPath?: string;
+  appearance?: ExportAppearance;
 }
 
 export interface ArticleExportResult {
@@ -29,6 +30,7 @@ export interface ArticleExportResult {
   extension: ExportFormat;
   buildHash: string;
   browserSource: BrowserRuntimeSource | "none";
+  appearance: ExportAppearance;
 }
 
 export type ExportDocumentResult = Omit<ArticleExportResult, "articleId" | "buildHash">;
@@ -131,6 +133,7 @@ function result(
   format: ExportFormat,
   bytes: Uint8Array,
   browserSource: BrowserRuntimeSource | "none",
+  appearance: ExportAppearance,
 ): ExportDocumentResult {
   const mimeTypes = {
     html: "text/html; charset=utf-8",
@@ -143,6 +146,7 @@ function result(
     mimeType: mimeTypes[format],
     extension: format,
     browserSource,
+    appearance,
   };
 }
 
@@ -158,13 +162,15 @@ export async function exportDocument(
   dependencies: ExportDocumentDependencies = {},
 ): Promise<ExportDocumentResult> {
   const width = options.format === "png" ? (options.width ?? DEFAULT_PNG_WIDTH) : A4_VIEWPORT.width;
+  const appearance = options.appearance ?? "day";
   const html = createExportDocument({
     title: options.title,
     articleHtml: options.articleHtml,
     width,
+    appearance,
   });
   if (options.format === "html") {
-    return result("html", new TextEncoder().encode(html), "none");
+    return result("html", new TextEncoder().encode(html), "none", appearance);
   }
 
   const inspectRuntime = dependencies.inspectRuntime ?? inspectBrowserRuntime;
@@ -202,9 +208,19 @@ export async function exportDocument(
     await page.setContent(html, { waitUntil: "load" });
     if (options.format === "pdf") {
       await page.emulateMedia({ media: "screen" });
-      exportResult = result("pdf", await page.pdf({ format: "A4", printBackground: true }), runtime.source);
+      exportResult = result(
+        "pdf",
+        await page.pdf({ format: "A4", printBackground: true }),
+        runtime.source,
+        appearance,
+      );
     } else {
-      exportResult = result("png", await page.screenshot({ type: "png", fullPage: true }), runtime.source);
+      exportResult = result(
+        "png",
+        await page.screenshot({ type: "png", fullPage: true }),
+        runtime.source,
+        appearance,
+      );
     }
   } catch (error) {
     exportFailure = error;

@@ -53,8 +53,12 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题、Shiki 代码主�
    fafa --json --project <root> export <article> --format html
    fafa --json --project <root> export <article> --format pdf --out <output.pdf>
    fafa --json --project <root> export <article> --format png --width 390 --out <output.png>
+   fafa --json --project <root> export <article> --format png --appearance night
    ```
 
+   `--appearance day|night` 是一次性导出选项，默认 `day`。夜间导出只把外层画布切为
+   深色并保留浅色内容面及文章原始颜色；不得把该选择写入 front matter、项目配置或草稿。
+   未指定输出路径时，夜间文件名使用 `<文章 ID>-night.<格式>`。
    HTML 不需要浏览器。PDF 或 PNG 返回 `BROWSER_NOT_FOUND` 时，先运行
    `fafa --json browser status`；只有用户明确要求下载受管理运行时时，才运行
    `fafa --json browser install`。也可使用 `--browser-path <path>` 指定现有浏览器。

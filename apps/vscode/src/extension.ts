@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import {
   createExportCoordinator,
   defaultExportUri,
+  exportAppearanceQuickPickItems,
   exportDestinationLabel,
   exportQuickPickItems,
   type ExportQuickPickItem,
@@ -71,19 +72,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       vscode.window.showQuickPick(exportQuickPickItems(t), {
         placeHolder: t("export.pickFormat"),
       }),
-    selectDestination: (target, selected) =>
+    selectAppearance: async (_target, _selected, suggested) => {
+      if (suggested) return suggested;
+      return (
+        await vscode.window.showQuickPick(exportAppearanceQuickPickItems(t), {
+          placeHolder: t("export.pickAppearance"),
+        })
+      )?.appearance;
+    },
+    selectDestination: (target, selected, appearance) =>
       vscode.window.showSaveDialog({
         title: t("export.saveTitle", { format: selected.format.toUpperCase() }),
-        defaultUri: vscode.Uri.parse(defaultExportUri(target, selected.format).href),
+        defaultUri: vscode.Uri.parse(defaultExportUri(target, selected.format, appearance).href),
         filters: exportFilters(selected),
       }),
-    exportArticle: (target, selected) =>
+    exportArticle: (target, selected, appearance) =>
       withProgress(
         t("export.progress", {
           article: target.name,
           format: selected.format.toUpperCase(),
         }),
-        () => workspace.exportArticle(target, { format: selected.format }),
+        () => workspace.exportArticle(target, { format: selected.format, appearance }),
       ),
     write: (destination, bytes) => vscode.workspace.fs.writeFile(destination, bytes),
     successMessage: (target, destination) =>
@@ -98,6 +107,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             command: "export",
             article: exported.articleId,
             format: exported.format,
+            appearance: exported.appearance,
             output: destination.toString(),
             buildHash: exported.buildHash,
             browserSource: exported.browserSource,

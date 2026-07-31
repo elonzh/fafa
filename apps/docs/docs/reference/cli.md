@@ -31,18 +31,23 @@
 
 ## 导出
 
-导出前先离线校验源文稿，再选择一次性的输出格式：
+导出前先离线校验源文稿，再选择一次性的输出格式与显示模式：
 
 ```sh
 fafa --project . check content/hello.md
 fafa --project . export content/hello.md --format html
 fafa --project . export content/hello.md --format pdf --out article.pdf
 fafa --project . export content/hello.md --format png --width 430
+fafa --project . export content/hello.md --format png --appearance night
 cat draft.md | fafa --project . export - --source-path content/hello.md --format html
 ```
 
-`--format` 默认为 `html`。未指定 `--out` 时，文件写入
-`.fafa/exports/<文章 ID>.<格式>`。PNG 默认宽度为 390 CSS 像素、设备像素比为 2；
+`--format` 默认为 `html`；`--appearance` 接受 `day` 或 `night`，默认 `day`。夜间模式
+使用深色外层画布和浅色内容面，保留文章主题、代码、普通图片、Mermaid 与 LaTeX 的原始颜色。
+显示模式不会写入 front matter、项目配置或微信公众号 HTML。
+
+未指定 `--out` 时，文件写入 `.fafa/exports/<文章 ID>.<格式>`；夜间导出写入
+`.fafa/exports/<文章 ID>-night.<格式>`。PNG 默认宽度为 390 CSS 像素、设备像素比为 2；
 `--width` 接受 240–2000 且只影响 PNG。HTML 不需要浏览器；PDF 使用 A4，PNG 输出完整长图。
 所有格式都复用共享应用层构建结果，不调用微信公众号，也不修改 Markdown、front matter 或项目配置。
 默认文件名保留 Unicode 文章 ID，并统一替换跨平台非法字符、规避 Windows 保留名；不同中文

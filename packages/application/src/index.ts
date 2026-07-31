@@ -337,7 +337,10 @@ export interface FaFaServiceOptions {
   exporter?: ExportDocumentDependencies;
 }
 
-export type ArticleExportOptions = Pick<ExportDocumentOptions, "format" | "width" | "browserPath">;
+export type ArticleExportOptions = Pick<
+  ExportDocumentOptions,
+  "format" | "appearance" | "width" | "browserPath"
+>;
 
 export type ExportBrowserInspectionOptions = Omit<InspectBrowserRuntimeOptions, "home">;
 export type ExportBrowserInstallOptions = Omit<InstallBrowserRuntimeOptions, "home">;
@@ -440,6 +443,7 @@ export class FaFaService {
         title: build.metadata.title,
         articleHtml: build.artifact.html,
         home: this.home,
+        ...(options.appearance ? { appearance: options.appearance } : {}),
         ...(options.width === undefined ? {} : { width: options.width }),
         ...(options.browserPath ? { browserPath: options.browserPath } : {}),
       },

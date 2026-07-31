@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   createExportCoordinator,
   defaultExportUri,
+  exportAppearanceQuickPickItems,
   exportDestinationLabel,
   exportFilename,
   exportQuickPickItems,
@@ -44,6 +45,27 @@ describe("VS Code article export", () => {
       { format: "pdf", label: "PDF 文档（A4）" },
       { format: "png", label: "PNG 长图" },
     ]);
+    expect(exportAppearanceQuickPickItems(createVscodeTranslator("en"))).toEqual([
+      {
+        appearance: "day",
+        label: "Day",
+        description: "Light export canvas",
+      },
+      {
+        appearance: "night",
+        label: "Night",
+        description: "Dark canvas with the original article colors",
+      },
+    ]);
+    expect(
+      exportAppearanceQuickPickItems(createVscodeTranslator("zh-CN")).map(({ appearance, label }) => ({
+        appearance,
+        label,
+      })),
+    ).toEqual([
+      { appearance: "day", label: "日间" },
+      { appearance: "night", label: "夜间" },
+    ]);
   });
 
   it("uses a safe article ID and the selected extension", () => {
@@ -69,9 +91,10 @@ describe("VS Code article export", () => {
         name: "Article",
       },
       "pdf",
+      "night",
     );
 
-    expect(fileURLToPath(uri)).toBe(join(root, "content", "guides", "stable-article-id.pdf"));
+    expect(fileURLToPath(uri)).toBe(join(root, "content", "guides", "stable-article-id-night.pdf"));
   });
 
   it("returns explicit cancellation when format selection is closed", async () => {
@@ -299,15 +322,24 @@ describe("VS Code article export", () => {
         calls.push("select-format");
         return { format: "pdf" as const, label: "PDF", description: "PDF export" };
       },
-      selectDestination: async (actualTarget, selected) => {
+      selectAppearance: async (actualTarget, selected, suggested) => {
         expect(actualTarget).toBe(target);
         expect(selected.format).toBe("pdf");
+        expect(suggested).toBe("night");
+        calls.push("select-appearance");
+        return "night" as const;
+      },
+      selectDestination: async (actualTarget, selected, appearance) => {
+        expect(actualTarget).toBe(target);
+        expect(selected.format).toBe("pdf");
+        expect(appearance).toBe("night");
         calls.push("select-destination");
         return destination;
       },
-      exportArticle: async (actualTarget, selected) => {
+      exportArticle: async (actualTarget, selected, appearance) => {
         expect(actualTarget).toBe(target);
         expect(selected.format).toBe("pdf");
+        expect(appearance).toBe("night");
         calls.push("export");
         return exported;
       },
@@ -337,7 +369,7 @@ describe("VS Code article export", () => {
       },
     });
 
-    await expect(coordinator(target)).resolves.toEqual({
+    await expect(coordinator(target, "night")).resolves.toEqual({
       status: "success",
       message: "Exported article",
     });
@@ -345,6 +377,7 @@ describe("VS Code article export", () => {
     expect(writtenBytes).toBe(exported.bytes);
     expect(calls).toEqual([
       "select-format",
+      "select-appearance",
       "select-destination",
       "export",
       "write",

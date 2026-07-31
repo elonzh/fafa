@@ -355,7 +355,7 @@ export class FaFaWorkspace implements vscode.Disposable {
 
   async exportArticle(
     target: ArticleTarget,
-    options: Pick<ArticleExportOptions, "format" | "width">,
+    options: Pick<ArticleExportOptions, "format" | "appearance" | "width">,
   ): Promise<ArticleExportResult> {
     const browserPath = vscode.workspace.getConfiguration("fafa").get<string>("browserPath", "").trim();
     try {

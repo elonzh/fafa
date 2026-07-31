@@ -68,7 +68,10 @@ describe("FaFaService", () => {
     });
     const build = vi.spyOn(service, "build");
 
-    const exported = await service.exportArticle("content/hello.md", { format: "html" });
+    const exported = await service.exportArticle("content/hello.md", {
+      format: "html",
+      appearance: "night",
+    });
     const html = new TextDecoder().decode(exported.bytes);
 
     expect(build).toHaveBeenCalledOnce();
@@ -78,8 +81,10 @@ describe("FaFaService", () => {
       mimeType: "text/html; charset=utf-8",
       extension: "html",
       browserSource: "none",
+      appearance: "night",
       buildHash: expect.any(String),
     });
+    expect(html).toContain('data-fafa-appearance="night"');
     expect(html).toContain("Hello WeChat");
     expect(html).toContain("data:image/png;base64,");
     expect(html).not.toContain("data-fafa-line");

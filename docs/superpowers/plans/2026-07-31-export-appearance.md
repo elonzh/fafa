@@ -41,7 +41,7 @@
 - Extends: `ExportDocumentOptions.appearance?: ExportAppearance`.
 - Extends: `ArticleExportResult.appearance: ExportAppearance`.
 
-- [ ] **Step 1: Write failing filename and document tests**
+- [x] **Step 1: Write failing filename and document tests**
 
 Add:
 
@@ -66,7 +66,7 @@ expect(night).not.toContain("<script");
 Extend the browser fixture assertion so `exportDocument({ appearance: "night" })` returns
 `appearance: "night"` while an omitted appearance returns `"day"`.
 
-- [ ] **Step 2: Run exporter tests and verify RED**
+- [x] **Step 2: Run exporter tests and verify RED**
 
 Run:
 
@@ -76,7 +76,7 @@ pnpm exec vitest run packages/exporter/src/__tests__/filename.test.ts packages/e
 
 Expected: failures because appearance types, filename suffixes, document attributes and result fields do not exist.
 
-- [ ] **Step 3: Implement the minimal shared contract**
+- [x] **Step 3: Implement the minimal shared contract**
 
 In `filename.ts`:
 
@@ -115,7 +115,7 @@ const appearance = options.appearance ?? "day";
 
 Pass it to `createExportDocument` and every `result(...)` call.
 
-- [ ] **Step 4: Run exporter tests and typecheck**
+- [x] **Step 4: Run exporter tests and typecheck**
 
 Run:
 
@@ -126,10 +126,10 @@ pnpm --filter @fafa/exporter typecheck
 
 Expected: all pass.
 
-- [ ] **Step 5: Commit the shared contract**
+- [x] **Step 5: Prepare the shared contract for the atomic export feature commit**
 
-Create `feat(export): 添加日间与夜间导出契约` with Chinese `变更` and `验证` sections after
-`prek run --all-files`.
+Keep the required result-field changes together with application and entry-point consumers so every committed
+revision typechecks.
 
 ### Task 2: Forward appearance through application and CLI
 
@@ -148,7 +148,7 @@ Create `feat(export): 添加日间与夜间导出契约` with Chinese `变更` a
 - Adds CLI: `--appearance <appearance>`.
 - JSON result adds: `appearance: "day" | "night"`.
 
-- [ ] **Step 1: Write failing application and CLI tests**
+- [x] **Step 1: Write failing application and CLI tests**
 
 Application test:
 
@@ -185,7 +185,7 @@ expect(JSON.parse(stdout).data).toMatchObject({
 Add an invalid `--appearance dusk` case expecting `CONFIG_INVALID` and exit code `2`. Add bilingual
 assertions for the option description and invalid-value error.
 
-- [ ] **Step 2: Run focused tests and verify RED**
+- [x] **Step 2: Run focused tests and verify RED**
 
 Run:
 
@@ -195,7 +195,7 @@ pnpm exec vitest run packages/application/src/__tests__/index.test.ts apps/cli/s
 
 Expected: failures because application drops appearance and CLI does not define or validate the option.
 
-- [ ] **Step 3: Implement application forwarding**
+- [x] **Step 3: Implement application forwarding**
 
 Include `appearance` in `ArticleExportOptions` and pass it to `exportDocument` only when defined:
 
@@ -203,7 +203,7 @@ Include `appearance` in `ArticleExportOptions` and pass it to `exportDocument` o
 ...(options.appearance ? { appearance: options.appearance } : {}),
 ```
 
-- [ ] **Step 4: Implement CLI parsing and output**
+- [x] **Step 4: Implement CLI parsing and output**
 
 Parse only `EXPORT_APPEARANCES`; default to `day`:
 
@@ -216,7 +216,7 @@ function parseAppearance(value: string, context: CliContext): ExportAppearance {
 
 Pass appearance to `service.exportArticle`, use it in `exportFilename`, and include it in JSON output.
 
-- [ ] **Step 5: Run focused tests and typechecks**
+- [x] **Step 5: Run focused tests and typechecks**
 
 Run:
 
@@ -226,10 +226,10 @@ pnpm --filter @fafa/application typecheck
 pnpm --filter @fafa/cli typecheck
 ```
 
-- [ ] **Step 6: Commit application and CLI support**
+- [x] **Step 6: Include application and CLI support in the atomic export feature commit**
 
-Create `feat(cli): 支持选择导出显示模式` with Chinese `变更` and `验证` sections after
-`prek run --all-files`.
+Use `feat(export): 支持日间与夜间模式导出` with Chinese `变更` and `验证` sections after
+`prek run --all-files`, together with the shared, VS Code and documentation changes.
 
 ### Task 3: Add VS Code appearance selection and preview propagation
 
@@ -254,7 +254,7 @@ Create `feat(cli): 支持选择导出显示模式` with Chinese `变更` and `�
 - Changes preview action:
   `exportArticle(target, appearance?: ExportAppearance)`.
 
-- [ ] **Step 1: Write failing coordinator and preview-runtime tests**
+- [x] **Step 1: Write failing coordinator and preview-runtime tests**
 
 Add localized quick-pick assertions for stable `day`/`night` IDs. Extend the coordinator test to expect:
 
@@ -277,7 +277,7 @@ runtime fixture with an export action button and assert that clicking it after c
 { type: "exportArticle", appearance: "night" }
 ```
 
-- [ ] **Step 2: Run VS Code tests and verify RED**
+- [x] **Step 2: Run VS Code tests and verify RED**
 
 Run:
 
@@ -287,7 +287,7 @@ pnpm exec vitest run apps/vscode/src/__tests__/export.test.ts apps/vscode/src/__
 
 Expected: failures because the coordinator has no appearance stage and the Webview message omits appearance.
 
-- [ ] **Step 3: Implement coordinator and extension interaction**
+- [x] **Step 3: Implement coordinator and extension interaction**
 
 The coordinator selects format, then appearance, then destination. Pass the selected appearance to destination,
 export and logging. In `extension.ts`:
@@ -298,7 +298,7 @@ export and logging. In `extension.ts`:
 - generate the default URI with `exportFilename(articleId, format, appearance)`;
 - record `appearance` in the output channel JSON.
 
-- [ ] **Step 4: Implement preview message propagation**
+- [x] **Step 4: Implement preview message propagation**
 
 Change only the export action message:
 
@@ -311,7 +311,7 @@ vscode.postMessage({
 
 Normalize untrusted Webview input in the host to `night` or `day`; do not persist it outside Webview state.
 
-- [ ] **Step 5: Run VS Code tests and verification**
+- [x] **Step 5: Run VS Code tests and verification**
 
 Run:
 
@@ -341,13 +341,13 @@ Expected: all pass and packaged VSIX contains no browser binary.
 - Documents stable CLI syntax and VS Code preview/context behavior.
 - Replaces the old absolute ban on appearance in exports with the explicit one-shot exception.
 
-- [ ] **Step 1: Write failing documentation contracts**
+- [x] **Step 1: Write failing documentation contracts**
 
 Require Chinese/English CLI docs to contain `--appearance night`, `day`, and `night`; require VS Code docs to
 state that preview export reuses the current mode while other entries select one. Require the skill command
 examples to include one night export.
 
-- [ ] **Step 2: Run documentation tests and verify RED**
+- [x] **Step 2: Run documentation tests and verify RED**
 
 Run:
 
@@ -355,13 +355,13 @@ Run:
 pnpm exec vitest run scripts/__tests__/documentation.test.ts
 ```
 
-- [ ] **Step 3: Update durable rules and docs**
+- [x] **Step 3: Update durable rules and docs**
 
 Clarify in `AGENTS.md` that preview state is not implicitly written anywhere, while an explicitly selected
 one-shot export appearance is allowed and remains absent from source/config/draft HTML. Document the static
 night environment and unchanged article media.
 
-- [ ] **Step 4: Run documentation tests and docs build**
+- [x] **Step 4: Run documentation tests and docs build**
 
 Run:
 
@@ -370,10 +370,10 @@ pnpm exec vitest run scripts/__tests__/documentation.test.ts
 pnpm --filter @fafa/docs verify
 ```
 
-- [ ] **Step 5: Commit VS Code and documentation support**
+- [x] **Step 5: Include VS Code and documentation support in the atomic export feature commit**
 
-Create `feat(vscode): 支持沿用夜间模式导出` with Chinese `变更` and `验证` sections after
-`prek run --all-files`.
+Keep VS Code, documentation and durable-rule changes in the same independently revertible export feature
+commit.
 
 ### Task 5: Perform real visual and repository verification
 
@@ -386,7 +386,7 @@ Create `feat(vscode): 支持沿用夜间模式导出` with Chinese `变更` and 
 
 - Produces real day/night HTML, PDF and PNG only under an empty `/private/tmp` validation directory.
 
-- [ ] **Step 1: Build CLI and prepare a standard project**
+- [x] **Step 1: Build CLI and use the complete repository Markdown fixture**
 
 Run:
 
@@ -396,7 +396,7 @@ review_root="$(mktemp -d /private/tmp/fafa-export-appearance.XXXXXX)"
 node skills/creating-fafa-themes/scripts/prepare-validation-project.mjs --out "$review_root/project"
 ```
 
-- [ ] **Step 2: Export all six format/appearance combinations**
+- [x] **Step 2: Export all six format/appearance combinations**
 
 Use the explicit system Chrome path and run:
 
@@ -409,7 +409,7 @@ node apps/cli/dist/bin.js --project "$review_root/project" export theme-validati
 node apps/cli/dist/bin.js --project "$review_root/project" export theme-validation.md --format png --appearance night --width 390 --out "$review_root/night.png" --browser-path "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 ```
 
-- [ ] **Step 3: Inspect actual artifacts**
+- [x] **Step 3: Inspect actual artifacts**
 
 Verify:
 
@@ -419,7 +419,7 @@ Verify:
 - Night output has a deep outer canvas and light content surface.
 - Theme colors, code, ordinary images, Mermaid and LaTeX remain unchanged and uninverted.
 
-- [ ] **Step 4: Run full repository verification**
+- [x] **Step 4: Run full repository verification**
 
 Run:
 
@@ -431,7 +431,7 @@ git diff --check
 git status --short
 ```
 
-- [ ] **Step 5: Re-read design and commit any final plan/doc updates**
+- [x] **Step 5: Re-read design and prepare final plan/doc updates for commit**
 
 Confirm every design requirement maps to implementation and test evidence. Keep generated validation artifacts
 outside Git and finish with a clean `main` worktree.

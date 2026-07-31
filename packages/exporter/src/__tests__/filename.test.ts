@@ -8,6 +8,11 @@ describe("export filenames", () => {
     expect(exportFilename("Cafe\u0301", "html")).toBe("Café.html");
   });
 
+  it("adds a stable suffix only for night exports", () => {
+    expect(exportFilename("weekly", "png", "day")).toBe("weekly.png");
+    expect(exportFilename("weekly", "png", "night")).toBe("weekly-night.png");
+  });
+
   it.each([
     ["CON. ", "_CON"],
     ["aux.txt", "_aux.txt"],

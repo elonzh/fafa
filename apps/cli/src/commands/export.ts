@@ -1,7 +1,13 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { FaFaError } from "@fafa/domain";
-import { EXPORT_FORMATS, type ExportFormat, exportFilename } from "@fafa/exporter";
+import {
+  EXPORT_APPEARANCES,
+  EXPORT_FORMATS,
+  type ExportAppearance,
+  type ExportFormat,
+  exportFilename,
+} from "@fafa/exporter";
 import type { Command } from "commander";
 import { readStdinSource } from "../article.js";
 import { type CliCommandDependencies, type CliContext, withService } from "../context.js";
@@ -9,10 +15,18 @@ import { success } from "../io.js";
 
 interface ExportOptions {
   format: string;
+  appearance: string;
   out?: string;
   width?: string;
   browserPath?: string;
   sourcePath?: string;
+}
+
+function parseAppearance(value: string, context: CliContext): ExportAppearance {
+  if ((EXPORT_APPEARANCES as readonly string[]).includes(value)) {
+    return value as ExportAppearance;
+  }
+  throw new FaFaError("CONFIG_INVALID", context.translate()("export.appearanceError", { appearance: value }));
 }
 
 function parseFormat(value: string, context: CliContext): ExportFormat {
@@ -36,8 +50,13 @@ function parseWidth(
   return width;
 }
 
-function defaultOutput(root: string, articleId: string, format: ExportFormat): string {
-  return join(root, ".fafa", "exports", exportFilename(articleId, format));
+function defaultOutput(
+  root: string,
+  articleId: string,
+  format: ExportFormat,
+  appearance: ExportAppearance,
+): string {
+  return join(root, ".fafa", "exports", exportFilename(articleId, format, appearance));
 }
 
 export function registerExportCommand(
@@ -49,6 +68,7 @@ export function registerExportCommand(
   const command = program.command("export <article>").description(t("export.description"));
   command
     .option("--format <format>", t("export.format"), "html")
+    .option("--appearance <appearance>", t("export.appearance"), "day")
     .option("--out <path>", t("export.output"))
     .option("--width <pixels>", t("export.width"))
     .option("--browser-path <path>", t("export.browserPath"))
@@ -56,12 +76,14 @@ export function registerExportCommand(
   command.action(async (article: string) => {
     const options = command.opts<ExportOptions>();
     const format = parseFormat(options.format, context);
+    const appearance = parseAppearance(options.appearance, context);
     const width = parseWidth(options.width, format, context);
     const exportArticle =
       dependencies.exportArticle ??
       ((service, articleInput, exportOptions) => service.exportArticle(articleInput, exportOptions));
     const exportOptions = {
       format,
+      appearance,
       ...(width === undefined ? {} : { width }),
       ...(options.browserPath ? { browserPath: options.browserPath } : {}),
     };
@@ -75,7 +97,7 @@ export function registerExportCommand(
           : await exportArticle(service, article, exportOptions);
       const output = options.out
         ? resolve(options.out)
-        : defaultOutput(service.project.root, exported.articleId, format);
+        : defaultOutput(service.project.root, exported.articleId, format, appearance);
       await mkdir(dirname(output), { recursive: true });
       await writeFile(output, exported.bytes);
       success(
@@ -84,6 +106,7 @@ export function registerExportCommand(
         "export",
         {
           format: exported.format,
+          appearance: exported.appearance,
           output,
           buildHash: exported.buildHash,
           browserSource: exported.browserSource,

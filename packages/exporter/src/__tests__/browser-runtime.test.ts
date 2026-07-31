@@ -343,6 +343,7 @@ describe("exportDocument", () => {
         title: "HTML export",
         articleHtml: "<p>正文</p>",
         home: "/unused",
+        appearance: "night",
       },
       { browser: browser.adapter },
     );
@@ -352,8 +353,11 @@ describe("exportDocument", () => {
       mimeType: "text/html; charset=utf-8",
       extension: "html",
       browserSource: "none",
+      appearance: "night",
     });
-    expect(new TextDecoder().decode(result.bytes)).toContain("<p>正文</p>");
+    const html = new TextDecoder().decode(result.bytes);
+    expect(html).toContain("<p>正文</p>");
+    expect(html).toContain('data-fafa-appearance="night"');
     expect(browser.launch).not.toHaveBeenCalled();
   });
 
@@ -378,6 +382,7 @@ describe("exportDocument", () => {
       mimeType: "application/pdf",
       extension: "pdf",
       browserSource: "explicit",
+      appearance: "day",
     });
     expect(browser.launch).toHaveBeenCalledWith({
       executablePath: "/configured/chrome",

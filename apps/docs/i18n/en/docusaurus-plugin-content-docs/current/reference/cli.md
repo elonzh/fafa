@@ -24,18 +24,24 @@ preflight. A real write requires explicit confirmation and only reaches the draf
 
 ## Export
 
-Validate the source offline before selecting a one-time output format:
+Validate the source offline before selecting a one-time output format and appearance:
 
 ```sh
 fafa --project . check content/hello.md
 fafa --project . export content/hello.md --format html
 fafa --project . export content/hello.md --format pdf --out article.pdf
 fafa --project . export content/hello.md --format png --width 430
+fafa --project . export content/hello.md --format png --appearance night
 cat draft.md | fafa --project . export - --source-path content/hello.md --format html
 ```
 
-`--format` defaults to `html`. Without `--out`, FaFa writes
-`.fafa/exports/<article-id>.<format>`. PNG defaults to 390 CSS pixels at device scale factor 2;
+`--format` defaults to `html`; `--appearance` accepts `day` or `night` and defaults to `day`. Night
+mode uses a dark outer canvas and light content surface while preserving the theme, code, ordinary
+images, Mermaid and LaTeX colors. Appearance is never persisted to front matter, project
+configuration or WeChat HTML.
+
+Without `--out`, FaFa writes `.fafa/exports/<article-id>.<format>`; night exports use
+`.fafa/exports/<article-id>-night.<format>`. PNG defaults to 390 CSS pixels at device scale factor 2;
 `--width` accepts 240–2000 and only affects PNG. HTML needs no browser, PDF uses A4, and PNG captures
 the full article. Every format reuses the shared application build and never calls WeChat or changes
 Markdown, front matter, or project configuration.

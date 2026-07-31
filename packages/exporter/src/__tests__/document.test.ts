@@ -23,4 +23,22 @@ describe("createExportDocument", () => {
     expect(document).not.toContain("fafa-preview-fab");
     expect(document).not.toContain("<script");
   });
+
+  it("creates a static night canvas without rewriting article colors", () => {
+    const document = createExportDocument({
+      title: "Night export",
+      articleHtml: '<section style="color:#112233">夜间正文</section>',
+      width: 390,
+      appearance: "night",
+    });
+
+    expect(document).toContain('data-fafa-appearance="night"');
+    expect(document).toContain("background: #111827");
+    expect(document).toContain("background: #fff");
+    expect(document).toContain("display: flow-root");
+    expect(document).toContain("color:#112233");
+    expect(document).not.toMatch(/filter\s*:/u);
+    expect(document).not.toContain("color-scheme: dark");
+    expect(document).not.toContain("<script");
+  });
 });

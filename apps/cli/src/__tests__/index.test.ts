@@ -345,6 +345,40 @@ describe("fafa CLI", () => {
     expect(await readFile(result.data.output, "utf8")).toContain("<!doctype html>");
   });
 
+  it("exports an explicit night document with a distinct default filename", async () => {
+    const { root } = await projectFixture();
+    const command = capture();
+    const code = await runCli(
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--json",
+        "export",
+        "content/hello.md",
+        "--format",
+        "html",
+        "--appearance",
+        "night",
+      ],
+      command.io,
+    );
+
+    const output = join(root, ".fafa", "exports", "hello-night.html");
+    expect(code).toBe(0);
+    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+      ok: true,
+      command: "export",
+      data: {
+        format: "html",
+        appearance: "night",
+        output,
+      },
+    });
+    expect(await readFile(output, "utf8")).toContain('data-fafa-appearance="night"');
+  });
+
   it("uses the built article id for the default HTML output when it differs from the filename", async () => {
     const { root } = await projectFixture();
     await writeFile(
@@ -475,7 +509,11 @@ describe("fafa CLI", () => {
         exportArticle: async (service, article, options) => {
           expect(service.project.root).toBe(root);
           expect(article).toBe("content/hello.md");
-          expect(options).toEqual({ format: "pdf", browserPath: "/browser" });
+          expect(options).toEqual({
+            format: "pdf",
+            appearance: "day",
+            browserPath: "/browser",
+          });
           return {
             articleId: "hello",
             format: "pdf",
@@ -484,6 +522,7 @@ describe("fafa CLI", () => {
             extension: "pdf",
             buildHash: "pdf-build",
             browserSource: "explicit",
+            appearance: "day",
           };
         },
       },
@@ -499,6 +538,7 @@ describe("fafa CLI", () => {
         output,
         buildHash: "pdf-build",
         browserSource: "explicit",
+        appearance: "day",
       },
     });
   });
@@ -523,7 +563,7 @@ describe("fafa CLI", () => {
       command.io,
       {
         exportArticle: async (_service, _article, options) => {
-          expect(options).toEqual({ format: "png", width: 430 });
+          expect(options).toEqual({ format: "png", appearance: "day", width: 430 });
           return {
             articleId: "hello",
             format: "png",
@@ -532,6 +572,7 @@ describe("fafa CLI", () => {
             extension: "png",
             buildHash: "png-build",
             browserSource: "managed",
+            appearance: "day",
           };
         },
       },
@@ -543,12 +584,19 @@ describe("fafa CLI", () => {
     expect(JSON.parse(command.stdout.join(""))).toMatchObject({
       ok: true,
       command: "export",
-      data: { format: "png", output, buildHash: "png-build", browserSource: "managed" },
+      data: {
+        format: "png",
+        appearance: "day",
+        output,
+        buildHash: "png-build",
+        browserSource: "managed",
+      },
     });
   });
 
   it.each([
     ["unknown format", ["--format", "docx"]],
+    ["unknown appearance", ["--appearance", "dusk"]],
     ["PNG width below 240", ["--format", "png", "--width", "239"]],
     ["PNG width above 2000", ["--format", "png", "--width", "2001"]],
   ])("rejects %s with usage exit code 2", async (_name, exportOptions) => {

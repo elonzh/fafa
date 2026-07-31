@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 import type { BuildResult } from "@fafa/application";
+import type { ExportAppearance } from "@fafa/exporter";
 import {
   listCodeHighlightThemes,
   listImageCaptionModes,
@@ -33,7 +34,7 @@ interface PreviewActions {
   changeCodeTheme: (target: ArticleTarget, reference: string) => Promise<BuildResult>;
   chooseCodeTheme: (target: ArticleTarget) => Promise<BuildResult | undefined>;
   changeImageCaption: (target: ArticleTarget, reference: string) => Promise<BuildResult>;
-  exportArticle: (target: ArticleTarget) => Promise<ExportActionResult>;
+  exportArticle: (target: ArticleTarget, appearance?: ExportAppearance) => Promise<ExportActionResult>;
   planDraft: (target: ArticleTarget) => Promise<string>;
   pushDraft: (target: ArticleTarget) => Promise<string>;
   revealSource: (target: ArticleTarget, line: number) => Promise<void>;
@@ -42,6 +43,7 @@ interface PreviewActions {
 
 interface PreviewMessage {
   type?: unknown;
+  appearance?: unknown;
   reference?: unknown;
   line?: unknown;
 }
@@ -323,7 +325,11 @@ document.querySelectorAll("[data-fafa-action]").forEach((button) => {
           ? ${JSON.stringify(t("preview.exporting"))}
           : ${JSON.stringify(t("preview.planningDraft"))},
     );
-    vscode.postMessage({ type: action });
+    vscode.postMessage(
+      action === "exportArticle"
+        ? { type: action, appearance: selectedAppearance }
+        : { type: action },
+    );
   });
 });
 
@@ -523,7 +529,8 @@ export class PreviewManager implements vscode.Disposable {
         return;
       }
       if (type === "exportArticle") {
-        const result = await this.actions.exportArticle(entry.target);
+        const appearance: ExportAppearance = payload.appearance === "night" ? "night" : "day";
+        const result = await this.actions.exportArticle(entry.target, appearance);
         await this.postMessage(entry, { type: "actionResult", message: result.message });
         return;
       }

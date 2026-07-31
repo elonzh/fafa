@@ -1,6 +1,6 @@
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { type ExportFormat, exportFilename } from "@fafa/exporter";
+import { type ExportAppearance, type ExportFormat, exportFilename } from "@fafa/exporter";
 import type { VscodeTranslator } from "./i18n.js";
 import type { ArticleTarget } from "./model.js";
 
@@ -8,6 +8,12 @@ export { exportFilename } from "@fafa/exporter";
 
 export interface ExportQuickPickItem {
   format: ExportFormat;
+  label: string;
+  description: string;
+}
+
+export interface ExportAppearanceQuickPickItem {
+  appearance: ExportAppearance;
   label: string;
   description: string;
 }
@@ -29,8 +35,21 @@ interface ExportedBytes {
 export interface ExportCoordinatorDependencies<Target, Destination, Exported extends ExportedBytes> {
   cancelledMessage: string;
   selectFormat(target: Target): PromiseLike<ExportQuickPickItem | undefined>;
-  selectDestination(target: Target, selected: ExportQuickPickItem): PromiseLike<Destination | undefined>;
-  exportArticle(target: Target, selected: ExportQuickPickItem): PromiseLike<Exported>;
+  selectAppearance?(
+    target: Target,
+    selected: ExportQuickPickItem,
+    suggested: ExportAppearance | undefined,
+  ): PromiseLike<ExportAppearance | undefined>;
+  selectDestination(
+    target: Target,
+    selected: ExportQuickPickItem,
+    appearance: ExportAppearance,
+  ): PromiseLike<Destination | undefined>;
+  exportArticle(
+    target: Target,
+    selected: ExportQuickPickItem,
+    appearance: ExportAppearance,
+  ): PromiseLike<Exported>;
   write(destination: Destination, bytes: Uint8Array): PromiseLike<void>;
   successMessage(target: Target, destination: Destination, exported: Exported): string;
   recordSuccess(
@@ -45,19 +64,25 @@ export interface ExportCoordinatorDependencies<Target, Destination, Exported ext
 
 export function createExportCoordinator<Target, Destination, Exported extends ExportedBytes>(
   dependencies: ExportCoordinatorDependencies<Target, Destination, Exported>,
-): (target: Target) => Promise<ExportActionResult> {
-  return async (target) => {
+): (target: Target, suggestedAppearance?: ExportAppearance) => Promise<ExportActionResult> {
+  return async (target, suggestedAppearance) => {
     const selected = await dependencies.selectFormat(target);
     if (!selected) {
       return { status: "cancelled", message: dependencies.cancelledMessage };
     }
-    const destination = await dependencies.selectDestination(target, selected);
+    const appearance = dependencies.selectAppearance
+      ? await dependencies.selectAppearance(target, selected, suggestedAppearance)
+      : (suggestedAppearance ?? "day");
+    if (!appearance) {
+      return { status: "cancelled", message: dependencies.cancelledMessage };
+    }
+    const destination = await dependencies.selectDestination(target, selected, appearance);
     if (!destination) {
       return { status: "cancelled", message: dependencies.cancelledMessage };
     }
 
     try {
-      const exported = await dependencies.exportArticle(target, selected);
+      const exported = await dependencies.exportArticle(target, selected, appearance);
       await dependencies.write(destination, exported.bytes);
       const message = dependencies.successMessage(target, destination, exported);
       await dependencies.recordSuccess(target, destination, exported, message);
@@ -99,8 +124,27 @@ export function exportQuickPickItems(t: VscodeTranslator): ExportQuickPickItem[]
   ];
 }
 
-export function defaultExportUri(target: ArticleTarget, format: ExportFormat): URL {
+export function exportAppearanceQuickPickItems(t: VscodeTranslator): ExportAppearanceQuickPickItem[] {
+  return [
+    {
+      appearance: "day",
+      label: t("export.appearanceDay"),
+      description: t("export.descriptionDay"),
+    },
+    {
+      appearance: "night",
+      label: t("export.appearanceNight"),
+      description: t("export.descriptionNight"),
+    },
+  ];
+}
+
+export function defaultExportUri(
+  target: ArticleTarget,
+  format: ExportFormat,
+  appearance: ExportAppearance = "day",
+): URL {
   return pathToFileURL(
-    join(target.root, dirname(target.articlePath), exportFilename(target.articleId, format)),
+    join(target.root, dirname(target.articlePath), exportFilename(target.articleId, format, appearance)),
   );
 }

@@ -1,5 +1,7 @@
 export const EXPORT_FORMATS = ["html", "pdf", "png"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+export const EXPORT_APPEARANCES = ["day", "night"] as const;
+export type ExportAppearance = (typeof EXPORT_APPEARANCES)[number];
 
 export function safeFilename(value: string): string {
   let stem = value
@@ -11,6 +13,11 @@ export function safeFilename(value: string): string {
   return stem;
 }
 
-export function exportFilename(articleId: string, format: ExportFormat): string {
-  return `${safeFilename(articleId)}.${format}`;
+export function exportFilename(
+  articleId: string,
+  format: ExportFormat,
+  appearance: ExportAppearance = "day",
+): string {
+  const suffix = appearance === "night" ? "-night" : "";
+  return `${safeFilename(articleId)}${suffix}.${format}`;
 }

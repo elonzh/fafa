@@ -77,6 +77,7 @@ function executePreviewScript(
   dayButton: FakeElement;
   dispatchWindowMessage: (message: Record<string, unknown>) => void;
   documentElement: FakeElement;
+  exportButton: FakeElement;
   hostMessages: unknown[];
   nightButton: FakeElement;
   savedState: () => Record<string, unknown>;
@@ -105,6 +106,8 @@ function executePreviewScript(
   menu.hidden = true;
   const menuToggle = new FakeElement();
   const actionContainer = new FakeElement();
+  const exportButton = new FakeElement();
+  exportButton.dataset.fafaAction = "exportArticle";
   const elements = new Map<string, FakeElement>([
     ["fafa-theme", theme],
     ["fafa-code-theme", codeTheme],
@@ -123,6 +126,7 @@ function executePreviewScript(
     querySelectorAll: (selector: string) => {
       if (selector === "[data-fafa-device-option]") return [desktopButton, mobileButton];
       if (selector === "[data-fafa-appearance-option]") return [dayButton, nightButton];
+      if (selector === "[data-fafa-action]") return [exportButton];
       return [];
     },
     querySelector: (selector: string) => (selector === ".fafa-preview-actions" ? actionContainer : undefined),
@@ -161,6 +165,7 @@ function executePreviewScript(
       windowListeners.get("message")?.({ data: message });
     },
     documentElement,
+    exportButton,
     hostMessages,
     nightButton,
     savedState: () => savedState,
@@ -236,5 +241,14 @@ describe("VS Code preview appearance", () => {
     expect(html).toContain(
       'html[data-fafa-appearance="night"] #fafa-preview-status[data-fafa-status="error"]',
     );
+  });
+
+  it("sends the current preview appearance with an export action", () => {
+    const html = previewHtml(build, { cspSource: "vscode-webview://preview" });
+    const runtime = executePreviewScript(html, { appearance: "night" });
+
+    runtime.exportButton.click();
+
+    expect(runtime.hostMessages).toEqual([{ type: "ready" }, { type: "exportArticle", appearance: "night" }]);
   });
 });
