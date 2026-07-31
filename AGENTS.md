@@ -34,10 +34,10 @@
 - VS Code 从浏览器缺失错误进入安装或配置恢复流程后，恢复成功必须返回明确的重试状态，不得继续报告旧的缺失错误；恢复动作自身失败时必须传播真实失败。
 - `apps/docs` 是唯一公开文档源并且必须完全使用 Docusaurus 构建；不得重新引入 VitePress、并行维护第二套站点配置或把内部工程记录纳入站点内容。文档 workspace 不得声明 `type: module`，否则 Docusaurus 生成的 CommonJS registry 无法完成服务端构建。`docs/adr`、`docs/discovery`、`docs/implementation` 与 `docs/superpowers` 只保存内部记录，不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
 - 文档站容器镜像必须使用多阶段构建，运行阶段只包含 Docusaurus 静态输出和 Nginx 配置，并以非 root 用户监听 `8080`；镜像必须声明 `/healthz` 健康检查，Podman 构建必须使用能保留该检查的 Docker 镜像格式，交付前实际构建、运行并验证中英文页面与无扩展名路由。
-- GitHub Actions 必须显式声明最小权限并固定 Node.js 22、pnpm 11 和受支持 runner；Pull Request 工作流不得读取发布、Apple、Marketplace 或微信 Secrets，也不得运行真实微信集成测试。
-- GitHub Pages 构建作业调用 `configure-pages` 时只授予 `contents: read` 与 `pages: write`；`id-token: write` 只能授予部署作业。
-- Release Please 是唯一版本、标签和 GitHub Release 入口；所有 workspace manifest 必须与根版本一致。项目进入 `1.0.0` 前，破坏性变更只能提升 `0.x` 次版本，不得自动跨入稳定版主版本。GitHub Release 只包含四个平台的 VSIX 与 `SHA256SUMS`；所有必需制品齐全前 Release 必须保持草稿，不得手工发标签或公开未验证制品。
-- `CHANGELOG.md` 由 Release Please 独占生成并排除格式重排；不得手工维护、格式化或在功能提交中预先创建。
+- `https://cnb.cool/elonzh/fafa` 是权威代码托管地址，根目录 `.cnb.yml` 是唯一远端流水线配置；不得重新引入 GitHub Actions、Dependabot、Release Please 或双平台镜像流水线。CNB 流水线固定 Node.js 22、pnpm 11 和明确的 runner 架构。
+- CNB Pull Request 流水线必须安装冻结锁文件依赖并运行完整 `pnpm check`；不得导入密钥仓库、读取发布、Marketplace 或微信凭据，也不得运行真实微信集成测试。`main` 推送必须先通过相同门禁，才能构建开发制品。
+- CNB SaaS runner 只允许构建并实际验证 `linux-x64` 开发版 VSIX；正式 Release 必须等待组织接入对应 macOS 与 Windows 自托管 runner，并在目标系统分别验证四个平台 VSIX。发行物必须恰好包含 `darwin-arm64`、`darwin-x64`、`linux-x64`、`win32-x64` 与 `SHA256SUMS`，所有文件齐全前不得创建或公开 CNB Release。
+- 项目当前开发阶段不自动修改版本、生成 `CHANGELOG.md`、创建标签或 Release。恢复正式发行时必须先更新共享发行契约、双语维护文档和 CNB 流水线，不得手工发布不完整制品。
 - 修改现有文件时保留用户无关改动，不执行破坏性 Git 操作，不提交生成的 `out/`、`release/`、`.fafa/` 或缓存目录。
 
 ## 开发与验证
@@ -46,7 +46,7 @@
 - 常规改动至少运行受影响包的类型检查和测试；交付前运行 `pnpm check`。
 - 测试代码不得与实现文件同级混放。应用和包测试分别放在其 workspace 的 `src/__tests__/` 目录，仓库级脚本与自动化契约测试放在 `scripts/__tests__/` 目录；TypeScript 与 Vitest 配置必须覆盖这些目录。
 - 全新 checkout 中不得依赖本地残留的 `dist/` 或 `out/`；全库测试和 VSIX 打包必须先按 workspace 依赖顺序构建内部包。
-- 跨平台打包与验证脚本不得把文件系统绝对路径直接交给 URL/ESM 加载器；需要加载本地资源时使用标准 `file:` URL，并在 Windows runner 验证。
+- 跨平台打包与验证脚本不得把文件系统绝对路径直接交给 URL/ESM 加载器；需要加载本地资源时使用标准 `file:` URL，并在目标 Windows runner 验证。
 - 修改 VS Code 扩展或打包内容后运行 `task vscode:verify`。
 - 安装 Git 钩子使用 `prek install`，全库手动检查使用 `prek run --all-files`。
 - 测试不得访问真实公众号，除非用户明确要求运行已隔离的远端集成测试并提供所需环境。

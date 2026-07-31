@@ -14,14 +14,14 @@ fafa --version
 
 ## VS Code extension
 
-Download the VSIX matching your platform from [GitHub Releases](https://github.com/elonzh/fafa/releases/latest) and verify it with that release's `SHA256SUMS`:
+There is no formal release during the current development phase. The CNB `main` pipeline builds and executes the native verification for the `linux-x64` VSIX and stores it as a Commit build attachment. Build other targets from source on their matching operating systems:
 
 - `darwin-arm64`
 - `darwin-x64`
 - `win32-x64`
 - `linux-x64`
 
-Install it through “Extensions: Install from VSIX...”. Releases may also publish to Marketplace when `VSCE_PAT` is configured, but GitHub Release is the authoritative download channel.
+Install the resulting file through “Extensions: Install from VSIX...”. When formal publishing resumes, [CNB Releases](https://cnb.cool/elonzh/fafa/-/releases) will be the authoritative channel and must contain all four platform VSIX files plus `SHA256SUMS`.
 
 Build the current-platform extension from source:
 

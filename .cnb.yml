@@ -1,0 +1,64 @@
+# schema: https://docs.cnb.cool/conf-schema-zh.json
+
+.node-runner: &node-runner
+  runner:
+    tags: cnb:arch:amd64
+    cpus: 8
+  docker:
+    build:
+      dockerfile: .cnb/Dockerfile
+      by:
+        - .cnb/Dockerfile
+      versionBy:
+        - .cnb/Dockerfile
+    volumes:
+      - /root/.local/share/pnpm
+  env:
+    CI: "true"
+
+.verify-pnpm: &verify-pnpm
+  name: 验证 pnpm 版本
+  script: pnpm --version
+
+.install-dependencies: &install-dependencies
+  name: 安装冻结锁文件依赖
+  script: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
+
+.quality-gate: &quality-gate
+  name: 运行完整质量门禁
+  script: pnpm check
+
+main:
+  pull_request:
+    - name: Pull Request 质量门禁
+      <<: *node-runner
+      stages:
+        - *verify-pnpm
+        - *install-dependencies
+        - *quality-gate
+
+  push:
+    - name: main 构建与开发制品
+      <<: *node-runner
+      stages:
+        - *verify-pnpm
+        - *install-dependencies
+        - *quality-gate
+        - name: 构建并验证 Linux VSIX
+          script: |
+            pnpm --filter fafa-vscode... build
+            pnpm --dir apps/vscode package:verify
+        - name: 读取产品版本
+          script: node -p "require('./package.json').version"
+          exports:
+            info: FAFA_VERSION
+        - name: 归档 Docusaurus 静态输出
+          script: |
+            mkdir -p release
+            tar -C apps/docs/build -czf "release/fafa-docs-${CNB_COMMIT_SHORT}.tar.gz" .
+        - name: 上传 VSIX 与文档构建附件
+          image: cnbcool/attachments:latest
+          settings:
+            attachments:
+              - release/fafa-vscode-${FAFA_VERSION}-linux-x64.vsix
+              - release/fafa-docs-${CNB_COMMIT_SHORT}.tar.gz

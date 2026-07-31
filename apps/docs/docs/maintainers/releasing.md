@@ -1,31 +1,38 @@
-# 发布流程
+# 构建与发布
 
-Release Please 是 FaFa 唯一的版本、标签和 GitHub Release 入口。不要手工修改版本、创建发布标签或绕过草稿门禁。
+FaFa 的权威仓库位于 [CNB `elonzh/fafa`](https://cnb.cool/elonzh/fafa)，根目录 `.cnb.yml` 是唯一远端流水线配置。不要重新增加 GitHub Actions、Dependabot 或 Release Please 并行维护第二套自动化。
 
-## 仓库 Secrets
+## Pull Request 与 main
 
-建议配置细粒度 `RELEASE_PLEASE_TOKEN`，让 Release PR 能触发普通 PR 检查。可选 `VSCE_PAT` 用于在 GitHub Release 成功后发布四个平台 VSIX 到 Marketplace。微信凭据绝不能进入 CI 或 Release 工作流。
+Pull Request 流水线使用 Node.js 22、pnpm 11 和 CNB Linux amd64 runner，安装冻结锁文件依赖并运行完整 `pnpm check`。它不导入密钥仓库，不读取微信、Marketplace 或发行凭据，也不运行真实微信公众号集成测试。
 
-在仓库 Settings → Secrets and variables → Actions 中建立这些 repository secrets，或使用 `gh secret set <NAME> --repo elonzh/fafa` 从标准输入写入。不得把任何值写入仓库、日志或 workflow artifact。
+`main` 推送执行相同质量门禁，随后：
 
-若未配置 `RELEASE_PLEASE_TOKEN`，工作流回退到 `GITHUB_TOKEN`。GitHub 不会让该 token 创建的 Release PR 再触发普通工作流，因此推荐 PAT；无 PAT 时需要维护者在 Release PR 上手动重跑必需检查，不能因此跳过合并保护。
+1. 构建并验证当前 `linux-x64` VSIX，包括实际 Sharp PNG 转换、MathJax、Playwright Core 和打包内容检查。
+2. 将 Docusaurus 静态输出打包为 `fafa-docs-<commit>.tar.gz`。
+3. 把 Linux VSIX 与文档压缩包上传为 CNB Commit 构建附件。
 
-## 标准流程
+本地自动化配置检查使用：
 
-1. 功能提交遵循中文 Conventional Commits，并通过 `pnpm check`。
-2. `main` 更新后，Release Please 创建或更新 Release PR，统一修改根目录及全部 workspace 版本和 `CHANGELOG.md`。项目进入 `1.0.0` 前，破坏性变更只提升 `0.x` 的次版本，不得提前生成稳定版主版本。
-3. 合并 Release PR 后，Release Please 创建 `v<version>` 标签和草稿 Release。
-4. 发行矩阵分别构建 `darwin-arm64`、`darwin-x64`、`win32-x64`、`linux-x64` 四个平台 VSIX。
-5. 汇总作业拒绝缺失、重名或未声明文件并生成 `SHA256SUMS`。
-6. 四个平台 VSIX 与校验和全部齐全后才把草稿转为公开 latest Release；随后按 `VSCE_PAT` 是否存在选择发布 Marketplace。
+```sh
+task ci:verify
+```
 
-权威发行物共四个，全部是平台专用 VSIX。`SHA256SUMS` 由汇总作业根据这些文件现场生成，不从工作区提交。
+每次修改 `.cnb.yml` 后还必须使用仓库开发约定指定的 CNB 校验器完成 YAML、语义与 Schema 三项检查。
 
-## 失败恢复
+## 当前发布状态
 
-如果网络或 runner 临时失败，在 Actions 中手动运行 Release 工作流并输入原标签。恢复入口只接受已经存在且仍为草稿的 Release，会重新构建并覆盖同名附件；已经公开的 Release 不允许覆盖。
+项目仍处于开发阶段，当前不自动修改版本号、不创建标签，也不创建 CNB Release。`main` 的 Linux VSIX 是开发构建附件，不是正式发行物。
 
-本地发布配置检查使用：
+CNB SaaS runner 只提供 Linux 容器节点，而 FaFa VSIX 包含 Sharp 原生二进制；Linux 不能替代 macOS 或 Windows 执行真实原生验证。正式发布只能在 `elonzh` 组织接入对应自托管 runner 后启用，并继续满足以下失败关闭门禁：
+
+- 在目标系统分别构建并验证 `darwin-arm64`、`darwin-x64`、`linux-x64`、`win32-x64`；
+- 发行物必须恰好包含四个平台 VSIX；
+- 汇总并生成 `SHA256SUMS`；
+- 全部文件齐全前不得创建或公开 CNB Release；
+- Marketplace 发布只能发生在完整 CNB Release 之后。
+
+本地发行边界检查使用：
 
 ```sh
 task release:verify
@@ -33,14 +40,16 @@ task release:verify
 
 ## 文档站
 
-公开文档站完整使用 Docusaurus，中文源文件位于 `apps/docs/docs`，英文翻译位于 `apps/docs/i18n/en/docusaurus-plugin-content-docs/current`。本地修改后运行：
+公开文档完整使用 Docusaurus，中文源文件位于 `apps/docs/docs`，英文翻译位于 `apps/docs/i18n/en/docusaurus-plugin-content-docs/current`。当前 CNB 流水线负责构建、验证并归档静态输出，不把它部署到 GitHub Pages。
+
+本地修改后运行：
 
 ```sh
 task docs:verify
 FAFA_DOCS_BASE=/fafa/ task docs:verify
 ```
 
-第二条命令复现 GitHub Pages 子路径构建；验证会同时检查 26 个中英文页面、站内链接、本地搜索索引和内部文档隔离。构建输出 `apps/docs/build` 只用于预览和部署，不提交到仓库。
+构建输出 `apps/docs/build` 只用于预览、附件归档或后续部署，不提交到仓库。需要部署到具体域名时，通过 `FAFA_DOCS_URL` 设置站点 URL，通过 `FAFA_DOCS_BASE` 设置子路径，并在同一 CNB 流水线中增加经过验证的部署阶段。
 
 ### 容器镜像
 
@@ -53,8 +62,4 @@ podman run --rm -p 8080:8080 localhost/fafa-docs:dev
 
 容器在 `8080` 端口提供站点，并通过 `/healthz` 暴露健康检查。镜像默认部署在根路径；部署到子路径时运行 `FAFA_DOCS_BASE=/fafa/ task docs:container:build`，该值必须以 `/` 开始和结束。任务固定使用 Docker 镜像格式，因为 Podman 的默认 OCI 格式不会保留 Containerfile 健康检查。
 
-交付前运行以下命令。它会实际使用 Podman 构建镜像、以随机本机端口启动容器，并检查非 root 用户、镜像健康检查、中英文首页和无扩展名文档路由：
-
-```sh
-task docs:container:verify
-```
+交付前运行 `task docs:container:verify`，实际验证镜像、非 root 用户、健康检查、中英文首页和无扩展名文档路由。

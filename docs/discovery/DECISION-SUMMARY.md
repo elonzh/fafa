@@ -71,7 +71,7 @@
 - 先限时评估 Apache-2.0 的 `@wenyan-md/core`，通过适配器隔离后决定复用或重写。
 - 当前是个人项目，不以最终许可证或商业模式阻塞 MVP；可以复用宽松许可证依赖，对 AGPL 项目只借鉴公开方法，不复制其代码或主题。
 - 里程碑顺序为：离线 check/render → 测试账号草稿投递 → VS Code 管理与预览。
-- GitHub Release 交付四个平台的 VSIX 与 `SHA256SUMS`；CLI 在开发阶段从源码构建和安装。
+- CNB `main` 流水线交付经过原生验证的 `linux-x64` 开发附件；正式 CNB Release 必须等待目标系统自托管 runner 就绪，并完整交付四个平台 VSIX 与 `SHA256SUMS`。CLI 在开发阶段从源码构建和安装。
 
 ## 访谈结论
 

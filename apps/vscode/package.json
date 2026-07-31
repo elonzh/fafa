@@ -16,7 +16,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/elonzh/fafa.git",
+    "url": "https://cnb.cool/elonzh/fafa.git",
     "directory": "apps/vscode"
   },
   "publisher": "elonzh",

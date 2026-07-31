@@ -14,14 +14,14 @@ fafa --version
 
 ## VS Code 扩展
 
-从 [GitHub Releases](https://github.com/elonzh/fafa/releases/latest) 下载与当前 VS Code 平台匹配的 VSIX，并用同一 Release 中的 `SHA256SUMS` 校验：
+当前开发阶段尚未创建正式 Release。CNB `main` 流水线会构建并实际验证 `linux-x64` VSIX，并把它保存为 Commit 构建附件；其他平台请在对应系统上从源码构建：
 
 - `darwin-arm64`
 - `darwin-x64`
 - `win32-x64`
 - `linux-x64`
 
-在 VS Code 中运行“Extensions: Install from VSIX...”，选择下载文件。配置 `VSCE_PAT` 的正式版本也会同步到 VS Code Marketplace，但 GitHub Release 始终是权威下载源。
+在 VS Code 中运行“Extensions: Install from VSIX...”，选择构建得到的文件。正式发行恢复后，权威下载源将是 [CNB Releases](https://cnb.cool/elonzh/fafa/-/releases)，且必须同时提供四个平台 VSIX 与 `SHA256SUMS`。
 
 从源码构建当前平台扩展：
 

@@ -9,5 +9,5 @@ if (errors.length > 0) {
   for (const error of errors) process.stderr.write(`- ${error}\n`);
   process.exitCode = 1;
 } else {
-  process.stdout.write("统一版本、Release Please 与安全发行门禁验证通过\n");
+  process.stdout.write("统一版本、四平台发行物清单与 CNB Release 关闭门禁验证通过\n");
 }

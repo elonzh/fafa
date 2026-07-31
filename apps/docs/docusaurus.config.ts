@@ -9,20 +9,21 @@ function normalizeBaseUrl(value: string): string {
 }
 
 const baseUrl = normalizeBaseUrl(process.env.FAFA_DOCS_BASE ?? "/");
+const repositoryUrl = "https://cnb.cool/elonzh/fafa";
 
 const editUrl: NonNullable<DocsOptions["editUrl"]> = ({ locale, docPath }) => {
   const source =
     locale === "en"
       ? `apps/docs/i18n/en/docusaurus-plugin-content-docs/current/${docPath}`
       : `apps/docs/docs/${docPath}`;
-  return `https://github.com/elonzh/fafa/edit/main/${source}`;
+  return `${repositoryUrl}/-/edit/main/${source}`;
 };
 
 const config: Config = {
   title: "发发 FaFa",
   tagline: "本地优先的微信公众号 Markdown 工具箱",
   favicon: "img/fafa.svg",
-  url: "https://elonzh.github.io",
+  url: process.env.FAFA_DOCS_URL ?? "http://localhost",
   baseUrl,
   organizationName: "elonzh",
   projectName: "fafa",
@@ -97,8 +98,8 @@ const config: Config = {
         { to: "/maintainers/releasing", label: "维护", position: "left" },
         { type: "localeDropdown", position: "right" },
         {
-          href: "https://github.com/elonzh/fafa",
-          label: "GitHub",
+          href: repositoryUrl,
+          label: "CNB",
           position: "right",
         },
       ],
@@ -116,8 +117,8 @@ const config: Config = {
         {
           title: "项目",
           items: [
-            { label: "GitHub", href: "https://github.com/elonzh/fafa" },
-            { label: "发布", href: "https://github.com/elonzh/fafa/releases" },
+            { label: "CNB", href: repositoryUrl },
+            { label: "发布", href: `${repositoryUrl}/-/releases` },
           ],
         },
       ],

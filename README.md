@@ -1,9 +1,6 @@
 # 发发 FaFa
 
-[![CI](https://github.com/elonzh/fafa/actions/workflows/ci.yml/badge.svg)](https://github.com/elonzh/fafa/actions/workflows/ci.yml)
-[![Documentation](https://github.com/elonzh/fafa/actions/workflows/docs.yml/badge.svg)](https://elonzh.github.io/fafa/)
-[![Release](https://github.com/elonzh/fafa/actions/workflows/release.yml/badge.svg)](https://github.com/elonzh/fafa/actions/workflows/release.yml)
-[![GitHub Release](https://img.shields.io/github/v/release/elonzh/fafa?display_name=tag)](https://github.com/elonzh/fafa/releases/latest)
+[![CNB main](https://cnb.cool/elonzh/fafa/-/badge/git/latest/ci/status/push?branch=main)](https://cnb.cool/elonzh/fafa)
 
 发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 
@@ -11,7 +8,7 @@
 
 > 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
 
-完整的安装、写作、配置和维护说明见[发发文档站点](https://elonzh.github.io/fafa/)，英文文档位于 [/en/](https://elonzh.github.io/fafa/en/)。
+完整的安装、写作、配置和维护说明位于 [`apps/docs/docs`](./apps/docs/docs)，英文文档位于 [`apps/docs/i18n/en`](./apps/docs/i18n/en)。Docusaurus 输出由 CNB 流水线构建并作为 Commit 附件归档。
 
 ## 当前能力
 

@@ -1,14 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
-
-export const AUTOMATION_ACTION_VERSIONS = Object.freeze({
-  checkout: "v7",
-  configurePages: "v6",
-  pnpmSetup: "v6",
-  setupNode: "v7",
-  uploadPagesArtifact: "v5",
-});
 
 function record(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -18,160 +10,163 @@ function list(value) {
   return Array.isArray(value) ? value : [];
 }
 
-function stepText(job) {
-  return JSON.stringify(list(record(job).steps));
+function pipelineText(pipeline) {
+  return JSON.stringify(pipeline);
 }
 
 function requireCondition(errors, condition, message) {
   if (!condition) errors.push(message);
 }
 
-function validateSetup(errors, job, name) {
-  const steps = stepText(job);
-  for (const marker of [
-    `actions/checkout@${AUTOMATION_ACTION_VERSIONS.checkout}`,
-    `pnpm/action-setup@${AUTOMATION_ACTION_VERSIONS.pnpmSetup}`,
-    `actions/setup-node@${AUTOMATION_ACTION_VERSIONS.setupNode}`,
-    '"version":11',
-    '"node-version":22',
-    "pnpm install --frozen-lockfile --config.confirm-modules-purge=false",
-  ]) {
-    requireCondition(errors, steps.includes(marker), `${name} 缺少 ${marker}`);
-  }
+function usesAmd64Runner(pipeline) {
+  const tags = record(record(pipeline).runner).tags;
+  return tags === "cnb:arch:amd64" || list(tags).includes("cnb:arch:amd64");
 }
 
-export function validateAutomationDocuments({ ci, docs, dependabot }) {
+function usesNode22(pipeline, buildImageSource) {
+  const docker = record(record(pipeline).docker);
+  if (/^node:22(?:\b|[-.])/.test(String(docker.image ?? ""))) return true;
+  const build = record(docker.build);
+  return build.dockerfile === ".cnb/Dockerfile" && /^FROM\s+node:22(?:\b|[-.])/m.test(buildImageSource);
+}
+
+function validatesPnpm11(pipeline, buildImageSource) {
+  const text = pipelineText(pipeline);
+  return /pnpm@11(?:\b|[-.])/.test(buildImageSource) && text.includes("pnpm --version");
+}
+
+function validatesDependenciesAndQuality(pipeline) {
+  const text = pipelineText(pipeline);
+  return (
+    text.includes("pnpm install --frozen-lockfile --config.confirm-modules-purge=false") &&
+    text.includes("pnpm check")
+  );
+}
+
+function isSensitive(pipeline) {
+  const text = pipelineText(pipeline);
+  return (
+    list(record(pipeline).imports).length > 0 ||
+    /WECHAT|APP_SECRET|VSCE_PAT|MARKETPLACE|test:integration:wechat/i.test(text)
+  );
+}
+
+function validatesLinuxVsix(pipeline) {
+  const text = pipelineText(pipeline);
+  return (
+    text.includes("pnpm --filter fafa-vscode... build") &&
+    text.includes("pnpm --dir apps/vscode package:verify") &&
+    text.includes("linux-x64.vsix")
+  );
+}
+
+function uploadsBuildAttachments(pipeline) {
+  const text = pipelineText(pipeline);
+  return (
+    text.includes("cnbcool/attachments:latest") &&
+    text.includes("fafa-vscode-${FAFA_VERSION}-linux-x64.vsix") &&
+    text.includes("fafa-docs-${CNB_COMMIT_SHORT}.tar.gz")
+  );
+}
+
+export function validateAutomationDocuments(cnb, { buildImageSource = "" } = {}) {
   const errors = [];
-  const ciOn = record(ci.on);
-  const ciJobs = record(ci.jobs);
-  const ciPermissions = record(ci.permissions);
+  const main = record(record(cnb).main);
+  const pullRequestPipelines = list(main.pull_request);
+  const pushPipelines = list(main.push);
 
-  requireCondition(errors, list(record(ciOn.push).branches).includes("main"), "CI 必须监听 main 推送");
-  requireCondition(
-    errors,
-    list(record(ciOn.pull_request).branches).includes("main"),
-    "CI 必须检查指向 main 的 Pull Request",
-  );
-  requireCondition(errors, "workflow_dispatch" in ciOn, "CI 必须支持手动运行");
-  requireCondition(
-    errors,
-    Object.keys(ciPermissions).length === 1 && ciPermissions.contents === "read",
-    "CI 默认权限必须只有 contents: read",
-  );
-  requireCondition(
-    errors,
-    record(ci.concurrency)["cancel-in-progress"] === true,
-    "CI 必须取消同分支过期运行",
-  );
-  requireCondition(
-    errors,
-    record(ciJobs.quality)["runs-on"] === "ubuntu-24.04",
-    "quality 必须使用 ubuntu-24.04",
-  );
-  requireCondition(errors, !("desktop-package" in ciJobs), "CI 不得保留桌面打包作业");
-  const vscodeMatrix = list(record(record(record(ciJobs["vscode-package"]).strategy).matrix).os);
-  for (const runner of ["macos-15", "macos-15-intel", "ubuntu-24.04", "windows-2025"]) {
-    requireCondition(errors, vscodeMatrix.includes(runner), `VSIX 矩阵缺少 ${runner}`);
-  }
-  for (const [name, job] of [
-    ["quality", ciJobs.quality],
-    ["vscode-package", ciJobs["vscode-package"]],
-  ]) {
-    validateSetup(errors, job, `CI ${name}`);
-  }
-  const ciText = JSON.stringify(ci);
-  requireCondition(
-    errors,
-    !/WECHAT|APP_SECRET|test:integration:wechat/i.test(ciText),
-    "CI 不得读取微信凭据或运行真实微信测试",
-  );
-  requireCondition(errors, !/electron|desktop:verify|FaFa\.app/i.test(ciText), "CI 不得构建桌面应用");
+  requireCondition(errors, pullRequestPipelines.length > 0, "CNB 必须检查指向 main 的 Pull Request");
+  requireCondition(errors, pushPipelines.length > 0, "CNB 必须监听 main 推送");
 
-  const docsOn = record(docs.on);
-  const docsJobs = record(docs.jobs);
-  const docsPermissions = record(docs.permissions);
-  requireCondition(
-    errors,
-    list(record(docsOn.push).branches).includes("main"),
-    "文档工作流必须监听 main 推送",
-  );
-  requireCondition(
-    errors,
-    list(record(docsOn.pull_request).branches).includes("main"),
-    "文档工作流必须在 Pull Request 构建",
-  );
-  requireCondition(errors, "workflow_dispatch" in docsOn, "文档工作流必须支持手动部署");
-  requireCondition(
-    errors,
-    Object.keys(docsPermissions).length === 1 && docsPermissions.contents === "read",
-    "文档工作流默认权限必须只有 contents: read",
-  );
-  const docsBuildPermissions = record(record(docsJobs.build).permissions);
-  requireCondition(
-    errors,
-    Object.keys(docsBuildPermissions).length === 2 &&
-      docsBuildPermissions.contents === "read" &&
-      docsBuildPermissions.pages === "write",
-    "文档 build 必须具有 contents: read 与 pages: write",
-  );
-  validateSetup(errors, docsJobs.build, "文档 build");
-  const docsBuild = stepText(docsJobs.build);
-  requireCondition(
-    errors,
-    record(docsJobs.build).env?.FAFA_DOCS_BASE === "/fafa/",
-    "文档构建必须设置 /fafa/ base",
-  );
-  requireCondition(errors, docsBuild.includes("task docs:verify"), "文档工作流必须运行 docs:verify");
-  requireCondition(
-    errors,
-    docsBuild.includes(`actions/configure-pages@${AUTOMATION_ACTION_VERSIONS.configurePages}`),
-    `文档构建缺少 configure-pages@${AUTOMATION_ACTION_VERSIONS.configurePages}`,
-  );
-  requireCondition(
-    errors,
-    docsBuild.includes(`actions/upload-pages-artifact@${AUTOMATION_ACTION_VERSIONS.uploadPagesArtifact}`),
-    `文档构建缺少 upload-pages-artifact@${AUTOMATION_ACTION_VERSIONS.uploadPagesArtifact}`,
-  );
-  requireCondition(errors, docsBuild.includes("apps/docs/build"), "文档构建必须上传 Docusaurus build 目录");
-  const deploy = record(docsJobs.deploy);
-  const deployPermissions = record(deploy.permissions);
-  requireCondition(
-    errors,
-    deployPermissions.pages === "write" && deployPermissions["id-token"] === "write",
-    "Pages deploy 必须具有 pages: write 与 id-token: write",
-  );
-  requireCondition(
-    errors,
-    stepText(deploy).includes("actions/deploy-pages@v4"),
-    "Pages deploy 缺少 deploy-pages@v4",
-  );
-  requireCondition(errors, String(deploy.if).includes("pull_request"), "Pages deploy 必须排除 Pull Request");
-
-  const updates = list(dependabot.updates);
-  for (const ecosystem of ["npm", "github-actions"]) {
-    const update = updates.find((entry) => record(entry)["package-ecosystem"] === ecosystem);
-    requireCondition(errors, Boolean(update), `Dependabot 缺少 ${ecosystem}`);
+  for (const pipeline of pullRequestPipelines) {
+    requireCondition(errors, usesAmd64Runner(pipeline), "CNB PR 流水线必须使用 Linux amd64 runner");
+    requireCondition(errors, usesNode22(pipeline, buildImageSource), "CNB 流水线必须使用 Node.js 22 镜像");
+    requireCondition(errors, validatesPnpm11(pipeline, buildImageSource), "CNB 流水线必须固定并验证 pnpm 11");
     requireCondition(
       errors,
-      record(record(update).schedule).interval === "weekly",
-      `${ecosystem} 必须每周检查`,
+      validatesDependenciesAndQuality(pipeline),
+      "CNB PR 流水线必须安装冻结锁文件并运行完整质量门禁",
     );
+    requireCondition(errors, !isSensitive(pipeline), "CNB PR 流水线不得导入密钥或运行真实微信集成测试");
   }
+
+  const completePush = pushPipelines.find(
+    (pipeline) =>
+      usesAmd64Runner(pipeline) &&
+      usesNode22(pipeline, buildImageSource) &&
+      validatesPnpm11(pipeline, buildImageSource) &&
+      validatesDependenciesAndQuality(pipeline),
+  );
+  requireCondition(errors, Boolean(completePush), "CNB main 推送必须运行完整质量门禁");
+  requireCondition(errors, pushPipelines.some(validatesLinuxVsix), "CNB main 推送必须构建并验证 Linux VSIX");
+  requireCondition(
+    errors,
+    pushPipelines.some(uploadsBuildAttachments),
+    "CNB main 推送必须上传 VSIX 与文档构建附件",
+  );
+  requireCondition(
+    errors,
+    pushPipelines.every((pipeline) => !isSensitive(pipeline)),
+    "CNB main 构建不得读取微信或 Marketplace 凭据",
+  );
+
+  const automationText = JSON.stringify(cnb);
+  const fallback = record(record(cnb).$);
+  requireCondition(
+    errors,
+    !("tag_push" in fallback) && !automationText.includes('"type":"git:release"'),
+    "接入四平台自托管 runner 前不得配置 tag_push 或 git:release",
+  );
+  requireCondition(
+    errors,
+    !/electron|desktop:verify|FaFa\.app/i.test(automationText),
+    "CNB 流水线不得构建桌面应用",
+  );
 
   return errors;
 }
 
 export async function loadAutomationDocuments(repositoryRoot) {
-  const readYaml = async (path) => parse(await readFile(join(repositoryRoot, path), "utf8"));
-  return {
-    ci: await readYaml(".github/workflows/ci.yml"),
-    docs: await readYaml(".github/workflows/docs.yml"),
-    dependabot: await readYaml(".github/dependabot.yml"),
-  };
+  const [cnb, buildImageSource] = await Promise.all([
+    readFile(join(repositoryRoot, ".cnb.yml"), "utf8").then((source) => parse(source, { merge: true })),
+    readFile(join(repositoryRoot, ".cnb/Dockerfile"), "utf8"),
+  ]);
+  return { cnb, buildImageSource };
+}
+
+async function pathExists(path) {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function verifyAutomation(repositoryRoot) {
-  const errors = validateAutomationDocuments(await loadAutomationDocuments(repositoryRoot));
+  const { cnb, buildImageSource } = await loadAutomationDocuments(repositoryRoot);
+  const errors = validateAutomationDocuments(cnb, { buildImageSource });
+  const githubAutomation = [
+    ".github/workflows/ci.yml",
+    ".github/workflows/docs.yml",
+    ".github/workflows/release.yml",
+    ".github/dependabot.yml",
+    ".release-please-manifest.json",
+    "release-please-config.json",
+  ];
+  const legacyFiles = (
+    await Promise.all(
+      githubAutomation.map(async (path) => [path, await pathExists(join(repositoryRoot, path))]),
+    )
+  )
+    .filter(([, exists]) => exists)
+    .map(([path]) => path);
+  requireCondition(
+    errors,
+    legacyFiles.length === 0,
+    `仓库不得保留 GitHub 专属自动化：${legacyFiles.join(", ")}`,
+  );
+
   const rootManifest = JSON.parse(await readFile(join(repositoryRoot, "package.json"), "utf8"));
   const checkScript = String(record(rootManifest.scripts).check ?? "");
   requireCondition(
@@ -200,7 +195,7 @@ export async function verifyAutomation(repositoryRoot) {
   );
   requireCondition(
     errors,
-    stepText({ steps: record(tasks["vscode:build"]).cmds }).includes("fafa-vscode..."),
+    JSON.stringify(list(record(tasks["vscode:build"]).cmds)).includes("fafa-vscode..."),
     "VSIX 构建必须包含 workspace 依赖",
   );
   return errors;

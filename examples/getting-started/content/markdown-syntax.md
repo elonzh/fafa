@@ -16,7 +16,7 @@ imageCaption: "none"
 
 这篇文章集中展示 FaFa 当前可以稳定转换为微信公众号 HTML 的 Markdown 语法。正文可以包含普通段落、**粗体**、_斜体_、~~删除线~~和 `行内代码`。
 
-同一个段落也可以使用[安全的 HTTPS 链接](https://github.com/elonzh/fafa)，或者通过行尾反斜杠创建硬换行。\
+同一个段落也可以使用[安全的 HTTPS 链接](https://cnb.cool/elonzh/fafa)，或者通过行尾反斜杠创建硬换行。\
 这一行会紧跟在上一行之后，但在预览中保留换行。
 
 ![发发的本地优先流程](./hello-fafa/cover.svg)

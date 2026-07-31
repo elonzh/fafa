@@ -1,6 +1,7 @@
-import { readFile, readdir } from "node:fs/promises";
+import { access, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { expectedReleaseAssets } from "./release-assets.mjs";
 
 function record(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -25,6 +26,15 @@ async function workspaceManifestPaths(repositoryRoot) {
   return paths.sort();
 }
 
+async function pathExists(path) {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function validateReleaseRepository(repositoryRoot) {
   const errors = [];
   const readJson = async (path) => JSON.parse(await readFile(join(repositoryRoot, path), "utf8"));
@@ -40,98 +50,35 @@ export async function validateReleaseRepository(repositoryRoot) {
     requireCondition(errors, manifest.version === rootManifest.version, `${path} 版本与根版本不一致`);
   }
 
-  const releaseManifest = await readJson(".release-please-manifest.json");
-  requireCondition(
-    errors,
-    releaseManifest["."] === rootManifest.version,
-    "Release Please manifest 版本必须等于根版本",
-  );
-  const releaseConfig = await readJson("release-please-config.json");
-  const rootRelease = record(record(releaseConfig.packages)["."]);
-  requireCondition(
-    errors,
-    rootRelease["release-type"] === "node",
-    "Release Please 必须使用 node release type",
-  );
-  requireCondition(errors, rootRelease.draft === true, "Release Please 必须先创建草稿 Release");
-  requireCondition(errors, rootRelease["include-v-in-tag"] === true, "Release 标签必须包含 v 前缀");
-  requireCondition(errors, rootRelease["include-component-in-tag"] === false, "单根组件标签不得包含组件名");
-  requireCondition(
-    errors,
-    rootRelease["bump-minor-pre-major"] === true,
-    "1.0 前的破坏性变更必须保持在 0.x 版本线",
-  );
-  const extraFiles = new Set(
-    list(rootRelease["extra-files"]).map((entry) => (typeof entry === "string" ? entry : record(entry).path)),
-  );
-  for (const path of manifestPaths) {
-    requireCondition(errors, extraFiles.has(path), `Release Please extra-files 缺少 ${path}`);
+  const releaseAssets = expectedReleaseAssets(rootManifest.version);
+  for (const target of ["darwin-arm64", "darwin-x64", "linux-x64", "win32-x64"]) {
+    requireCondition(
+      errors,
+      releaseAssets.some((asset) => asset.endsWith(`-${target}.vsix`)),
+      `正式发行物清单缺少 ${target}`,
+    );
   }
+  requireCondition(errors, releaseAssets.length === 4, "正式发行物必须恰好包含四个平台 VSIX");
+
+  const cnb = parse(await readFile(join(repositoryRoot, ".cnb.yml"), "utf8"), { merge: true });
+  const automationText = JSON.stringify(cnb);
+  const fallback = record(record(cnb).$);
+  requireCondition(
+    errors,
+    !("tag_push" in fallback) && !automationText.includes('"type":"git:release"'),
+    "四平台自托管 runner 就绪前不得启用 CNB Release",
+  );
+  requireCondition(errors, !/WECHAT|APP_SECRET/i.test(automationText), "CNB 构建不得引用微信凭据");
+
   const formatterConfig = await readJson(".oxfmtrc.json");
   requireCondition(
     errors,
-    list(formatterConfig.ignorePatterns).includes("CHANGELOG.md"),
-    "Release Please 生成的 CHANGELOG.md 必须排除格式重排",
+    !list(formatterConfig.ignorePatterns).includes("CHANGELOG.md"),
+    "没有自动生成 CHANGELOG 时不得排除其格式检查",
   );
-
-  const workflow = parse(await readFile(join(repositoryRoot, ".github/workflows/release.yml"), "utf8"));
-  const workflowOn = record(workflow.on);
-  const jobs = record(workflow.jobs);
-  requireCondition(
-    errors,
-    list(record(workflowOn.push).branches).includes("main"),
-    "Release 必须监听 main 推送",
-  );
-  requireCondition(
-    errors,
-    record(record(workflowOn.workflow_dispatch).inputs).tag !== undefined,
-    "Release 手动恢复入口必须接受 tag",
-  );
-  requireCondition(
-    errors,
-    JSON.stringify(workflow.permissions) === JSON.stringify({ contents: "read" }),
-    "Release 工作流默认权限必须只有 contents: read",
-  );
-
-  const releasePlease = record(jobs["release-please"]);
-  const releasePermissions = record(releasePlease.permissions);
-  requireCondition(
-    errors,
-    releasePermissions.contents === "write" &&
-      releasePermissions["pull-requests"] === "write" &&
-      releasePermissions.issues === "write",
-    "Release Please 作业缺少最小写权限",
-  );
-  requireCondition(
-    errors,
-    JSON.stringify(releasePlease).includes("googleapis/release-please-action@v4"),
-    "Release Please 作业缺少官方 v4 Action",
-  );
-
-  const workflowText = JSON.stringify(workflow);
-  for (const marker of [
-    "gh release view",
-    "isDraft",
-    "macos-15",
-    "macos-15-intel",
-    "ubuntu-24.04",
-    "windows-2025",
-    "verify-release-assets.mjs",
-    "SHA256SUMS",
-    "gh release upload",
-    "--draft=false",
-    "--latest",
-    "VSCE_PAT",
-  ]) {
-    requireCondition(errors, workflowText.includes(marker), `Release 工作流缺少 ${marker}`);
+  for (const path of [".release-please-manifest.json", "release-please-config.json"]) {
+    requireCondition(errors, !(await pathExists(join(repositoryRoot, path))), `CNB 迁移后不得保留 ${path}`);
   }
-  requireCondition(errors, !("desktop" in jobs), "Release 工作流不得保留桌面发行作业");
-  requireCondition(
-    errors,
-    !/electron|FaFa\.app|\.dmg|CSC_LINK|APPLE_API_|notari|stapler|codesign|spctl/i.test(workflowText),
-    "Release 工作流不得引用桌面制品、Electron 或 Apple 签名公证",
-  );
-  requireCondition(errors, !/WECHAT|APP_SECRET/i.test(workflowText), "Release 工作流不得引用微信凭据");
 
   const cliProgramSource = await readFile(join(repositoryRoot, "apps/cli/src/program.ts"), "utf8");
   const vscodeVerifier = await readFile(

@@ -9,5 +9,5 @@ if (errors.length > 0) {
   for (const error of errors) process.stderr.write(`- ${error}\n`);
   process.exitCode = 1;
 } else {
-  process.stdout.write("CI、GitHub Pages 与 Dependabot 自动化配置验证通过\n");
+  process.stdout.write("CNB Pull Request、main 构建与制品附件配置验证通过\n");
 }

@@ -99,7 +99,7 @@ describe("documentation site", () => {
     expect(taskfile).toContain("podman build --format docker");
   });
 
-  it("configures bilingual navigation, local search and a Pages-aware base", async () => {
+  it("configures bilingual navigation, local search and a deployment-aware base", async () => {
     const config = await readRepositoryFile("apps/docs/docusaurus.config.ts");
 
     for (const marker of [
@@ -162,7 +162,7 @@ describe("documentation site", () => {
 
     const navbar = await readRepositoryFile("apps/docs/i18n/en/docusaurus-theme-classic/navbar.json");
     const sidebar = await readRepositoryFile("apps/docs/i18n/en/docusaurus-plugin-content-docs/current.json");
-    for (const label of ["Guide", "Reference", "Maintainers"]) {
+    for (const label of ["Guide", "Reference", "Maintainers", "CNB"]) {
       expect(`${navbar}\n${sidebar}`, `英文导航缺少 ${label}`).toContain(`"message": "${label}"`);
     }
   });
@@ -190,7 +190,8 @@ describe("documentation site", () => {
       "预检",
       "明确确认",
       "草稿箱",
-      "VSCE_PAT",
+      ".cnb.yml",
+      "CNB Commit 构建附件",
       "四个平台 VSIX",
       "SHA256SUMS",
       "fafa export",
@@ -213,7 +214,8 @@ describe("documentation site", () => {
       "preflight",
       "explicit confirmation",
       "draft box",
-      "VSCE_PAT",
+      ".cnb.yml",
+      "CNB Commit build attachments",
       "four platform VSIX",
       "SHA256SUMS",
       "fafa export",
