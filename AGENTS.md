@@ -35,6 +35,7 @@
 - `apps/docs` 是唯一公开文档源并且必须完全使用 Docusaurus 构建；不得重新引入 VitePress、并行维护第二套站点配置或把内部工程记录纳入站点内容。文档 workspace 不得声明 `type: module`，否则 Docusaurus 生成的 CommonJS registry 无法完成服务端构建。`docs/adr`、`docs/discovery`、`docs/implementation` 与 `docs/superpowers` 只保存内部记录，不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
 - 文档站容器镜像必须使用多阶段构建，运行阶段只包含 Docusaurus 静态输出和 Nginx 配置，并以非 root 用户监听 `8080`；镜像必须声明 `/healthz` 健康检查，Podman 构建必须使用能保留该检查的 Docker 镜像格式，交付前实际构建、运行并验证中英文页面与无扩展名路由。
 - GitHub Actions 必须显式声明最小权限并固定 Node.js 22、pnpm 11 和受支持 runner；Pull Request 工作流不得读取发布、Apple、Marketplace 或微信 Secrets，也不得运行真实微信集成测试。
+- GitHub Pages 构建作业调用 `configure-pages` 时只授予 `contents: read` 与 `pages: read`；只有部署作业可授予 `pages: write` 与 `id-token: write`。
 - Release Please 是唯一版本、标签和 GitHub Release 入口；所有 workspace manifest 必须与根版本一致。项目进入 `1.0.0` 前，破坏性变更只能提升 `0.x` 次版本，不得自动跨入稳定版主版本。GitHub Release 只包含四个平台的 VSIX 与 `SHA256SUMS`；所有必需制品齐全前 Release 必须保持草稿，不得手工发标签或公开未验证制品。
 - `CHANGELOG.md` 由 Release Please 独占生成并排除格式重排；不得手工维护、格式化或在功能提交中预先创建。
 - 修改现有文件时保留用户无关改动，不执行破坏性 Git 操作，不提交生成的 `out/`、`release/`、`.fafa/` 或缓存目录。

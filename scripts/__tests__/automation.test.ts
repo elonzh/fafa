@@ -46,6 +46,7 @@ describe("repository automation", () => {
         "CI 默认权限必须只有 contents: read",
         "VSIX 矩阵缺少 macos-15-intel",
         "CI 不得读取微信凭据或运行真实微信测试",
+        "文档 build 必须具有 contents: read 与 pages: read",
         "Pages deploy 必须具有 pages: write 与 id-token: write",
         "Dependabot 缺少 github-actions",
       ]),

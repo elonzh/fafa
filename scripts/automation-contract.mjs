@@ -106,6 +106,14 @@ export function validateAutomationDocuments({ ci, docs, dependabot }) {
     Object.keys(docsPermissions).length === 1 && docsPermissions.contents === "read",
     "文档工作流默认权限必须只有 contents: read",
   );
+  const docsBuildPermissions = record(record(docsJobs.build).permissions);
+  requireCondition(
+    errors,
+    Object.keys(docsBuildPermissions).length === 2 &&
+      docsBuildPermissions.contents === "read" &&
+      docsBuildPermissions.pages === "read",
+    "文档 build 必须具有 contents: read 与 pages: read",
+  );
   validateSetup(errors, docsJobs.build, "文档 build");
   const docsBuild = stepText(docsJobs.build);
   requireCondition(
