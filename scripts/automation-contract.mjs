@@ -111,8 +111,8 @@ export function validateAutomationDocuments({ ci, docs, dependabot }) {
     errors,
     Object.keys(docsBuildPermissions).length === 2 &&
       docsBuildPermissions.contents === "read" &&
-      docsBuildPermissions.pages === "read",
-    "文档 build 必须具有 contents: read 与 pages: read",
+      docsBuildPermissions.pages === "write",
+    "文档 build 必须具有 contents: read 与 pages: write",
   );
   validateSetup(errors, docsJobs.build, "文档 build");
   const docsBuild = stepText(docsJobs.build);
