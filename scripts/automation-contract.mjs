@@ -2,6 +2,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
 
+export const AUTOMATION_ACTION_VERSIONS = Object.freeze({
+  checkout: "v7",
+  configurePages: "v6",
+  pnpmSetup: "v6",
+  setupNode: "v7",
+  uploadPagesArtifact: "v5",
+});
+
 function record(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
@@ -21,9 +29,9 @@ function requireCondition(errors, condition, message) {
 function validateSetup(errors, job, name) {
   const steps = stepText(job);
   for (const marker of [
-    "actions/checkout@v6",
-    "pnpm/action-setup@v4",
-    "actions/setup-node@v6",
+    `actions/checkout@${AUTOMATION_ACTION_VERSIONS.checkout}`,
+    `pnpm/action-setup@${AUTOMATION_ACTION_VERSIONS.pnpmSetup}`,
+    `actions/setup-node@${AUTOMATION_ACTION_VERSIONS.setupNode}`,
     '"version":11',
     '"node-version":22',
     "pnpm install --frozen-lockfile --config.confirm-modules-purge=false",
@@ -108,13 +116,13 @@ export function validateAutomationDocuments({ ci, docs, dependabot }) {
   requireCondition(errors, docsBuild.includes("task docs:verify"), "文档工作流必须运行 docs:verify");
   requireCondition(
     errors,
-    docsBuild.includes("actions/configure-pages@v5"),
-    "文档构建缺少 configure-pages@v5",
+    docsBuild.includes(`actions/configure-pages@${AUTOMATION_ACTION_VERSIONS.configurePages}`),
+    `文档构建缺少 configure-pages@${AUTOMATION_ACTION_VERSIONS.configurePages}`,
   );
   requireCondition(
     errors,
-    docsBuild.includes("actions/upload-pages-artifact@v4"),
-    "文档构建缺少 upload-pages-artifact@v4",
+    docsBuild.includes(`actions/upload-pages-artifact@${AUTOMATION_ACTION_VERSIONS.uploadPagesArtifact}`),
+    `文档构建缺少 upload-pages-artifact@${AUTOMATION_ACTION_VERSIONS.uploadPagesArtifact}`,
   );
   requireCondition(errors, docsBuild.includes("apps/docs/build"), "文档构建必须上传 Docusaurus build 目录");
   const deploy = record(docsJobs.deploy);

@@ -1,13 +1,27 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { validateAutomationDocuments, verifyAutomation } from "../automation-contract.mjs";
+import {
+  AUTOMATION_ACTION_VERSIONS,
+  validateAutomationDocuments,
+  verifyAutomation,
+} from "../automation-contract.mjs";
 import { expectedReleaseAssets, validateReleaseAssetNames } from "../release-assets.mjs";
 import { validateReleaseRepository } from "../release-contract.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 describe("repository automation", () => {
+  it("pins the current supported major versions for shared GitHub Actions", () => {
+    expect(AUTOMATION_ACTION_VERSIONS).toEqual({
+      checkout: "v7",
+      configurePages: "v6",
+      pnpmSetup: "v6",
+      setupNode: "v7",
+      uploadPagesArtifact: "v5",
+    });
+  });
+
   it("provides the complete CI, Pages and dependency-update contract", async () => {
     await expect(verifyAutomation(repositoryRoot)).resolves.toEqual([]);
   });
