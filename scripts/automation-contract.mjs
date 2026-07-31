@@ -69,6 +69,58 @@ function uploadsBuildAttachments(pipeline) {
   );
 }
 
+const releaseTargets = ["darwin-arm64", "darwin-x64", "linux-x64", "win32-x64"];
+
+function usesReleaseRunner(pipeline, target) {
+  const runner = record(record(pipeline).runner);
+  const tags = list(runner.tags).length > 0 ? list(runner.tags) : [runner.tags];
+  if (target === "linux-x64") return tags.includes("cnb:arch:amd64");
+  return runner.namespace === "group" && tags.includes(`fafa:${target}`);
+}
+
+function buildsNativeReleaseTarget(pipeline, target) {
+  const text = pipelineText(pipeline);
+  return (
+    usesReleaseRunner(pipeline, target) &&
+    text.includes(`verify-release-environment.mjs ${target}`) &&
+    text.includes("pnpm install --frozen-lockfile --config.confirm-modules-purge=false") &&
+    text.includes("pnpm check") &&
+    text.includes("pnpm --dir apps/vscode package:verify") &&
+    text.includes(`fafa-vscode-\${FAFA_VERSION}-${target}.vsix`) &&
+    text.includes('"type":"cnb:resolve"') &&
+    text.includes(`fafa-release-${target}`)
+  );
+}
+
+function coordinatesRelease(pipeline) {
+  const text = pipelineText(pipeline);
+  const awaitsEveryTarget = releaseTargets.every(
+    (target) => text.includes('"type":"cnb:await"') && text.includes(`fafa-release-${target}`),
+  );
+  const requiredSteps = [
+    "cnbcool/attachments:latest",
+    '"commit":"$CNB_COMMIT"',
+    "collect-release-assets.mjs",
+    "verify-release-assets.mjs release/assets ${FAFA_VERSION}",
+    "cnbcool/changelog",
+    "cnb-release.mjs create-draft",
+    "cnb-release.mjs upload-release",
+    "cnb-release.mjs publish",
+  ];
+  const ordered = [
+    "cnb-release.mjs create-draft",
+    "cnb-release.mjs upload-release",
+    "cnb-release.mjs publish",
+  ].map((marker) => text.indexOf(marker));
+  return (
+    awaitsEveryTarget &&
+    requiredSteps.every((marker) => text.includes(marker)) &&
+    ordered.every((index) => index >= 0) &&
+    ordered[0] < ordered[1] &&
+    ordered[1] < ordered[2]
+  );
+}
+
 export function validateAutomationDocuments(cnb, { buildImageSource = "" } = {}) {
   const errors = [];
   const main = record(record(cnb).main);
@@ -110,13 +162,39 @@ export function validateAutomationDocuments(cnb, { buildImageSource = "" } = {})
     "CNB main 构建不得读取微信或 Marketplace 凭据",
   );
 
-  const automationText = JSON.stringify(cnb);
   const fallback = record(record(cnb).$);
+  const tagPipelines = list(fallback.tag_push);
+  const nativeReleasePipelines = releaseTargets.map((target) =>
+    tagPipelines.find((pipeline) => buildsNativeReleaseTarget(pipeline, target)),
+  );
+  const releaseCoordinators = tagPipelines.filter(coordinatesRelease);
   requireCondition(
     errors,
-    !("tag_push" in fallback) && !automationText.includes('"type":"git:release"'),
-    "接入四平台自托管 runner 前不得配置 tag_push 或 git:release",
+    tagPipelines.length === 5,
+    "CNB tag 推送必须配置四个平台构建流水线与一个发布协调器",
   );
+  requireCondition(
+    errors,
+    nativeReleasePipelines.every(Boolean),
+    "CNB tag 推送必须在目标系统分别构建并验证四个平台 VSIX",
+  );
+  requireCondition(
+    errors,
+    releaseCoordinators.length === 1,
+    "CNB 发布协调器必须等待四个平台并校验完整发行物",
+  );
+  requireCondition(
+    errors,
+    releaseCoordinators.length === 1 &&
+      !pipelineText(releaseCoordinators[0]).includes('"type":"git:release"'),
+    "CNB 发布协调器必须先创建草稿并在附件复核后公开 Release",
+  );
+  requireCondition(
+    errors,
+    tagPipelines.every((pipeline) => !isSensitive(pipeline)),
+    "CNB tag 构建不得读取微信或 Marketplace 凭据",
+  );
+  const automationText = JSON.stringify(cnb);
   requireCondition(
     errors,
     !/electron|desktop:verify|FaFa\.app/i.test(automationText),

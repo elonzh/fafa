@@ -34,12 +34,12 @@ tasks:
       - pnpm --filter @fafa/docs container:verify
 
   ci:verify:
-    desc: 验证 CNB Pull Request、main 构建与制品附件配置
+    desc: 验证 CNB Pull Request、main 构建与四平台标签发行配置
     cmds:
       - node scripts/verify-automation.mjs
 
   release:verify:
-    desc: 验证统一版本、四平台发行物清单与 CNB Release 关闭门禁
+    desc: 验证统一版本、四平台发行物清单与 CNB 草稿发布门禁
     cmds:
       - node scripts/verify-release.mjs
 

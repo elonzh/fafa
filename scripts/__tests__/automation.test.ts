@@ -43,7 +43,10 @@ describe("repository automation", () => {
         "CNB main 推送必须运行完整质量门禁",
         "CNB main 推送必须构建并验证 Linux VSIX",
         "CNB main 推送必须上传 VSIX 与文档构建附件",
-        "接入四平台自托管 runner 前不得配置 tag_push 或 git:release",
+        "CNB tag 推送必须配置四个平台构建流水线与一个发布协调器",
+        "CNB tag 推送必须在目标系统分别构建并验证四个平台 VSIX",
+        "CNB 发布协调器必须等待四个平台并校验完整发行物",
+        "CNB 发布协调器必须先创建草稿并在附件复核后公开 Release",
       ]),
     );
   });

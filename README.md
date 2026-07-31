@@ -438,6 +438,8 @@ task vscode:verify
 
 产物写入 `release/fafa-vscode-<version>-<platform>-<arch>.vsix`。VSIX 已包含预置主题和当前平台的 Sharp 原生素材管线；验证任务会解包产物并实际执行一次 PNG 转换。可在 VS Code 的“扩展：从 VSIX 安装…”中选择该文件。跨平台发行时必须分别在目标平台构建对应 VSIX。
 
+正式版本由 CNB 标签流水线自动创建：维护者推送与根版本严格一致的 `v<version>` 标签后，四个平台 runner 分别原生验证 VSIX，协调器生成 `SHA256SUMS`，并只在远端附件复核完整后公开 [CNB Release](https://cnb.cool/elonzh/fafa/-/releases)。流水线不自动修改版本或创建标签。
+
 ## Codex Skills
 
 通用操作 Skill 位于 [`skills/fafa`](./skills/fafa)，主题创建与评审 Skill 位于 [`skills/creating-fafa-themes`](./skills/creating-fafa-themes)。使用 `task dev:install:skill` 将两者链接到 Codex 的 skills 目录，并确保 `fafa` CLI 在 PATH 中。

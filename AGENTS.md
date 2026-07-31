@@ -36,8 +36,9 @@
 - 文档站容器镜像必须使用多阶段构建，运行阶段只包含 Docusaurus 静态输出和 Nginx 配置，并以非 root 用户监听 `8080`；镜像必须声明 `/healthz` 健康检查，Podman 构建必须使用能保留该检查的 Docker 镜像格式，交付前实际构建、运行并验证中英文页面与无扩展名路由。
 - `https://cnb.cool/elonzh/fafa` 是权威代码托管地址，根目录 `.cnb.yml` 是唯一远端流水线配置；不得重新引入 GitHub Actions、Dependabot、Release Please 或双平台镜像流水线。CNB 流水线固定 Node.js 22、pnpm 11 和明确的 runner 架构。
 - CNB Pull Request 流水线必须安装冻结锁文件依赖并运行完整 `pnpm check`；不得导入密钥仓库、读取发布、Marketplace 或微信凭据，也不得运行真实微信集成测试。`main` 推送必须先通过相同门禁，才能构建开发制品。
-- CNB SaaS runner 只允许构建并实际验证 `linux-x64` 开发版 VSIX；正式 Release 必须等待组织接入对应 macOS 与 Windows 自托管 runner，并在目标系统分别验证四个平台 VSIX。发行物必须恰好包含 `darwin-arm64`、`darwin-x64`、`linux-x64`、`win32-x64` 与 `SHA256SUMS`，所有文件齐全前不得创建或公开 CNB Release。
-- 项目当前开发阶段不自动修改版本、生成 `CHANGELOG.md`、创建标签或 Release。恢复正式发行时必须先更新共享发行契约、双语维护文档和 CNB 流水线，不得手工发布不完整制品。
+- CNB SaaS runner 只允许构建并实际验证 `linux-x64` 开发版 VSIX；正式 Release 必须在目标系统分别验证 `darwin-arm64`、`darwin-x64`、`linux-x64`、`win32-x64`。组织自托管 runner 固定使用 `fafa:darwin-arm64`、`fafa:darwin-x64`、`fafa:win32-x64` 标签；标签与实际系统、架构不一致时必须失败。
+- 项目不自动修改版本、维护 `CHANGELOG.md` 或创建标签。维护者推送严格等于根版本的 `v<version>` 标签后，CNB `tag_push` 自动汇总四个平台 VSIX 并生成 `SHA256SUMS`；所有文件齐全后才可创建草稿，附件上传并经远端复核前不得公开 Release。发行说明由流水线临时生成，不提交到仓库。
+- CNB 自动发行使用流水线临时 `CNB_TOKEN` 调用官方 OpenAPI：令牌不得写入日志或文件，预签名上传地址必须使用 HTTPS，确认地址必须与 `CNB_API_ENDPOINT` 同源。重复执行只能复用同一标签、同一提交的草稿；不得覆盖已公开 Release 或指向其他提交的草稿。
 - 修改现有文件时保留用户无关改动，不执行破坏性 Git 操作，不提交生成的 `out/`、`release/`、`.fafa/` 或缓存目录。
 
 ## 开发与验证

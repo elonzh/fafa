@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { extractZip } from "./extract-zip.mjs";
 
 const execFileAsync = promisify(execFile);
 const extensionRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -17,7 +18,7 @@ const extracted = await realpath(await mkdtemp(join(tmpdir(), "fafa-vscode-verif
 
 try {
   await access(vsix);
-  await execFileAsync("unzip", ["-q", vsix, "-d", extracted]);
+  await extractZip(vsix, extracted);
   const extension = join(extracted, "extension");
   const required = [
     "dist/extension.cjs",

@@ -63,10 +63,19 @@ export async function validateReleaseRepository(repositoryRoot) {
   const cnb = parse(await readFile(join(repositoryRoot, ".cnb.yml"), "utf8"), { merge: true });
   const automationText = JSON.stringify(cnb);
   const fallback = record(record(cnb).$);
+  const tagPush = list(fallback.tag_push);
   requireCondition(
     errors,
-    !("tag_push" in fallback) && !automationText.includes('"type":"git:release"'),
-    "四平台自托管 runner 就绪前不得启用 CNB Release",
+    tagPush.length === 5 &&
+      automationText.includes("cnb-release.mjs create-draft") &&
+      automationText.includes("cnb-release.mjs upload-release") &&
+      automationText.includes("cnb-release.mjs publish"),
+    "CNB Release 必须由五条标签流水线执行草稿、附件与公开门禁",
+  );
+  requireCondition(
+    errors,
+    !automationText.includes('"type":"git:release"'),
+    "CNB 内置 git:release 无法提供附件前草稿门禁，不得用于正式发行",
   );
   requireCondition(errors, !/WECHAT|APP_SECRET/i.test(automationText), "CNB 构建不得引用微信凭据");
 

@@ -20,19 +20,28 @@ task ci:verify
 
 After every `.cnb.yml` change, also run the CNB validator required by the repository rules and require all YAML, semantic and Schema checks to pass.
 
-## Current release state
+## Automated Releases
 
-The project is still under development. Automation does not change versions, create tags or create a CNB Release. The Linux VSIX attached to a `main` build is a development artifact, not a formal release.
+The project remains under development, and the pipeline does not change versions or create tags. The Linux VSIX attached to a `main` build is a development artifact, not a formal release. For a formal release, first keep the root and all workspace versions aligned, then have a maintainer push the exact `v<version>` tag.
 
-CNB SaaS runners only provide Linux containers, while the FaFa VSIX contains native Sharp binaries. Linux cannot replace real macOS or Windows native verification. Formal publishing may only be enabled after the `elonzh` organization connects the required self-hosted runners, and it must remain fail-closed:
+CNB SaaS runners only provide Linux containers, while the FaFa VSIX contains native Sharp binaries. Linux cannot replace real macOS or Windows native verification. A formal tag pipeline requires the `elonzh` organization to provide online self-hosted runners with these tags:
 
-- Build and verify `darwin-arm64`, `darwin-x64`, `linux-x64` and `win32-x64` on their matching systems.
-- Require exactly those four VSIX files.
-- Aggregate them and generate `SHA256SUMS`.
-- Do not create or publish a CNB Release until every required file is complete.
-- Publish to Marketplace only after the complete CNB Release exists.
+- `fafa:darwin-arm64`
+- `fafa:darwin-x64`
+- `fafa:win32-x64`
+
+Those hosts must provide Node.js 22, Corepack, Git and basic system tools; the pipeline activates and verifies pnpm 11. On a tag push, all four platforms build and natively verify their VSIX and exchange it through short-lived commit attachments. The coordinator waits for every platform, rejects missing, duplicate or undeclared files, generates `SHA256SUMS` and temporary release notes, then:
+
+1. Creates or reuses a draft for the same tag and commit.
+2. Uploads four VSIX files and `SHA256SUMS`.
+3. Reads the remote Release back and verifies the tag, commit, draft state, exact names and non-empty attachments.
+4. Publishes it as latest only after every check passes.
+
+Any unavailable runner, build failure, native verification failure, wait failure, upload error or remote mismatch prevents publication. The pipeline uses the short-lived injected `CNB_TOKEN` with the official OpenAPI; no long-lived release secret is required. Never publish an incomplete draft manually. Marketplace publishing may still happen only after a complete CNB Release exists.
 
 Validate the local release boundary with `task release:verify`.
+
+After changing `.cnb.yml`, also run the CNB configuration validator. Push a formal tag only when all three self-hosted runners are online and local gates pass.
 
 ## Documentation site
 

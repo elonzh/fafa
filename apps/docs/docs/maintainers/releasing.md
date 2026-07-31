@@ -20,23 +20,32 @@ task ci:verify
 
 每次修改 `.cnb.yml` 后还必须使用仓库开发约定指定的 CNB 校验器完成 YAML、语义与 Schema 三项检查。
 
-## 当前发布状态
+## 自动 Release
 
-项目仍处于开发阶段，当前不自动修改版本号、不创建标签，也不创建 CNB Release。`main` 的 Linux VSIX 是开发构建附件，不是正式发行物。
+项目仍处于开发阶段，流水线不会修改版本号或创建标签。`main` 的 Linux VSIX 是开发构建附件，不是正式发行物。需要正式发行时，先确保根目录与所有 workspace 的版本一致，再由维护者推送严格匹配的 `v<version>` 标签。
 
-CNB SaaS runner 只提供 Linux 容器节点，而 FaFa VSIX 包含 Sharp 原生二进制；Linux 不能替代 macOS 或 Windows 执行真实原生验证。正式发布只能在 `elonzh` 组织接入对应自托管 runner 后启用，并继续满足以下失败关闭门禁：
+CNB SaaS runner 只提供 Linux 容器节点，而 FaFa VSIX 包含 Sharp 原生二进制；Linux 不能替代 macOS 或 Windows 执行真实原生验证。正式标签流水线要求 `elonzh` 组织在线提供以下自托管 runner 标签：
 
-- 在目标系统分别构建并验证 `darwin-arm64`、`darwin-x64`、`linux-x64`、`win32-x64`；
-- 发行物必须恰好包含四个平台 VSIX；
-- 汇总并生成 `SHA256SUMS`；
-- 全部文件齐全前不得创建或公开 CNB Release；
-- Marketplace 发布只能发生在完整 CNB Release 之后。
+- `fafa:darwin-arm64`
+- `fafa:darwin-x64`
+- `fafa:win32-x64`
+
+这些节点必须预装 Node.js 22、Corepack、Git 和系统基础工具；流水线会激活并验证 pnpm 11。标签推送后，四个平台分别构建和原生验证 VSIX，并以当前提交的短期附件交给发布协调器。协调器等待四个平台，拒绝缺失、重名或额外文件，生成 `SHA256SUMS` 和临时发行说明，然后：
+
+1. 创建或复用同一标签、同一提交的草稿 Release；
+2. 上传四个平台 VSIX 与 `SHA256SUMS`；
+3. 重新读取远端 Release，复核标签、提交、草稿状态、附件名称与非空大小；
+4. 全部通过后才公开并标记为 latest。
+
+任一 runner、构建、原生验证、等待、上传或复核失败时都不会公开 Release。流水线使用自动注入的短期 `CNB_TOKEN` 调用官方 OpenAPI，不需要配置长期发行密钥。不要手工公开不完整草稿；Marketplace 发布仍只能发生在完整 CNB Release 之后。
 
 本地发行边界检查使用：
 
 ```sh
 task release:verify
 ```
+
+修改 `.cnb.yml` 后还要运行 CNB 配置校验器。只有三个自托管 runner 均在线且本地门禁通过后，才应推送正式标签。
 
 ## 文档站
 
