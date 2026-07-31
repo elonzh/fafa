@@ -30,6 +30,13 @@ function usesNode22(pipeline, buildImageSource) {
   return build.dockerfile === "Dockerfile.cnb" && /^FROM\s+node:22(?:\b|[-.])/m.test(buildImageSource);
 }
 
+function letsCnbStageDockerfile(pipeline) {
+  const docker = record(record(pipeline).docker);
+  if (!("build" in docker)) return true;
+  const build = record(docker.build);
+  return build.dockerfile === "Dockerfile.cnb" && !("by" in build) && !("versionBy" in build);
+}
+
 function validatesPnpm11(pipeline, buildImageSource) {
   const text = pipelineText(pipeline);
   return /pnpm@11(?:\b|[-.])/.test(buildImageSource) && text.includes("pnpm --version");
@@ -140,6 +147,11 @@ export function validateAutomationDocuments(cnb, { buildImageSource = "" } = {})
       "CNB PR 流水线必须安装冻结锁文件并运行完整质量门禁",
     );
     requireCondition(errors, !isSensitive(pipeline), "CNB PR 流水线不得导入密钥或运行真实微信集成测试");
+    requireCondition(
+      errors,
+      letsCnbStageDockerfile(pipeline),
+      "CNB Dockerfile 不得重复声明为额外构建上下文文件",
+    );
   }
 
   const completePush = pushPipelines.find(
@@ -160,6 +172,11 @@ export function validateAutomationDocuments(cnb, { buildImageSource = "" } = {})
     errors,
     pushPipelines.every((pipeline) => !isSensitive(pipeline)),
     "CNB main 构建不得读取微信或 Marketplace 凭据",
+  );
+  requireCondition(
+    errors,
+    pushPipelines.every(letsCnbStageDockerfile),
+    "CNB Dockerfile 不得重复声明为额外构建上下文文件",
   );
 
   const fallback = record(record(cnb).$);
@@ -193,6 +210,11 @@ export function validateAutomationDocuments(cnb, { buildImageSource = "" } = {})
     errors,
     tagPipelines.every((pipeline) => !isSensitive(pipeline)),
     "CNB tag 构建不得读取微信或 Marketplace 凭据",
+  );
+  requireCondition(
+    errors,
+    tagPipelines.every(letsCnbStageDockerfile),
+    "CNB Dockerfile 不得重复声明为额外构建上下文文件",
   );
   const automationText = JSON.stringify(cnb);
   requireCondition(

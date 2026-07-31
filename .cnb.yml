@@ -7,10 +7,6 @@
   docker:
     build:
       dockerfile: Dockerfile.cnb
-      by:
-        - Dockerfile.cnb
-      versionBy:
-        - Dockerfile.cnb
     volumes:
       - /root/.local/share/pnpm
   env:

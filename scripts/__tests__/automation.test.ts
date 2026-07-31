@@ -2,7 +2,11 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { validateAutomationDocuments, verifyAutomation } from "../automation-contract.mjs";
+import {
+  loadAutomationDocuments,
+  validateAutomationDocuments,
+  verifyAutomation,
+} from "../automation-contract.mjs";
 import { expectedReleaseAssets, validateReleaseAssetNames } from "../release-assets.mjs";
 import { validateReleaseRepository } from "../release-contract.mjs";
 
@@ -17,6 +21,12 @@ describe("repository automation", () => {
     await expect(readFile(resolve(repositoryRoot, "Dockerfile.cnb"), "utf8")).resolves.toContain(
       "FROM node:22-bookworm",
     );
+  });
+
+  it("lets CNB include the Dockerfile instead of filtering it as an extra context file", async () => {
+    const { cnb } = await loadAutomationDocuments(repositoryRoot);
+    expect(cnb.main.pull_request[0].docker.build).toEqual({ dockerfile: "Dockerfile.cnb" });
+    expect(cnb.main.push[0].docker.build).toEqual({ dockerfile: "Dockerfile.cnb" });
   });
 
   it("rejects incomplete runners, unsafe integration and partial releases", () => {
