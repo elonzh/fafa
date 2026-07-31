@@ -1,6 +1,7 @@
 .fafa-article {
   font-size: 16px;
   line-height: 1.75;
+  background: #fff;
   color: #1f2937;
   letter-spacing: 0.02em;
   word-break: break-word;
@@ -103,11 +104,21 @@
 
 .fafa-list {
   margin: 0.8em 0;
-  padding-left: 1.5em;
+  padding-left: 1.2em;
 }
 
 .fafa-list-item {
   margin: 0.35em 0;
+}
+
+.fafa-list-item > .fafa-paragraph {
+  margin: 0.2em 0;
+}
+
+.fafa-quote .fafa-paragraph,
+.fafa-list .fafa-paragraph,
+.fafa-table-cell .fafa-paragraph {
+  text-indent: 0;
 }
 
 .fafa-image {

@@ -42,7 +42,7 @@ Import the new module from `scripts/__tests__/theme-skill.test.ts` and assert:
 ```ts
 expect(screenshotFilename("official", "night", 390)).toBe("official-night-390.png");
 expect(createReviewDocument(source, "night")).toContain("background:#111827");
-expect(createReviewDocument(source, "night")).toContain(".shell{background:#191919");
+expect(createReviewDocument(source, "night")).toContain(".shell{background:#fff");
 expect(createReviewDocument(source, "night")).not.toMatch(/\\.fafa-article|filter\\s*:/u);
 expect(() => parseArguments(["--out", output, "--width", "480"])).toThrow("未知参数");
 ```
@@ -71,7 +71,7 @@ export function screenshotFilename(theme, appearance, width) {
 export function createReviewDocument(previewHtml, appearance) {
   const environment =
     appearance === "night"
-      ? "html,body{background:#111827;color-scheme:dark}.shell{background:#191919"
+      ? "html,body{background:#111827;color-scheme:dark}.shell{background:#fff"
       : "html,body{background:#fff;color-scheme:light}.shell{background:#fff";
   return previewHtml.replace("</head>", `<style>${environment};box-shadow:none}</style></head>`);
 }
@@ -132,7 +132,7 @@ Commit the independently usable audit tooling with a Chinese Conventional Commit
 - Consumes: shared `.fafa-*` semantic markup and CSS inlining.
 - Produces: explicit light article surface, compact list layout, nested-paragraph reset, unique Official H3 decoration, undecorated Official quotes, and deep-red Official emphasis.
 
-- [ ] **Step 1: Write failing renderer regressions**
+- [x] **Step 1: Write failing renderer regressions**
 
 Render list, quote, H3 and strong content with `official`, extract their element style attributes, and assert:
 
@@ -148,7 +148,7 @@ expect(strongStyle).toContain("color: #9f1239");
 
 Render every preset and assert each article has the explicit light surface.
 
-- [ ] **Step 2: Run the renderer test and verify RED**
+- [x] **Step 2: Run the renderer test and verify RED**
 
 Run:
 
@@ -158,7 +158,7 @@ pnpm exec vitest run packages/renderer-wechat/src/__tests__/index.test.ts
 
 Expected: FAIL on the new background, compact-list, quote and emphasis assertions.
 
-- [ ] **Step 3: Implement shared structural fixes**
+- [x] **Step 3: Implement shared structural fixes**
 
 In `base.css`:
 
@@ -182,11 +182,11 @@ In `base.css`:
 }
 ```
 
-- [ ] **Step 4: Implement Official Document fixes**
+- [x] **Step 4: Implement Official Document fixes**
 
 Remove the quote border, keep its neutral background, change strong text to `#9f1239`, and reduce article rhythm to `line-height: 1.88` and `letter-spacing: 0.02em`.
 
-- [ ] **Step 5: Update bilingual theme descriptions and run focused checks**
+- [x] **Step 5: Update bilingual theme descriptions and run focused checks**
 
 Document that Official uses red emphasis and a quiet borderless quote panel. Run:
 
@@ -217,7 +217,7 @@ Expected: all commands pass.
 - Consumes: the matrix runner from Task 1 and standard fixture.
 - Produces: reviewed final CSS and 28 inspected screenshots outside the repository.
 
-- [ ] **Step 1: Build CLI and run the first matrix**
+- [x] **Step 1: Build CLI and run the first matrix**
 
 Run:
 
@@ -229,15 +229,15 @@ node skills/creating-fafa-themes/scripts/render-theme-matrix.mjs --out "$review_
 
 Expected: report contains seven themes and 28 PNGs.
 
-- [ ] **Step 2: Inspect all first-pass images**
+- [x] **Step 2: Inspect all first-pass images**
 
 View every 390px and 760px image for `default`, `minimal`, `warm`, `tech`, `elegant`, `green`, and `official` in both modes. Record concrete defects by theme; do not infer visual quality from file existence.
 
-- [ ] **Step 3: Add one failing regression per newly found CSS defect**
+- [x] **Step 3: Add one failing regression per newly found CSS defect**
 
 For each defect requiring a CSS change, add the smallest style assertion to `packages/renderer-wechat/src/__tests__/index.test.ts`, run the focused test, and confirm the expected failure before editing CSS.
 
-- [ ] **Step 4: Apply minimal theme-specific fixes and verify GREEN**
+- [x] **Step 4: Apply minimal theme-specific fixes and verify GREEN**
 
 Change only the CSS responsible for observed hierarchy, spacing, overflow, contrast, or static-media issues. Re-run:
 
@@ -245,7 +245,7 @@ Change only the CSS responsible for observed hierarchy, spacing, overflow, contr
 pnpm exec vitest run packages/renderer-wechat/src/__tests__/index.test.ts
 ```
 
-- [ ] **Step 5: Rebuild and inspect the final matrix**
+- [x] **Step 5: Rebuild and inspect the final matrix**
 
 Build the CLI again, render to a fresh empty directory, and inspect all 28 final PNGs. The final report must contain no failed `check`, `render`, browser, or screenshot stage.
 
@@ -260,7 +260,7 @@ Build the CLI again, render to a fresh empty directory, and inspect all 28 final
 - Consumes: Tasks 1–3.
 - Produces: verified commits on `main` with no generated review artifacts.
 
-- [ ] **Step 1: Run all mandatory verification**
+- [x] **Step 1: Run all mandatory verification**
 
 Run:
 
@@ -274,11 +274,11 @@ git status --short
 
 Expected: all commands exit 0; status contains only intended source, test, documentation and plan files.
 
-- [ ] **Step 2: Re-read the design and requirements**
+- [x] **Step 2: Re-read the design and requirements**
 
 Confirm the final diff covers all three reported Official defects, all seven built-ins, both appearances, both widths, real image inspection, bilingual docs, the skill workflow, and the durable `AGENTS.md` rule.
 
-- [ ] **Step 3: Commit the theme corrections**
+- [x] **Step 3: Commit the theme corrections**
 
 Create a Chinese Conventional Commit with:
 

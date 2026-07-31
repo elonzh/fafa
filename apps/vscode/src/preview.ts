@@ -160,7 +160,8 @@ export function previewHtml(
 .fafa-preview-fab{display:grid;width:48px;height:48px;margin-left:auto;padding:0;place-items:center;border:0;border-radius:50%;background:#2563eb;color:#fff;box-shadow:0 8px 24px rgba(37,99,235,.38);cursor:pointer;font:700 18px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;transition:transform .16s ease,box-shadow .16s ease}
 .fafa-preview-fab:hover{transform:translateY(-1px);box-shadow:0 10px 28px rgba(37,99,235,.45)}.fafa-preview-fab:focus-visible{outline:3px solid rgba(37,99,235,.28);outline-offset:3px}.fafa-preview-fab.is-busy span{animation:fafa-pulse 1s ease-in-out infinite}
 html[data-fafa-appearance="night"],html[data-fafa-appearance="night"] body,html[data-fafa-appearance="night"] .fafa-preview-stage{background:#111827;color-scheme:dark}
-html[data-fafa-appearance="night"] .fafa-preview-viewport,html[data-fafa-appearance="night"] .fafa-preview-viewport .shell{background:#191919}
+html[data-fafa-appearance="night"] .fafa-preview-viewport{background:#191919}
+html[data-fafa-appearance="night"] .fafa-preview-viewport .shell{background:#fff}
 html[data-fafa-appearance="night"] .fafa-preview-actions{color:#f3f4f6}
 html[data-fafa-appearance="night"] .fafa-preview-menu{border-color:#374151;background:rgba(17,24,39,.98);box-shadow:0 16px 42px rgba(0,0,0,.48)}
 html[data-fafa-appearance="night"] .fafa-preview-menu header span,html[data-fafa-appearance="night"] .fafa-preview-field>span,html[data-fafa-appearance="night"] .fafa-preview-device-picker legend,html[data-fafa-appearance="night"] .fafa-preview-appearance-picker legend,html[data-fafa-appearance="night"] .fafa-preview-sync,html[data-fafa-appearance="night"] #fafa-preview-status{color:#cbd5e1}

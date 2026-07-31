@@ -25,7 +25,7 @@
 - 390px 夜间 PNG；
 - 760px 夜间 PNG。
 
-日间与夜间使用同一篇 `theme-validation.md`。夜间文档只把页面画布设为 `#111827`、内容容器设为 `#191919`，不选择 `.fafa-article`、图片、Mermaid 或 LaTeX 元素，不使用滤镜，也不改变代码高亮主题。截图使用 `playwright-core`，浏览器解析顺序继续复用 `@fafa/exporter` 的显式路径、受管理运行时和系统 channel 检测；启动必须启用 `chromiumSandbox: true`，脚本不得自动下载 Chromium。
+日间与夜间使用同一篇 `theme-validation.md`。夜间文档只把页面外层画布设为 `#111827`，带内边距的内容容器保持 `#fff`，避免透明浅色主题直接落在黑底上；它不选择 `.fafa-article`、图片、Mermaid 或 LaTeX 元素，不使用滤镜，也不改变代码高亮主题。截图使用 `playwright-core`，浏览器解析顺序继续复用 `@fafa/exporter` 的显式路径、受管理运行时和系统 channel 检测；启动必须启用 `chromiumSandbox: true`，脚本不得自动下载 Chromium。
 
 输出目录包含每个主题的隔离项目、渲染 HTML、28 张稳定命名的截图和一份 JSON 报告。报告记录主题、模式、宽度、文件路径和各 CLI 阶段结果，便于人工逐张查看和后续复核。
 

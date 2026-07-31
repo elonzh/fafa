@@ -1,7 +1,7 @@
 .fafa-article {
-  line-height: 2;
+  line-height: 1.88;
   color: #1f1f1f;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   font-family: SimSun, STSong, serif;
 }
 
@@ -34,7 +34,7 @@
 }
 
 .fafa-strong {
-  color: #18181b;
+  color: #9f1239;
 }
 
 .fafa-link {
@@ -43,7 +43,6 @@
 }
 
 .fafa-quote {
-  border-left: 3px solid #9f1239;
   background: #f8fafc;
   color: #3f3f46;
 }

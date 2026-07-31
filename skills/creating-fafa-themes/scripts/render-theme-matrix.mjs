@@ -59,9 +59,7 @@ export function createReviewDocument(previewHtml, appearance) {
     `html,body{margin:0;min-height:100%;background:${night ? "#111827" : "#fff"};color-scheme:${
       night ? "dark" : "light"
     }}`,
-    `body{padding:0}.shell{box-sizing:border-box;width:100%;max-width:none;margin:0;padding:24px;box-shadow:none;background:${
-      night ? "#191919" : "#fff"
-    }}`,
+    "body{padding:0}.shell{box-sizing:border-box;width:100%;max-width:none;margin:0;padding:24px;box-shadow:none;background:#fff}",
     "@media(max-width:480px){.shell{padding:20px}}",
     "</style>",
   ].join("");

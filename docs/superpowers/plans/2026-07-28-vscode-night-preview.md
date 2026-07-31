@@ -125,9 +125,12 @@ html[data-fafa-appearance="night"] .fafa-preview-stage {
   color-scheme: dark;
 }
 
-html[data-fafa-appearance="night"] .fafa-preview-viewport,
-html[data-fafa-appearance="night"] .fafa-preview-viewport .shell {
+html[data-fafa-appearance="night"] .fafa-preview-viewport {
   background: #191919;
+}
+
+html[data-fafa-appearance="night"] .fafa-preview-viewport .shell {
+  background: #fff;
 }
 ```
 

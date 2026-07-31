@@ -8,11 +8,11 @@ The preview uses a floating action menu rather than a fixed toolbar. It supports
 
 - CSS theme, Shiki code theme and `imageCaption` selection, persisted to article front matter.
 - Unrestricted desktop width and a 390px mobile width, without a fake device shell.
-- Day and night reading environments for checking a theme's readability on a dark background.
+- Day and night reading environments for checking the overall reading experience against a dark outer canvas.
 - Synchronized scrolling between editor and preview.
 - Side-effect-free preflight and explicitly confirmed `draft push` to the draft box.
 
-Day is the default. Night diagnostics make the preview canvas, article container and FaFa controls dark while preserving the theme's own text, background, code and image colors, so low contrast and overly bright surfaces remain visible. It is not an exact simulation of any particular WeChat client's color-conversion algorithm. Display mode and width are retained only in the current preview panel and never enter project configuration, front matter, exports or final WeChat HTML.
+Day is the default. Night diagnostics darken the outer preview canvas and FaFa controls while keeping a light content surface. The theme's own text, background, code and image colors remain untouched, so a transparent light theme does not lose contrast on black. It is not an exact simulation of any particular WeChat client's color-conversion algorithm. Display mode and width are retained only in the current preview panel and never enter project configuration, front matter, exports or final WeChat HTML.
 
 ## Export
 

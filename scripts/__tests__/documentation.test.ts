@@ -232,6 +232,20 @@ describe("documentation site", () => {
     expect(english).not.toMatch(/Electron|FaFa\.app|Desktop app/);
   });
 
+  it("documents the Official theme refinements and four-quadrant visual review", async () => {
+    const [chinese, english] = await Promise.all([
+      readRepositoryFile("apps/docs/docs/reference/themes.md"),
+      readRepositoryFile("apps/docs/i18n/en/docusaurus-plugin-content-docs/current/reference/themes.md"),
+    ]);
+
+    for (const marker of ["深红强调", "无左侧装饰线", "日间/夜间", "390/760"]) {
+      expect(chinese, `中文主题文档缺少 ${marker}`).toContain(marker);
+    }
+    for (const marker of ["deep-red emphasis", "borderless quote", "day/night", "390/760"]) {
+      expect(english, `英文主题文档缺少 ${marker}`).toContain(marker);
+    }
+  });
+
   it("documents the bilingual VS Code export and optional browser flow", async () => {
     const [readme, chinese, english] = await Promise.all([
       readRepositoryFile("apps/vscode/README.md"),
@@ -247,6 +261,7 @@ describe("documentation site", () => {
       "fafa.browserPath",
       "<FAFA_HOME>/browsers/",
       "不会调用微信公众号",
+      "内容面保持浅色",
       "English",
     ]) {
       expect(readme, `VS Code README 缺少 ${marker}`).toContain(marker);
@@ -259,6 +274,7 @@ describe("documentation site", () => {
       "fafa.browserPath",
       "<FAFA_HOME>/browsers/",
       "不会调用微信公众号",
+      "内容面保持浅色",
     ]) {
       expect(chinese, `中文 VS Code 文档缺少 ${marker}`).toContain(marker);
     }
@@ -270,8 +286,10 @@ describe("documentation site", () => {
       "fafa.browserPath",
       "<FAFA_HOME>/browsers/",
       "does not call WeChat",
+      "light content surface",
     ]) {
       expect(english, `英文 VS Code 文档缺少 ${marker}`).toContain(marker);
     }
+    expect(readme).toContain("light content surface");
   });
 });

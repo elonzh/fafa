@@ -177,6 +177,13 @@ describe("VS Code preview appearance", () => {
     expect(html).toContain('data-fafa-appearance-option="day" aria-pressed="true">Day</button>');
     expect(html).toContain('data-fafa-appearance-option="night" aria-pressed="false">Night</button>');
     expect(html).toContain('html[data-fafa-appearance="night"] .fafa-preview-viewport');
+    expect(html).toContain('html[data-fafa-appearance="night"] .fafa-preview-viewport{background:#191919}');
+    expect(html).toContain(
+      'html[data-fafa-appearance="night"] .fafa-preview-viewport .shell{background:#fff}',
+    );
+    expect(html).not.toContain(
+      'html[data-fafa-appearance="night"] .fafa-preview-viewport,html[data-fafa-appearance="night"] .fafa-preview-viewport .shell{background:#191919}',
+    );
     expect(html).toContain('class="fafa-article" style="color: #112233"');
     expect(html).not.toMatch(/filter\s*:\s*invert/iu);
   });

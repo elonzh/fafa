@@ -74,21 +74,36 @@ describe("wechat renderer", () => {
     );
   });
 
-  it("renders the official preset with formal inline document styles", async () => {
+  it("renders the official preset with compact nested blocks and distinct red emphasis", async () => {
     const theme = await resolveWechatTheme("/project", "official");
     const result = await renderWechatArticle(
       article(
-        "## 工作通知\n\n正文段落包含[办事指南](https://example.com)和`材料编号`。\n\n### 办理要求\n\n> 请按要求提交材料。\n\n| 材料 | 份数 |\n| --- | --- |\n| 申请表 | 1 |",
+        "## 工作通知\n\n正文段落包含**重点事项**、[办事指南](https://example.com)和`材料编号`。\n\n### 办理要求\n\n> 请按要求提交材料。\n\n- 身份证明\n- 申请材料\n\n| 材料 | 份数 |\n| --- | --- |\n| 申请表 | 1 |",
       ),
       metadata,
       { theme },
     );
+    const articleStyle = result.html.match(/^<section style="([^"]*)"/u)?.[1];
+    const heading = result.html.match(/<h3\b[\s\S]*?办理要求[\s\S]*?<\/h3>/u)?.[0];
+    const quote = result.html.match(
+      /<section\b(?=[^>]*style="[^"]*background: #f8fafc)[\s\S]*?<\/section>/u,
+    )?.[0];
+    const list = result.html.match(/<ul\b[\s\S]*?<\/ul>/u)?.[0];
+    const strong = result.html.match(/<strong\b[\s\S]*?重点事项[\s\S]*?<\/strong>/u)?.[0];
 
     expect(result.html).toContain("font-family: SimSun, STSong, serif");
-    expect(result.html).toContain("line-height: 2");
+    expect(articleStyle).toContain("background: #fff");
+    expect(articleStyle).toContain("line-height: 1.88");
+    expect(articleStyle).toContain("letter-spacing: 0.02em");
     expect(result.html).toContain("text-indent: 2em");
     expect(result.html).toContain("border-bottom: 2px solid #9f1239");
-    expect(result.html).toContain("border-left: 3px solid #9f1239");
+    expect(heading).toContain("border-left: 3px solid #9f1239");
+    expect(quote).not.toContain("border-left");
+    expect(quote).toContain("text-indent: 0");
+    expect(list).toContain("padding-left: 1.2em");
+    expect(list).toContain("margin: 0.2em 0");
+    expect(list).toContain("text-indent: 0");
+    expect(strong).toContain("color: #9f1239");
     expect(result.html).not.toContain("class=");
     expect(result.diagnostics).toEqual([]);
   });
@@ -340,10 +355,20 @@ describe("wechat renderer", () => {
   it("resolves every preset to valid inline HTML", async () => {
     for (const preset of listWechatThemePresets()) {
       const theme = await resolveWechatTheme("/project", preset.id);
-      const result = await renderWechatArticle(article("## Theme\n\nParagraph."), metadata, { theme });
+      const result = await renderWechatArticle(
+        article("## Theme\n\nParagraph.\n\n- First item\n- Second item"),
+        metadata,
+        { theme },
+      );
+      const articleStyle = result.html.match(/^<section style="([^"]*)"/u)?.[1];
+      const list = result.html.match(/<ul\b[\s\S]*?<\/ul>/u)?.[0];
+
       expect(result.diagnostics, preset.id).toEqual([]);
       expect(result.html, preset.id).toContain('style="');
       expect(result.html, preset.id).not.toContain("class=");
+      expect(articleStyle, preset.id).toContain("background: #fff");
+      expect(list, preset.id).toContain("padding-left: 1.2em");
+      expect(list, preset.id).toContain("margin: 0.2em 0");
     }
   });
 

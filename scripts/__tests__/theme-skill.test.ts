@@ -180,7 +180,7 @@ describe("creating-fafa-themes matrix review", () => {
     const night = createReviewDocument(source, "night");
     const nightStyle = night.match(/<style data-fafa-theme-review>([\s\S]*?)<\/style>/u)?.[1];
     expect(nightStyle).toMatch(/html,body\{[^}]*background:#111827;[^}]*color-scheme:dark/u);
-    expect(nightStyle).toMatch(/\.shell\{[^}]*background:#191919/u);
+    expect(nightStyle).toMatch(/\.shell\{[^}]*background:#fff/u);
     expect(nightStyle).not.toMatch(/\.fafa-|filter\s*:/u);
     expect(night).toContain('class="fafa-article" style="color:#112233"');
 

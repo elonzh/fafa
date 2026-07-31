@@ -8,7 +8,7 @@ fafa --project . theme set --preset official
 fafa --project . theme set --file themes/brand.css
 ```
 
-`official` (Official Document) combines near-black body text, a centered title and restrained deep-red rules for notices, reports, policy explanations and institutional writing. It is a formal visual theme, not a standards-compliant government document template, and does not generate letterheads, document numbers, colophons or page numbers.
+`official` (Official Document) combines near-black body text, a centered title and restrained deep-red rules for notices, reports, policy explanations and institutional writing. Its H3 keeps the red side rule, while a borderless quote panel avoids repeating that decoration; bold text uses both weight and deep-red emphasis. It is a formal visual theme, not a standards-compliant government document template, and does not generate letterheads, document numbers, colophons or page numbers.
 
 Custom CSS must remain inside the project. The build resolves cascade and variables, inlines computed styles and removes temporary classes. External `url()`, `@import`, media queries, font or animation at-rules, fixed positioning and Grid are rejected.
 
@@ -20,7 +20,7 @@ Source contributors can install the `creating-fafa-themes` Codex skill:
 task dev:install:skill
 ```
 
-It creates an isolated standard fixture for either a built-in theme or project CSS and covers short and long paragraphs, headings, quotes, lists, tables, code, images, Mermaid and LaTeX. A theme is not visually verified until both 390- and 760-CSS-pixel day-mode PNGs have been exported and actually inspected. CSS validation, unit tests and HTML rendering are not substitutes.
+It creates an isolated standard fixture for either a built-in theme or project CSS and covers short and long paragraphs, headings, quotes, lists, tables, code, images, Mermaid and LaTeX. A built-in theme is not visually verified until its day/night PNGs at 390/760 CSS px have been generated and actually inspected. Changing the shared `base.css` requires another review of every built-in theme. CSS validation, unit tests and HTML rendering are not substitutes.
 
 PNG export follows FaFa's existing browser-runtime order: an explicit executable, a managed runtime or a system Chrome/Edge channel. The skill neither bundles nor automatically downloads Chromium. Without an available browser, report the HTML result and leave visual verification incomplete.
 
