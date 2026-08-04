@@ -28,7 +28,7 @@ jobs:
       FAFA_DOCS_BASE: /fafa/
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.0.9
         with:
           version: 11
       - uses: actions/setup-node@v7
