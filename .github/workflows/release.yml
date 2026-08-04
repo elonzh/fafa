@@ -108,7 +108,7 @@ jobs:
         id: version
         run: node -e "require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + require('./package.json').version + '\n')"
       - name: Upload VSIX artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-vsix-${{ matrix.target }}
           if-no-files-found: error
