@@ -57,3 +57,22 @@ jobs:
         run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
       - name: Build and verify platform VSIX
         run: task vscode:verify
+
+  cli-package:
+    name: CLI npm package
+    needs: quality
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: go-task/setup-task@v1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
+      - name: Build and verify CLI npm package
+        run: task cli:verify

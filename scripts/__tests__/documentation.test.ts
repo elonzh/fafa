@@ -303,4 +303,27 @@ describe("documentation site", () => {
     expect(skill).toContain("--appearance night");
     expect(skill).toContain("day|night");
   });
+
+  it("documents npm CLI production install, Agent Skills installation, and npm OIDC release", async () => {
+    const [rootReadme, zhInstall, enInstall, zhRelease, enRelease] = await Promise.all([
+      readRepositoryFile("README.md"),
+      readRepositoryFile("apps/docs/docs/guide/installation.md"),
+      readRepositoryFile("apps/docs/i18n/en/docusaurus-plugin-content-docs/current/guide/installation.md"),
+      readRepositoryFile("apps/docs/docs/maintainers/releasing.md"),
+      readRepositoryFile("apps/docs/i18n/en/docusaurus-plugin-content-docs/current/maintainers/releasing.md"),
+    ]);
+
+    for (const doc of [rootReadme, zhInstall, enInstall]) {
+      expect(doc).toContain("npm install -g @elonzh/fafa");
+      expect(doc).toContain("npx @elonzh/fafa");
+      expect(doc).toContain("npx skills add elonzh/fafa");
+      expect(doc).toContain("creating-fafa-themes");
+    }
+    for (const doc of [zhRelease, enRelease]) {
+      expect(doc).toContain("@elonzh/fafa");
+      expect(doc).toContain("Trusted Publishing");
+      expect(doc).toContain("task cli:verify");
+      expect(doc).toContain("task cli:publish");
+    }
+  });
 });

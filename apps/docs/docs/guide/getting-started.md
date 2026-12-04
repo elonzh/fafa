@@ -4,14 +4,15 @@ FaFa 把 Markdown、front matter 和本地图片作为权威来源，生成微�
 
 ## 准备一个项目
 
-安装 Node.js 22、pnpm 11 与仓库依赖后，初始化项目：
+安装 Node.js 22 或更高版本后，通过 npm 全局安装 CLI 并初始化项目：
 
 ```sh
+npm install -g @elonzh/fafa
 fafa init ./my-content
 cd my-content
 ```
 
-也可以直接使用仓库示例：
+如果已克隆源码仓库，也可以直接运行自带示例：
 
 ```sh
 pnpm fafa --project examples/getting-started articles

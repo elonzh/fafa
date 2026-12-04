@@ -68,7 +68,25 @@ export async function validateReleaseRepository(repositoryRoot) {
       releaseText.includes("--draft=false"),
     "GitHub Release 必须执行草稿创建、四平台附件校验上传与公开门禁",
   );
-  requireCondition(errors, !/WECHAT|APP_SECRET/i.test(releaseText), "GitHub Release 不得引用微信凭据");
+  requireCondition(
+    errors,
+    releaseText.includes('"id-token":"write"') &&
+      releaseText.includes("npm publish") &&
+      releaseText.includes("--provenance"),
+    "GitHub Release 必须通过 OIDC Trusted Publishing 发布 CLI npm 包",
+  );
+  requireCondition(
+    errors,
+    !/WECHAT|APP_SECRET|NPM_TOKEN|NODE_AUTH_TOKEN/i.test(releaseText),
+    "GitHub Release 不得引用微信凭据或静态 npm Token",
+  );
+
+  const cliPackageLib = await readFile(join(repositoryRoot, "apps/cli/scripts/package-lib.mjs"), "utf8");
+  requireCondition(
+    errors,
+    cliPackageLib.includes('"@elonzh/fafa"'),
+    "CLI npm 打包配置必须声明正式包名 @elonzh/fafa",
+  );
 
   const formatterConfig = await readJson(".oxfmtrc.json");
   requireCondition(

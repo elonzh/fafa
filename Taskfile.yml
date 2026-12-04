@@ -13,6 +13,30 @@ tasks:
     cmds:
       - pnpm --filter @fafa/cli... build
 
+  cli:package:
+    desc: 打包可发布到 npm 的 @elonzh/fafa CLI 压缩包
+    deps:
+      - cli:build
+    cmds:
+      - pnpm --dir apps/cli package
+
+  cli:verify:
+    desc: 打包并离线验证 @elonzh/fafa npm CLI 压缩包、内置主题与核心命令
+    deps:
+      - cli:build
+    cmds:
+      - pnpm --dir apps/cli package:verify
+
+  cli:publish:
+    desc: 验证并手动发布当前版本的 @elonzh/fafa 到 npm（首次发布或手动发布使用）
+    deps:
+      - cli:verify
+    cmds:
+      - |
+        set -eu
+        version="$(node -p "require('./package.json').version")"
+        npm publish "out/cli-npm/elonzh-fafa-${version}.tgz" --access public
+
   docs:dev:
     desc: 启动 FaFa Docusaurus 文档站点本地开发服务器
     cmds:

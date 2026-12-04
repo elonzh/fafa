@@ -8,8 +8,9 @@ The `ci.yml` workflow runs on Pull Requests and `main` pushes with Node.js 22 an
 
 1. Installs the frozen lockfile on `ubuntu-24.04` and runs the complete `pnpm check` gate.
 2. Runs `task vscode:verify` natively across `macos-15`, `macos-15-intel`, `ubuntu-24.04`, and `windows-2025`, verifying Sharp PNG conversion, MathJax, Playwright Core, and VSIX package contents.
+3. Runs `task cli:verify` on `ubuntu-24.04` to pack and offline-verify the `@elonzh/fafa` npm CLI tarball, built-in themes, and core commands.
 
-CI reads no WeChat, Marketplace, or release credentials and never runs the live WeChat integration test.
+CI reads no WeChat, Marketplace, npm, or release credentials and never runs the live WeChat integration test.
 
 Validate the automation contract locally with:
 
@@ -24,11 +25,25 @@ The project does not auto-bump versions, maintain a generated `CHANGELOG.md`, or
 Pushing a `v*` tag triggers `.github/workflows/release.yml`:
 
 1. Runs `pnpm check`, verifies the tag matches `v<package.json version>`, and creates or reuses a draft Release for that tag (refusing to overwrite an already published Release).
-2. Builds and natively verifies all four platform VSIX packages across macOS arm64/x64, Linux x64, and Windows x64.
+2. In parallel, builds and natively verifies all four platform VSIX packages (macOS arm64/x64, Linux x64, Windows x64) and runs `task cli:verify` on `ubuntu-24.04` to build and offline-verify the `@elonzh/fafa` npm tarball.
 3. Downloads all four VSIX files, runs `node scripts/verify-release-assets.mjs` to check completeness and generate `SHA256SUMS`.
 4. Uploads all assets to the draft Release and publishes it as `latest` only after every check succeeds.
+5. Runs `publish-npm` using npm Trusted Publishing (OIDC with `id-token: write`, without a static `NPM_TOKEN`) to publish the verified `@elonzh/fafa` tarball via `npm publish --provenance --access public` (skipping safely if that exact version is already published).
 
-Validate the local release boundary with `task release:verify`.
+### One-time npm Trusted Publishing setup
+
+npm Trusted Publishing requires the package to exist on npmjs.com before binding a GitHub Actions workflow:
+
+1. For the initial publish of `@elonzh/fafa`, sign in to npm locally and run `task cli:publish`.
+2. Open `https://www.npmjs.com/package/@elonzh/fafa/access` and configure a **Trusted Publisher** for GitHub repository `elonzh/fafa` and workflow `release.yml`.
+3. Every subsequent `v<version>` tag push publishes automatically via OIDC with provenance—no long-lived `NPM_TOKEN` secret is needed.
+
+Validate the local release boundary and CLI npm package with:
+
+```sh
+task release:verify
+task cli:verify
+```
 
 ## Documentation site
 

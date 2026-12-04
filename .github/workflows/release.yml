@@ -109,9 +109,37 @@ jobs:
           retention-days: 7
           path: release/fafa-vscode-${{ needs.prepare.outputs.version }}-${{ matrix.target }}.vsix
 
+  cli:
+    name: CLI npm package
+    needs: prepare
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: go-task/setup-task@v1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
+      - name: Build and verify CLI npm package
+        run: task cli:verify
+      - name: Upload CLI npm tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-npm-package
+          if-no-files-found: error
+          retention-days: 7
+          path: out/cli-npm/elonzh-fafa-${{ needs.prepare.outputs.version }}.tgz
+
   publish-release:
     name: Publish complete GitHub Release
-    needs: [prepare, vscode]
+    needs: [prepare, vscode, cli]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -140,3 +168,33 @@ jobs:
           fi
           gh release upload "$TAG" release-assets/* --clobber
           gh release edit "$TAG" --draft=false --latest
+
+  publish-npm:
+    name: Publish CLI to npm (OIDC)
+    needs: [prepare, cli, publish-release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-npm-package
+          path: cli-npm-package
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Upgrade npm CLI for Trusted Publishing (OIDC)
+        run: npm install -g npm@latest
+      - name: Publish @elonzh/fafa to npm via OIDC
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          tarball="cli-npm-package/elonzh-fafa-${VERSION}.tgz"
+          if npm view "@elonzh/fafa@${VERSION}" version >/dev/null 2>&1; then
+            echo "@elonzh/fafa@${VERSION} is already published on npm; skipping publish."
+            exit 0
+          fi
+          npm publish "$tarball" --provenance --access public

@@ -53,7 +53,7 @@ const marketplaceReadme = `# 发发 FaFa for Orca
 
 从 GitHub 或 Orca Marketplace 独立安装时，插件通过本机 \`fafa\` CLI 的 JSON 协议复用核心能力（自动依次查找 **设置 -> 插件 -> 发发 FaFa -> FaFa CLI 可执行文件路径**、\`~/.local/bin/fafa\` 与 \`PATH\`）。
 
-请从主仓库安装 FaFa CLI：<https://github.com/elonzh/fafa>
+生产环境可通过 npm 安装 FaFa CLI：\`npm install -g @elonzh/fafa\`（主仓库：<https://github.com/elonzh/fafa>）。
 
 ## 在 Orca 中安装
 

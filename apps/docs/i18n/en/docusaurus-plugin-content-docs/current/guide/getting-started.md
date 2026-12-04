@@ -4,14 +4,15 @@ FaFa treats Markdown, front matter and local assets as the source of truth. It c
 
 ## Create a project
 
-Install Node.js 22, pnpm 11 and the repository dependencies, then initialize a project:
+With Node.js 22 or newer, install the CLI globally via npm and initialize a project:
 
 ```sh
+npm install -g @elonzh/fafa
 fafa init ./my-content
 cd my-content
 ```
 
-You can also use the bundled example:
+If you cloned the repository, you can also run the bundled example:
 
 ```sh
 pnpm fafa --project examples/getting-started articles

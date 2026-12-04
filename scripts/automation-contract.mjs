@@ -52,8 +52,8 @@ export function validateAutomationDocuments({ ci, docs, release }) {
   );
   requireCondition(
     errors,
-    !/WECHAT|APP_SECRET|VSCE_PAT|MARKETPLACE|test:integration:wechat/i.test(ciText),
-    "GitHub CI 不得读取微信/Marketplace 凭据或运行真实微信集成测试",
+    !/WECHAT|APP_SECRET|VSCE_PAT|MARKETPLACE|NPM_TOKEN|NODE_AUTH_TOKEN|test:integration:wechat/i.test(ciText),
+    "GitHub CI 不得读取微信/Marketplace/npm 凭据或运行真实微信集成测试",
   );
   const ciMatrixOs = list(record(record(record(ciJobs["vscode-package"]).strategy).matrix).os);
   requireCondition(
@@ -61,6 +61,11 @@ export function validateAutomationDocuments({ ci, docs, release }) {
     requiredCiOs.every((os) => ciMatrixOs.includes(os)) &&
       JSON.stringify(ciJobs["vscode-package"] ?? {}).includes("task vscode:verify"),
     "GitHub CI 必须在四个平台原生构建并验证 VSIX",
+  );
+  requireCondition(
+    errors,
+    JSON.stringify(ciJobs["cli-package"] ?? {}).includes("task cli:verify"),
+    "GitHub CI 必须打包并验证 npm CLI 压缩包",
   );
 
   const docsJobs = record(record(docs).jobs);
@@ -98,10 +103,21 @@ export function validateAutomationDocuments({ ci, docs, release }) {
       releaseText.includes("--draft=false"),
     "GitHub Release 必须先创建草稿、校验四平台产物与 SHA256SUMS 并在上传后公开",
   );
+  const publishNpmJob = record(releaseJobs["publish-npm"]);
+  const publishNpmText = JSON.stringify(publishNpmJob);
   requireCondition(
     errors,
-    !/WECHAT|APP_SECRET|test:integration:wechat/i.test(releaseText),
-    "GitHub Release 不得引用微信凭据或运行真实微信集成测试",
+    JSON.stringify(releaseJobs.cli ?? {}).includes("task cli:verify") &&
+      record(publishNpmJob.permissions)["id-token"] === "write" &&
+      publishNpmText.includes("npm publish") &&
+      publishNpmText.includes("--provenance") &&
+      publishNpmText.includes("--access public"),
+    "GitHub Release 必须验证 CLI npm 包并通过 OIDC Trusted Publishing 发布",
+  );
+  requireCondition(
+    errors,
+    !/WECHAT|APP_SECRET|NPM_TOKEN|NODE_AUTH_TOKEN|test:integration:wechat/i.test(releaseText),
+    "GitHub Release 不得引用微信凭据、静态 npm Token 或运行真实微信集成测试",
   );
   requireCondition(
     errors,
@@ -158,6 +174,11 @@ export async function verifyAutomation(repositoryRoot) {
   ]) {
     requireCondition(errors, !(name in tasks), `Taskfile 不得保留桌面任务 ${name}`);
   }
+  requireCondition(
+    errors,
+    list(record(tasks["cli:verify"]).deps).includes("cli:build"),
+    "CLI npm 打包验证必须先构建 workspace 依赖",
+  );
   requireCondition(
     errors,
     list(record(tasks["vscode:verify"]).deps).includes("vscode:build"),

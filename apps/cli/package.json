@@ -17,6 +17,8 @@
   "scripts": {
     "build": "tsup src/index.ts src/bin.ts --format esm --dts --clean",
     "dev": "tsx src/bin.ts",
+    "package": "pnpm build && node scripts/package.mjs",
+    "package:verify": "pnpm package && node scripts/verify-package.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

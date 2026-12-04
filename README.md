@@ -45,10 +45,36 @@ flowchart LR
 
 - macOS、Windows 或 Linux
 - Node.js 22.12 或更高版本
-- pnpm 11
+- pnpm 11（仅源码开发时需要）
 - 一个具备草稿与素材接口权限的微信公众号测试账号，用于远端能力
 
 离线 `check` 和 `render` 不需要微信账号或网络。
+
+## 安装 CLI 与 Skills
+
+### 安装生产版 CLI（npm）
+
+```sh
+npm install -g @elonzh/fafa
+fafa --version
+```
+
+不需要全局安装时，也可单次运行 `npx @elonzh/fafa --version`。
+
+### 安装 Agent Skills
+
+仓库在 `skills/` 中提供 `fafa`（通用写作/预览/导出/草稿工作流）与 `creating-fafa-themes`（主题设计与四象限视觉验收）两个 Skill。先完成上方 CLI 安装，再通过 `skills` CLI 从 GitHub 安装：
+
+```sh
+# 一次安装全部两个 Skill（全局）
+npx skills add elonzh/fafa --global
+
+# 或按需安装单个 Skill
+npx skills add elonzh/fafa --skill fafa --global
+npx skills add elonzh/fafa --skill creating-fafa-themes --global
+```
+
+也可在安装前使用 `npx skills add elonzh/fafa --list` 查看可用 Skill，或加 `-a <agent>` 指定目标 Agent（如 `codex`、`claude-code`）；不使用 `npx skills` 时，可将 `skills/fafa` 与 `skills/creating-fafa-themes` 手动复制到 `~/.agents/skills/`。
 
 ## 快速开始
 

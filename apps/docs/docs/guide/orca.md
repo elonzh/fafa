@@ -37,7 +37,7 @@ FaFa Orca 插件（`apps/orca`）复用共享应用层 `packages/application`，
 orca plugin install elonzh/orca-fafa --json
 ```
 
-独立安装版在脱离当前 monorepo 时会自动通过本机 `fafa` CLI（JSON 协议，按 `cliPath` 设置 -> `~/.local/bin/fafa` -> `PATH` 顺序发现）复用同一套共享应用层。
+独立安装版在脱离当前 monorepo 时会自动通过本机 `fafa` CLI（JSON 协议，按 `cliPath` 设置 -> `~/.local/bin/fafa` -> `PATH` 顺序发现）复用同一套共享应用层。生产环境推荐先通过 `npm install -g @elonzh/fafa` 安装 CLI。
 
 ### 本地构建、验证与开发模式加载
 

@@ -37,7 +37,7 @@ The public plugin distribution repository is [`elonzh/orca-fafa`](https://github
 orca plugin install elonzh/orca-fafa --json
 ```
 
-When installed standalone outside the monorepo, the worker automatically invokes your local `fafa` CLI via its JSON protocol (resolving the `cliPath` setting, then `~/.local/bin/fafa`, then `PATH`), reusing the exact same shared application core.
+When installed standalone outside the monorepo, the worker automatically invokes your local `fafa` CLI via its JSON protocol (resolving the `cliPath` setting, then `~/.local/bin/fafa`, then `PATH`), reusing the exact same shared application core. For production use, install the CLI via `npm install -g @elonzh/fafa`.
 
 ### Build, verify & load locally
 

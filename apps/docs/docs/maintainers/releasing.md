@@ -8,8 +8,9 @@ FaFa 的公开权威仓库位于 [GitHub `elonzh/fafa`](https://github.com/elonz
 
 1. 在 `ubuntu-24.04` 安装冻结锁文件依赖并运行完整 `pnpm check`。
 2. 在 `macos-15`、`macos-15-intel`、`ubuntu-24.04` 与 `windows-2025` 四个平台分别运行 `task vscode:verify`，执行真实 Sharp PNG 转换、MathJax、Playwright Core 与打包内容检查。
+3. 在 `ubuntu-24.04` 运行 `task cli:verify`，构建并离线验证可发布到 npm 的 `@elonzh/fafa` CLI 压缩包、内置主题与核心命令。
 
-CI 工作流不读取微信、Marketplace 或发布凭据，也不运行真实微信公众号集成测试。
+CI 工作流不读取微信、Marketplace、npm 或发布凭据，也不运行真实微信公众号集成测试。
 
 本地自动化配置检查使用：
 
@@ -24,14 +25,24 @@ task ci:verify
 标签推送触发 `.github/workflows/release.yml`：
 
 1. 运行 `pnpm check` 并校验标签严格等于 `v<package.json version>`，随后创建或复用同一标签的草稿 Release（拒绝覆盖已公开 Release）；
-2. 在四个平台 runner 上分别原生构建并验证对应 VSIX；
+2. 并行在四个平台 runner 上分别原生构建并验证对应 VSIX，同时在 `ubuntu-24.04` 上运行 `task cli:verify` 打包并离线验证 `@elonzh/fafa` npm 压缩包；
 3. 汇总全部四个平台 VSIX，运行 `node scripts/verify-release-assets.mjs` 校验齐全且无重复/冗余文件，并生成 `SHA256SUMS`；
-4. 上传全部附件到草稿 Release 后再公开并标记为 `latest`。
+4. 上传全部附件到草稿 Release 后再公开并标记为 `latest`；
+5. 在 `publish-npm` 任务中通过 npm Trusted Publishing（OIDC，`id-token: write`，不配置静态 `NPM_TOKEN`）执行 `npm publish --provenance --access public`，将同一已验证的 `@elonzh/fafa` 压缩包发布到 npm（若同版本已存在则安全跳过）。
 
-本地发行边界检查使用：
+### npm Trusted Publishing 首次配置
+
+npm Trusted Publishing 需要在 npmjs.com 上已有对应包后才能绑定 GitHub Actions 工作流：
+
+1. 首次发布 `@elonzh/fafa` 时，可在本地登录 npm 后执行 `task cli:publish` 完成首版发布；
+2. 打开 `https://www.npmjs.com/package/@elonzh/fafa/access`，在 **Trusted Publisher** 中绑定 GitHub 仓库 `elonzh/fafa` 与工作流文件 `release.yml`；
+3. 此后每次推送 `v<version>` 标签均由 `release.yml` 通过 OIDC 自动发布并附带 provenance，无需配置长期 `NPM_TOKEN` Secret。
+
+本地发行边界与 CLI 打包检查使用：
 
 ```sh
 task release:verify
+task cli:verify
 ```
 
 ## 文档站
