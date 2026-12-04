@@ -38,4 +38,4 @@ imageCaption: title-first
 source markdown -> asset pipeline -> wechat renderer -> platform draft
 ```
 
-更多说明见 [项目 README](https://cnb.cool/elonzh/fafa)。
+更多说明见 [项目 README](https://github.com/elonzh/fafa)。

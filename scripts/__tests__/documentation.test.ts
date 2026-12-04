@@ -16,6 +16,7 @@ const documentationPages = [
   "guide/markdown.md",
   "guide/obsidian.md",
   "guide/vscode.md",
+  "guide/orca.md",
   "reference/configuration.md",
   "reference/frontmatter.md",
   "reference/cli.md",
@@ -162,7 +163,7 @@ describe("documentation site", () => {
 
     const navbar = await readRepositoryFile("apps/docs/i18n/en/docusaurus-theme-classic/navbar.json");
     const sidebar = await readRepositoryFile("apps/docs/i18n/en/docusaurus-plugin-content-docs/current.json");
-    for (const label of ["Guide", "Reference", "Maintainers", "CNB"]) {
+    for (const label of ["Guide", "Reference", "Maintainers", "GitHub"]) {
       expect(`${navbar}\n${sidebar}`, `英文导航缺少 ${label}`).toContain(`"message": "${label}"`);
     }
   });
@@ -190,8 +191,8 @@ describe("documentation site", () => {
       "预检",
       "明确确认",
       "草稿箱",
-      ".cnb.yml",
-      "CNB Commit 构建附件",
+      "GitHub Actions",
+      "GitHub Pages",
       "四个平台 VSIX",
       "SHA256SUMS",
       "fafa export",
@@ -214,8 +215,8 @@ describe("documentation site", () => {
       "preflight",
       "explicit confirmation",
       "draft box",
-      ".cnb.yml",
-      "CNB Commit build attachments",
+      "GitHub Actions",
+      "GitHub Pages",
       "four platform VSIX",
       "SHA256SUMS",
       "fafa export",

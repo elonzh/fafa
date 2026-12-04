@@ -1,6 +1,8 @@
 # 发发 FaFa
 
-[![CNB main](https://cnb.cool/elonzh/fafa/-/badge/git/latest/ci/status/push?branch=main)](https://cnb.cool/elonzh/fafa)
+[![CI](https://github.com/elonzh/fafa/actions/workflows/ci.yml/badge.svg)](https://github.com/elonzh/fafa/actions/workflows/ci.yml)
+[![Documentation](https://github.com/elonzh/fafa/actions/workflows/docs.yml/badge.svg)](https://elonzh.github.io/fafa/)
+[![Release](https://github.com/elonzh/fafa/actions/workflows/release.yml/badge.svg)](https://github.com/elonzh/fafa/actions/workflows/release.yml)
 
 发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 
@@ -8,7 +10,7 @@
 
 > 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
 
-完整的安装、写作、配置和维护说明位于 [`apps/docs/docs`](./apps/docs/docs)，英文文档位于 [`apps/docs/i18n/en`](./apps/docs/i18n/en)。Docusaurus 输出由 CNB 流水线构建并作为 Commit 附件归档。
+完整的安装、写作、配置和维护说明见公开文档站 [https://elonzh.github.io/fafa/](https://elonzh.github.io/fafa/)（源码位于 [`apps/docs/docs`](./apps/docs/docs)，英文文档位于 [`apps/docs/i18n/en`](./apps/docs/i18n/en)），由 GitHub Actions 自动构建并部署至 GitHub Pages。
 
 ## 当前能力
 
@@ -20,7 +22,7 @@
 - 使用 Shiki 在构建期高亮围栏代码块，支持项目默认值和文章级 `codeTheme` 主题选择。
 - 使用 MathJax 在构建期把行内与块级 LaTeX 公式转换为静态 PNG。
 - 支持按 title、alt 或文件名生成图片图注，并允许项目默认值和文章级覆盖。
-- CLI、VS Code 扩展和 Orca 插件提供完整的简体中文与英文界面。
+- CLI、VS Code 扩展和 Orca 插件默认提供简体中文界面，并完整支持英文界面。
 - 将 Mermaid 围栏离线渲染为静态 PNG，并纳入普通素材的预览、哈希缓存和公众号上传流程。
 - 生成包含 data URL 图片的离线 HTML 预览。
 - 探测微信公众号 Token 与草稿接口能力。
@@ -438,7 +440,7 @@ task vscode:verify
 
 产物写入 `release/fafa-vscode-<version>-<platform>-<arch>.vsix`。VSIX 已包含预置主题和当前平台的 Sharp 原生素材管线；验证任务会解包产物并实际执行一次 PNG 转换。可在 VS Code 的“扩展：从 VSIX 安装…”中选择该文件。跨平台发行时必须分别在目标平台构建对应 VSIX。
 
-正式版本由 CNB 标签流水线自动创建：维护者推送与根版本严格一致的 `v<version>` 标签后，四个平台 runner 分别原生验证 VSIX，协调器生成 `SHA256SUMS`，并只在远端附件复核完整后公开 [CNB Release](https://cnb.cool/elonzh/fafa/-/releases)。流水线不自动修改版本或创建标签。
+正式版本由 GitHub Actions 标签流水线自动创建：维护者推送与根版本严格一致的 `v<version>` 标签后，四个平台 runner 分别原生验证 VSIX，校验脚本生成 `SHA256SUMS`，并只在全部附件上传完成后公开 [GitHub Release](https://github.com/elonzh/fafa/releases)。流水线不自动修改版本或创建标签。
 
 ## Codex Skills
 

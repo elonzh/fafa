@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -13,57 +12,43 @@ import { validateReleaseRepository } from "../release-contract.mjs";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 describe("repository automation", () => {
-  it("provides the complete CNB pull request and main build contract", async () => {
+  it("provides the complete GitHub Actions CI, docs, and release contract", async () => {
     await expect(verifyAutomation(repositoryRoot)).resolves.toEqual([]);
   });
 
-  it("keeps the CNB build Dockerfile in the staged root context", async () => {
-    await expect(readFile(resolve(repositoryRoot, "Dockerfile.cnb"), "utf8")).resolves.toContain(
-      "FROM node:22-bookworm",
-    );
+  it("loads valid GitHub Actions workflows for CI, docs, and release", async () => {
+    const { ci, docs, release } = await loadAutomationDocuments(repositoryRoot);
+    expect(ci.name).toBe("CI");
+    expect(docs.name).toBe("Documentation");
+    expect(release.name).toBe("Release");
   });
 
-  it("lets CNB include the Dockerfile instead of filtering it as an extra context file", async () => {
-    const { cnb } = await loadAutomationDocuments(repositoryRoot);
-    expect(cnb.main.pull_request[0].docker.build).toEqual({ dockerfile: "Dockerfile.cnb" });
-    expect(cnb.main.push[0].docker.build).toEqual({ dockerfile: "Dockerfile.cnb" });
-  });
-
-  it("rejects incomplete runners, unsafe integration and partial releases", () => {
+  it("rejects incomplete matrices, unsafe integration tests, and unguarded releases", () => {
     const errors = validateAutomationDocuments({
-      main: {
-        pull_request: [
-          {
-            name: "unsafe-pr",
-            runner: { tags: "cnb:arch:arm64:v8" },
-            docker: { image: "node:20" },
-            imports: ["https://cnb.cool/elonzh/secrets/-/blob/main/wechat.yml"],
-            stages: [{ name: "unsafe", script: "pnpm test:integration:wechat" }],
+      ci: {
+        on: {},
+        jobs: {
+          quality: {
+            steps: [{ run: "pnpm test:integration:wechat" }],
           },
-        ],
-        push: [],
+        },
       },
-      $: {
-        tag_push: [
-          {
-            stages: [{ name: "publish-partial-release", type: "git:release" }],
-          },
-        ],
-      },
+      docs: { jobs: {} },
+      release: { on: {}, jobs: {} },
     });
 
     expect(errors).toEqual(
       expect.arrayContaining([
-        "CNB PR 流水线必须使用 Linux amd64 runner",
-        "CNB 流水线必须使用 Node.js 22 镜像",
-        "CNB PR 流水线不得导入密钥或运行真实微信集成测试",
-        "CNB main 推送必须运行完整质量门禁",
-        "CNB main 推送必须构建并验证 Linux VSIX",
-        "CNB main 推送必须上传 VSIX 与文档构建附件",
-        "CNB tag 推送必须配置四个平台构建流水线与一个发布协调器",
-        "CNB tag 推送必须在目标系统分别构建并验证四个平台 VSIX",
-        "CNB 发布协调器必须等待四个平台并校验完整发行物",
-        "CNB 发布协调器必须先创建草稿并在附件复核后公开 Release",
+        "GitHub CI 必须检查 Pull Request",
+        "GitHub CI 必须检查 main 推送",
+        "GitHub CI 质量门禁必须安装冻结锁文件并运行完整 pnpm check",
+        "GitHub CI 必须固定 Node.js 22 与 pnpm 11",
+        "GitHub CI 不得读取微信/Marketplace 凭据或运行真实微信集成测试",
+        "GitHub CI 必须在四个平台原生构建并验证 VSIX",
+        "GitHub 文档工作流必须校验文档并部署到 GitHub Pages",
+        "GitHub Release 工作流必须由 v* 标签触发",
+        "GitHub Release 必须构建全部四个平台 VSIX",
+        "GitHub Release 必须先创建草稿、校验四平台产物与 SHA256SUMS 并在上传后公开",
       ]),
     );
   });

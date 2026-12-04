@@ -14,14 +14,14 @@ fafa --version
 
 ## VS Code 扩展
 
-CNB `main` 流水线会构建并实际验证 `linux-x64` VSIX，并把它保存为 Commit 开发附件；其他平台也可以在对应系统上从源码构建：
+GitHub Actions 会在四个平台上分别构建并原生验证 VSIX：
 
 - `darwin-arm64`
 - `darwin-x64`
 - `win32-x64`
 - `linux-x64`
 
-在 VS Code 中运行“Extensions: Install from VSIX...”，选择构建得到的文件。正式版本的权威下载源是 [CNB Releases](https://cnb.cool/elonzh/fafa/-/releases)；标签流水线成功后会同时提供四个平台 VSIX 与 `SHA256SUMS`。不要把 `main` Commit 附件当作正式版本。
+在 VS Code 中运行“Extensions: Install from VSIX...”，选择对应平台的安装包。正式版本的权威下载源是 [GitHub Releases](https://github.com/elonzh/fafa/releases)；标签流水线成功后会同时提供四个平台 VSIX 与 `SHA256SUMS`。
 
 从源码构建当前平台扩展：
 

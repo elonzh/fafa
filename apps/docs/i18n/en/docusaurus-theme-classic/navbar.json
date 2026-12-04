@@ -19,8 +19,8 @@
     "message": "Maintainers",
     "description": "Navbar item with label 维护"
   },
-  "item.label.CNB": {
-    "message": "CNB",
-    "description": "Navbar item with label CNB"
+  "item.label.GitHub": {
+    "message": "GitHub",
+    "description": "Navbar item with label GitHub"
   }
 }

@@ -21,7 +21,7 @@
 - 新建、修改或评审文章主题必须使用仓库的 `creating-fafa-themes` Skill 工作流，并实际检查标准样稿和可用真实文章的日间/夜间、390px/760px 最终 PNG。修改 `base.css` 时必须重新渲染并查看全部内置主题的四象限截图。夜间截图只把外层画布与控件切换为深色，带内边距的内容容器保持浅色，不得覆盖文章颜色或反色静态图片；CSS 校验、单元测试、HTML 输出或文件尺寸不能替代视觉验收，浏览器不可用时必须把视觉验证标记为未完成。
 - 代码高亮必须在共享渲染层使用 Shiki 构建，所选主题写入项目默认值或文章 `codeTheme` front matter；不得由各入口分别高亮。
 - 共享 Shiki 高亮器必须使用 Oniguruma/WASM 正则引擎，不得改用依赖 ES2024 `RegExp v` 标志的 JavaScript 引擎；VS Code 扩展宿主会与其他扩展共享可能被兼容层修改的正则全局状态。
-- 软件界面完整支持 `zh-CN` 与 `en`。语言规范化与插值复用 `packages/i18n`；各入口的翻译资源由对应入口维护。协议命令、状态、配置键、主题 ID 和 front matter 字段不得翻译。
+- 软件界面默认使用简体中文（`zh-CN`），并完整支持英文（`en`）。语言规范化与插值复用 `packages/i18n`；各入口的翻译资源由对应入口维护。协议命令、状态、配置键、主题 ID 和 front matter 字段不得翻译。
 - VS Code 的扩展清单与运行时 Webview/通知必须同时本地化；界面语言不得写入项目配置或文章 front matter。
 - Mermaid 围栏代码必须在构建阶段转换为静态图片并进入现有素材哈希与上传流程；SVG 栅格化前必须把 CSS 变量与 `color-mix()` 实体化为静态颜色，最终微信公众号 HTML 不得依赖 Mermaid 运行时脚本或内嵌 SVG。
 - 行内与块级 LaTeX 公式必须在共享渲染层使用受限 MathJax 组件转换为静态 PNG，并进入现有素材哈希与上传流程；不得加载运行时扩展、外部链接或在最终微信公众号 HTML 中保留 MathJax 脚本、字体、LaTeX 源码和内嵌 SVG。
@@ -34,12 +34,10 @@
 - VS Code 从浏览器缺失错误进入安装或配置恢复流程后，恢复成功必须返回明确的重试状态，不得继续报告旧的缺失错误；恢复动作自身失败时必须传播真实失败。
 - `apps/docs` 是唯一公开文档源并且必须完全使用 Docusaurus 构建；不得重新引入 VitePress、并行维护第二套站点配置或把内部工程记录纳入站点内容。文档 workspace 不得声明 `type: module`，否则 Docusaurus 生成的 CommonJS registry 无法完成服务端构建。`docs/adr`、`docs/discovery`、`docs/implementation` 与 `docs/superpowers` 只保存内部记录，不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
 - 文档站容器镜像必须使用多阶段构建，运行阶段只包含 Docusaurus 静态输出和 Nginx 配置，并以非 root 用户监听 `8080`；镜像必须声明 `/healthz` 健康检查，Podman 构建必须使用能保留该检查的 Docker 镜像格式，交付前实际构建、运行并验证中英文页面与无扩展名路由。
-- `https://cnb.cool/elonzh/fafa` 是权威代码托管地址，根目录 `.cnb.yml` 是唯一远端流水线配置；不得重新引入 GitHub Actions、Dependabot、Release Please 或双平台镜像流水线。CNB 流水线固定 Node.js 22、pnpm 11 和明确的 runner 架构。
-- CNB 构建环境 Dockerfile 固定放在仓库根目录 `Dockerfile.cnb`，并只通过 `docker.build.dockerfile` 引用；平台会自动把 Dockerfile 纳入构建上下文，不得再把它写入用于额外依赖的 `by` 或 `versionBy`，否则远端缓存未命中时可能无法组装构建上下文。
-- CNB Pull Request 流水线必须安装冻结锁文件依赖并运行完整 `pnpm check`；不得导入密钥仓库、读取发布、Marketplace 或微信凭据，也不得运行真实微信集成测试。`main` 推送必须先通过相同门禁，才能构建开发制品。
-- CNB SaaS runner 只允许构建并实际验证 `linux-x64` 开发版 VSIX；正式 Release 必须在目标系统分别验证 `darwin-arm64`、`darwin-x64`、`linux-x64`、`win32-x64`。组织自托管 runner 固定使用 `fafa:darwin-arm64`、`fafa:darwin-x64`、`fafa:win32-x64` 标签；标签与实际系统、架构不一致时必须失败。
-- 项目不自动修改版本、维护 `CHANGELOG.md` 或创建标签。维护者推送严格等于根版本的 `v<version>` 标签后，CNB `tag_push` 自动汇总四个平台 VSIX 并生成 `SHA256SUMS`；所有文件齐全后才可创建草稿，附件上传并经远端复核前不得公开 Release。发行说明由流水线临时生成，不提交到仓库。
-- CNB 自动发行使用流水线临时 `CNB_TOKEN` 调用官方 OpenAPI：令牌不得写入日志或文件，预签名上传地址必须使用 HTTPS，确认地址必须与 `CNB_API_ENDPOINT` 同源。重复执行只能复用同一标签、同一提交的草稿；不得覆盖已公开 Release 或指向其他提交的草稿。
+- `https://github.com/elonzh/fafa` 是公开的权威代码托管地址，`.github/workflows/` 是唯一远端流水线配置；不得保留 CNB 专属配置（`.cnb.yml`、`Dockerfile.cnb`）或双平台镜像流水线。GitHub Actions 固定 Node.js 22 与 pnpm 11。
+- GitHub CI（`.github/workflows/ci.yml`）必须在 Pull Request 与 `main` 推送安装冻结锁文件依赖并运行完整 `pnpm check`，并在 `macos-15`、`macos-15-intel`、`ubuntu-24.04`、`windows-2025` 四个平台原生验证 VSIX；不得读取发布、Marketplace 或微信凭据，也不得运行真实微信集成测试。
+- GitHub 文档工作流（`.github/workflows/docs.yml`）使用 `FAFA_DOCS_BASE=/fafa/` 构建并验证 Docusaurus 静态站点，非 PR 运行自动部署至 GitHub Pages（`https://elonzh.github.io/fafa/`）。
+- 项目不自动修改版本、维护 `CHANGELOG.md` 或引入 Release Please。维护者推送严格等于根版本的 `v<version>` 标签后，GitHub Release 工作流（`.github/workflows/release.yml`）先运行质量门禁并创建或复用同一标签的草稿 Release（不得覆盖已公开 Release），在四个平台分别原生构建验证 VSIX 并生成 `SHA256SUMS`，全部附件齐备并上传后才公开 Release。
 - 修改现有文件时保留用户无关改动，不执行破坏性 Git 操作，不提交生成的 `out/`、`release/`、`.fafa/` 或缓存目录。
 
 ## 开发与验证

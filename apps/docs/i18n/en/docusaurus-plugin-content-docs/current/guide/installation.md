@@ -14,14 +14,14 @@ fafa --version
 
 ## VS Code extension
 
-The CNB `main` pipeline builds and executes the native verification for the `linux-x64` VSIX and stores it as a development Commit attachment. You can also build other targets from source on their matching operating systems:
+GitHub Actions builds and natively verifies VSIX packages across all four platforms:
 
 - `darwin-arm64`
 - `darwin-x64`
 - `win32-x64`
 - `linux-x64`
 
-Install the resulting file through “Extensions: Install from VSIX...”. [CNB Releases](https://cnb.cool/elonzh/fafa/-/releases) is the authoritative channel for formal versions. A successful tag pipeline publishes all four platform VSIX files plus `SHA256SUMS`; do not treat a `main` Commit attachment as a formal version.
+Install the resulting file through “Extensions: Install from VSIX...”. [GitHub Releases](https://github.com/elonzh/fafa/releases) is the authoritative channel for formal versions. A successful tag pipeline publishes all four platform VSIX files plus `SHA256SUMS`.
 
 Build the current-platform extension from source:
 

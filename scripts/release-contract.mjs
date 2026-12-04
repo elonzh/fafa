@@ -3,10 +3,6 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { expectedReleaseAssets } from "./release-assets.mjs";
 
-function record(value) {
-  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-}
-
 function list(value) {
   return Array.isArray(value) ? value : [];
 }
@@ -60,24 +56,19 @@ export async function validateReleaseRepository(repositoryRoot) {
   }
   requireCondition(errors, releaseAssets.length === 4, "正式发行物必须恰好包含四个平台 VSIX");
 
-  const cnb = parse(await readFile(join(repositoryRoot, ".cnb.yml"), "utf8"), { merge: true });
-  const automationText = JSON.stringify(cnb);
-  const fallback = record(record(cnb).$);
-  const tagPush = list(fallback.tag_push);
+  const releaseWorkflow = parse(
+    await readFile(join(repositoryRoot, ".github/workflows/release.yml"), "utf8"),
+  );
+  const releaseText = JSON.stringify(releaseWorkflow);
   requireCondition(
     errors,
-    tagPush.length === 5 &&
-      automationText.includes("cnb-release.mjs create-draft") &&
-      automationText.includes("cnb-release.mjs upload-release") &&
-      automationText.includes("cnb-release.mjs publish"),
-    "CNB Release 必须由五条标签流水线执行草稿、附件与公开门禁",
+    releaseText.includes("verify-release-assets.mjs") &&
+      releaseText.includes("--draft") &&
+      releaseText.includes("gh release upload") &&
+      releaseText.includes("--draft=false"),
+    "GitHub Release 必须执行草稿创建、四平台附件校验上传与公开门禁",
   );
-  requireCondition(
-    errors,
-    !automationText.includes('"type":"git:release"'),
-    "CNB 内置 git:release 无法提供附件前草稿门禁，不得用于正式发行",
-  );
-  requireCondition(errors, !/WECHAT|APP_SECRET/i.test(automationText), "CNB 构建不得引用微信凭据");
+  requireCondition(errors, !/WECHAT|APP_SECRET/i.test(releaseText), "GitHub Release 不得引用微信凭据");
 
   const formatterConfig = await readJson(".oxfmtrc.json");
   requireCondition(
@@ -86,7 +77,7 @@ export async function validateReleaseRepository(repositoryRoot) {
     "没有自动生成 CHANGELOG 时不得排除其格式检查",
   );
   for (const path of [".release-please-manifest.json", "release-please-config.json"]) {
-    requireCondition(errors, !(await pathExists(join(repositoryRoot, path))), `CNB 迁移后不得保留 ${path}`);
+    requireCondition(errors, !(await pathExists(join(repositoryRoot, path))), `仓库不得保留 ${path}`);
   }
 
   const cliProgramSource = await readFile(join(repositoryRoot, "apps/cli/src/program.ts"), "utf8");
