@@ -13,17 +13,11 @@ export default defineConfig([
     clean: true,
     sourcemap: false,
     dts: false,
-    external: [
-      "orca",
-      "orca/worker",
-      "@fafa/application",
-      "@fafa/config",
-      "@fafa/domain",
-      "@fafa/exporter",
-      "@fafa/i18n",
-      "@fafa/renderer-wechat",
-      "@fafa/wechat-adapter",
-    ],
+    external: ["orca", "orca/worker"],
+    noExternal: ["@fafa/i18n", "@fafa/domain", "yaml"],
+    banner: {
+      js: 'import { createRequire as __fafaCreateRequire } from "node:module"; const require = __fafaCreateRequire(import.meta.url);',
+    },
   },
   {
     entry: {

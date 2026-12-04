@@ -90,5 +90,7 @@ describe("Orca plugin manifest contract", () => {
     const commandIds: string[] = manifest.contributes.commands.map((command: { id: string }) => command.id);
     expect(commandIds.some((id) => /publish/i.test(id))).toBe(false);
     await expect(access(join(pluginRoot, manifest.icon))).resolves.toBeUndefined();
+    await expect(access(join(pluginRoot, manifest.cover.path))).resolves.toBeUndefined();
+    expect(manifest.license).toBe("MIT");
   });
 });

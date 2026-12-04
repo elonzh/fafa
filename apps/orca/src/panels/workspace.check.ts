@@ -69,6 +69,7 @@ const sampleState: OrcaWorkspaceState = {
     source: "managed",
   },
   settings: {
+    cliPath: "",
     home: "/tmp/.fafa",
     browserPath: "",
     operationLimit: 50,

@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm } from "node:fs/promises";
+import { isBuiltin } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -8,6 +9,16 @@ const execFileAsync = promisify(execFile);
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pluginRoot = join(appRoot, "plugin");
 const testStageRoot = join(appRoot, ".orca", "test-stage");
+
+const workerSource = await readFile(join(pluginRoot, "dist", "worker.mjs"), "utf8");
+const externalImports = [...workerSource.matchAll(/^\s*import\s+[^"']*from\s*["']([^"']+)["']/gm)]
+  .map((match) => match[1])
+  .filter((specifier) => specifier && !isBuiltin(specifier) && !specifier.startsWith("."));
+if (externalImports.length > 0) {
+  throw new Error(
+    `Worker bundle must stay self-contained without non-builtin static imports: ${externalImports.join(", ")}`,
+  );
+}
 
 async function runOrca(args) {
   const { stdout, stderr } = await execFileAsync("orca", args, {

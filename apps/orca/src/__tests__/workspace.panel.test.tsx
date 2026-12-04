@@ -55,6 +55,7 @@ function buildState(): OrcaWorkspaceState {
     },
     browser: { available: true, source: "managed" },
     settings: {
+      cliPath: "",
       home: "/tmp/.fafa",
       browserPath: "",
       operationLimit: 50,

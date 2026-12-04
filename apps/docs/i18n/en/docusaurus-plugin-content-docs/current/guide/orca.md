@@ -27,7 +27,19 @@ Night diagnostic mode only darkens the outer canvas and panel controls while kee
 
 Just like the CLI and VS Code extension, the Orca plugin only delivers to the WeChat Official Account draft box and provides no publish command. Real draft writes require a side-effect-free preflight first, followed by explicit user confirmation; if source content or assets change after preflight, the worker rejects the stale build hash (`STALE_BUILD`).
 
-## Build, verify & load locally
+## Install & load
+
+### Install from GitHub / Orca Marketplace
+
+The public plugin distribution repository is [`elonzh/orca-fafa`](https://github.com/elonzh/orca-fafa) (tagged with the `orca-plugin` topic for Orca's plugin directory):
+
+```sh
+orca plugin install elonzh/orca-fafa --json
+```
+
+When installed standalone outside the monorepo, the worker automatically invokes your local `fafa` CLI via its JSON protocol (resolving the `cliPath` setting, then `~/.local/bin/fafa`, then `PATH`), reusing the exact same shared application core.
+
+### Build, verify & load locally
 
 From the repository root:
 
@@ -36,13 +48,13 @@ task orca:build
 task orca:verify
 ```
 
-`task orca:verify` builds the workspace dependencies and runs `orca plugin validate`, `orca plugin test`, and `orca plugin check`.
+`task orca:verify` builds workspace dependencies, verifies `plugin/dist/worker.mjs` has no non-builtin static imports, and runs `orca plugin validate`, `orca plugin inspect`, `orca plugin check`, and `orca plugin test`.
 
-To load the plugin into a local Orca desktop instance:
+To load the local dev build into Orca:
 
 ```sh
 orca plugin inspect apps/orca/plugin --json
 orca plugin dev load apps/orca/plugin --json
 ```
 
-On first load, Orca prints the granted capabilities and approval fingerprint; re-run with `--approve <fingerprint>` after reviewing the requested access.
+On first load, Orca prints the granted capabilities and approval fingerprint; re-run with `--approve <fingerprint>` after reviewing the requested access. To stage a standalone Marketplace release directory, run `task orca:stage`.

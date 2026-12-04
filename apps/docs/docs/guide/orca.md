@@ -27,7 +27,19 @@ FaFa Orca 插件（`apps/orca`）复用共享应用层 `packages/application`，
 
 与 CLI 和 VS Code 扩展一致，Orca 插件的远端终点始终只是微信公众号草稿箱，不提供任何正式发布命令。推送真实草稿前必须先执行无副作用预检（`Preflight Draft`），并在确认卡片中核对账号、动作、素材上传数与构建哈希后显式确认；若源文稿或素材在预检后发生变化，Worker 会以 `STALE_BUILD` 拒绝写入。
 
-## 本地构建、验证与加载
+## 安装与加载
+
+### 从 GitHub / Orca Marketplace 安装
+
+公开插件仓库为 [`elonzh/orca-fafa`](https://github.com/elonzh/orca-fafa)（已配置 `orca-plugin` topic 以供 Orca 插件目录索引）：
+
+```sh
+orca plugin install elonzh/orca-fafa --json
+```
+
+独立安装版在脱离当前 monorepo 时会自动通过本机 `fafa` CLI（JSON 协议，按 `cliPath` 设置 -> `~/.local/bin/fafa` -> `PATH` 顺序发现）复用同一套共享应用层。
+
+### 本地构建、验证与开发模式加载
 
 在仓库根目录执行：
 
@@ -36,13 +48,13 @@ task orca:build
 task orca:verify
 ```
 
-`task orca:verify` 会依次构建插件并运行 `orca plugin validate`、`orca plugin test` 与 `orca plugin check`。
+`task orca:verify` 会依次构建插件、校验 `plugin/dist/worker.mjs` 无外部静态依赖，并运行 `orca plugin validate`、`orca plugin inspect`、`orca plugin check` 与 `orca plugin test`。
 
-如需加载到本机 Orca 桌面端：
+如需加载本地开发版到本机 Orca 桌面端：
 
 ```sh
 orca plugin inspect apps/orca/plugin --json
 orca plugin dev load apps/orca/plugin --json
 ```
 
-首次加载时 Orca 会列出完整权限摘要与审批指纹；确认权限后按提示附带 `--approve <fingerprint>` 即可启用。
+首次加载时 Orca 会列出完整权限摘要与审批指纹；确认权限后按提示附带 `--approve <fingerprint>` 即可启用。如需导出独立的 Marketplace 发布目录，可执行 `task orca:stage`。

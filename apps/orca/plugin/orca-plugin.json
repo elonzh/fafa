@@ -6,11 +6,16 @@
   "description": "Local-first Markdown publishing toolbox for WeChat Official Account drafts: preview, check, export, and push drafts directly from Orca.",
   "author": {
     "name": "elonzh",
-    "url": "https://cnb.cool/elonzh/fafa"
+    "url": "https://github.com/elonzh"
   },
-  "repository": "https://cnb.cool/elonzh/fafa",
+  "license": "MIT",
+  "repository": "https://github.com/elonzh/orca-fafa",
   "homepage": "https://cnb.cool/elonzh/fafa",
   "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "FaFa Orca plugin showing Markdown article sidebar, WeChat 390px layout preview, and draft preflight confirmation"
+  },
   "engines": {
     "orca": ">=1.4.274"
   },
@@ -114,6 +119,14 @@
       }
     ],
     "settings": [
+      {
+        "key": "cliPath",
+        "title": "FaFa CLI Executable Path",
+        "description": "Optional path to the fafa CLI binary when installed outside the monorepo (auto-detects fafa in PATH and ~/.local/bin/fafa).",
+        "type": "string",
+        "default": "",
+        "placeholder": "~/.local/bin/fafa"
+      },
       {
         "key": "home",
         "title": "FaFa Home Directory",

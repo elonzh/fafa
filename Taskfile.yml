@@ -79,6 +79,13 @@ tasks:
     cmds:
       - orca plugin dev watch apps/orca/plugin --check --json
 
+  orca:stage:
+    desc: 生成可发布到 GitHub / Orca Marketplace 的独立插件目录（out/orca-plugin）
+    deps:
+      - orca:build
+    cmds:
+      - node apps/orca/scripts/stage-release.mjs
+
   prek:install:
     desc: 安装 pre-commit 与 commit-msg Git 钩子
     cmds:

@@ -67,6 +67,7 @@ export interface OrcaBrowserStatusSummary {
 }
 
 export interface OrcaPluginSettingsSummary {
+  cliPath: string;
   home: string;
   browserPath: string;
   operationLimit: number;
