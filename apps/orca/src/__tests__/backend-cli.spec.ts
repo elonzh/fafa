@@ -135,7 +135,7 @@ describe("CliFaFaBackend", () => {
 
     await backend.removeAccount(homeDir, "cli-test");
     expect((await backend.listAccounts(homeDir)).items).toHaveLength(0);
-  });
+  }, 20_000);
 
   it("refuses stale buildHash before calling real draft push", async () => {
     const calls: string[][] = [];

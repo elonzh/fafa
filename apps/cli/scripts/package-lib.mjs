@@ -127,6 +127,7 @@ export function createCliPublishManifest(version, dependencies) {
     },
     publishConfig: {
       access: "public",
+      registry: "https://registry.npmjs.org/",
     },
     dependencies,
   };
