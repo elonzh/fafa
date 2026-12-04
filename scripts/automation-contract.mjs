@@ -95,6 +95,18 @@ export function validateAutomationDocuments({ ci, docs, release }) {
     requiredVscodeTargets.every((target) => releaseMatrix.has(target)),
     "GitHub Release 必须构建全部四个平台 VSIX",
   );
+  const publishReleaseSteps = list(record(releaseJobs["publish-release"]).steps);
+  const downloadReleaseStep = publishReleaseSteps.find((step) =>
+    String(record(step).uses ?? "").startsWith("actions/download-artifact@"),
+  );
+  const downloadReleaseWith = record(record(downloadReleaseStep).with);
+  requireCondition(
+    errors,
+    downloadReleaseWith.pattern === "release-*" &&
+      downloadReleaseWith.path === "release-assets" &&
+      downloadReleaseWith["merge-multiple"] === true,
+    "GitHub Release 下载四平台 VSIX 时必须把 pattern/path/merge-multiple 写在 with 下",
+  );
   requireCondition(
     errors,
     releaseText.includes("verify-release-assets.mjs") &&

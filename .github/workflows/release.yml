@@ -148,9 +148,10 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.tag }}
       - uses: actions/download-artifact@v4
-        pattern: release-*
-        path: release-assets
-        merge-multiple: true
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
       - name: Verify asset set and generate SHA256SUMS
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
