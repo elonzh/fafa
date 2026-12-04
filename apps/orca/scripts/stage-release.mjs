@@ -30,7 +30,11 @@ if (externalImports.length > 0) {
 
 await rm(outDir, { recursive: true, force: true });
 await mkdir(outDir, { recursive: true });
-await cp(pluginRoot, outDir, { recursive: true, force: true });
+await cp(pluginRoot, outDir, {
+  recursive: true,
+  force: true,
+  filter: (source) => !source.split(/[\\/]/).includes(".orca"),
+});
 
 const marketplaceReadme = `# FaFa for Orca
 

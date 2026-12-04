@@ -2,7 +2,8 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { FaFaError, type FaFaErrorCode, hasErrors } from "@fafa/domain";
 import type { SupportedLocale } from "@fafa/i18n";
@@ -270,6 +271,25 @@ interface CliEnvelope<T = Record<string, unknown>> {
   };
 }
 
+function augmentedPath(currentPath: string | undefined): string {
+  const existing = (currentPath ?? "").split(delimiter).filter(Boolean);
+  const extras =
+    process.platform === "win32"
+      ? [join(homedir(), ".local", "bin")]
+      : [join(homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
+  for (const dir of extras) {
+    if (!existing.includes(dir)) existing.push(dir);
+  }
+  return existing.join(delimiter);
+}
+
+function isSignedElectronHost(): boolean {
+  return (
+    Boolean((process.versions as Record<string, string | undefined>).electron) ||
+    process.execPath.includes("Orca.app")
+  );
+}
+
 export class CliFaFaBackend implements FaFaBackend {
   readonly mode = "cli" as const;
   private readonly runner: CliRunner;
@@ -286,17 +306,28 @@ export class CliFaFaBackend implements FaFaBackend {
     return defaultHomeDir();
   }
 
-  private async resolveExecutable(): Promise<string> {
+  private async resolveInvocation(): Promise<{ executable: string; prefixArgs: string[] }> {
     const configured = this.cliPathInput.trim();
-    if (configured) return configured;
+    if (configured) return { executable: configured, prefixArgs: [] };
 
     const homeBin = join(homedir(), ".local", "bin", process.platform === "win32" ? "fafa.cmd" : "fafa");
     try {
       await access(homeBin);
-      return homeBin;
+      return { executable: homeBin, prefixArgs: [] };
     } catch {
-      return process.platform === "win32" ? "fafa.cmd" : "fafa";
+      // Fall through to monorepo sibling CLI or PATH lookup.
     }
+
+    try {
+      const workerDir = dirname(fileURLToPath(import.meta.url));
+      const monorepoCli = resolve(workerDir, "../../../cli/dist/bin.js");
+      await access(monorepoCli);
+      return { executable: "node", prefixArgs: [monorepoCli] };
+    } catch {
+      // Not inside monorepo; fall back to PATH lookup.
+    }
+
+    return { executable: process.platform === "win32" ? "fafa.cmd" : "fafa", prefixArgs: [] };
   }
 
   private async runJson<T>(
@@ -309,10 +340,11 @@ export class CliFaFaBackend implements FaFaBackend {
       allowFailure?: boolean;
     } = {},
   ): Promise<CliEnvelope<T>> {
-    const executable = await this.resolveExecutable();
-    const fullArgs = ["--json", ...(options.home ? ["--home", options.home] : []), ...args];
+    const { executable, prefixArgs } = await this.resolveInvocation();
+    const fullArgs = [...prefixArgs, "--json", ...(options.home ? ["--home", options.home] : []), ...args];
     const env: NodeJS.ProcessEnv = {
       ...process.env,
+      PATH: augmentedPath(process.env.PATH),
       ...(options.home ? { FAFA_HOME: options.home } : {}),
       ...(options.locale ? { FAFA_LANGUAGE: options.locale } : {}),
       ...options.extraEnv,
@@ -877,6 +909,7 @@ export interface ApplicationBackendOverrides {
 let cachedApplicationModulesPromise: Promise<ApplicationModules | null> | undefined;
 
 export async function tryLoadApplicationModules(): Promise<ApplicationModules | null> {
+  if (isSignedElectronHost()) return null;
   if (!cachedApplicationModulesPromise) {
     cachedApplicationModulesPromise = (async () => {
       try {
