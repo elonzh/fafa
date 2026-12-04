@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-fafa-appearance="day">
+<html lang="zh-CN" data-fafa-appearance="day">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>FaFa Preview</title>
+    <title>发发微信排版预览</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -240,44 +240,44 @@
       <header class="toolbar">
         <div class="toolbar-row">
           <div class="title-group">
-            <span id="preview-title" class="title">FaFa Preview</span>
+            <span id="preview-title" class="title">微信排版预览</span>
             <span id="preview-hash" class="hash" hidden></span>
           </div>
           <div class="controls">
-            <div class="segmented" role="group" aria-label="Viewport width">
-              <button type="button" data-device-option="desktop" aria-pressed="true">760px</button>
-              <button type="button" data-device-option="mobile" aria-pressed="false">390px</button>
+            <div class="segmented" role="group" aria-label="预览宽度">
+              <button type="button" data-device-option="desktop" aria-pressed="true">桌面 (760px)</button>
+              <button type="button" data-device-option="mobile" aria-pressed="false">手机 (390px)</button>
             </div>
-            <div class="segmented" role="group" aria-label="Outer appearance">
-              <button type="button" data-appearance-option="day" aria-pressed="true">Day</button>
-              <button type="button" data-appearance-option="night" aria-pressed="false">Night</button>
+            <div class="segmented" role="group" aria-label="外层阅读画布">
+              <button type="button" data-appearance-option="day" aria-pressed="true">日间</button>
+              <button type="button" data-appearance-option="night" aria-pressed="false">夜间</button>
             </div>
-            <button id="btn-refresh" type="button">Refresh</button>
+            <button id="btn-refresh" type="button">刷新</button>
           </div>
         </div>
         <div class="toolbar-row">
           <div class="controls">
             <label class="field">
-              <span id="label-theme">Theme</span>
+              <span id="label-theme">文章主题</span>
               <select id="select-theme"></select>
             </label>
             <label class="field">
-              <span id="label-code-theme">Code</span>
+              <span id="label-code-theme">代码高亮</span>
               <select id="select-code-theme"></select>
             </label>
             <label class="field">
-              <span id="label-caption">Caption</span>
+              <span id="label-caption">图片图注</span>
               <select id="select-caption"></select>
             </label>
           </div>
           <div class="controls">
-            <select id="select-export-format" aria-label="Export format">
+            <select id="select-export-format" aria-label="导出格式">
               <option value="html">HTML</option>
               <option value="pdf">PDF</option>
               <option value="png">PNG</option>
             </select>
-            <button id="btn-export" type="button">Export</button>
-            <button id="btn-plan-draft" type="button" class="primary">Preflight Draft</button>
+            <button id="btn-export" type="button">导出</button>
+            <button id="btn-plan-draft" type="button" class="primary">预检草稿</button>
           </div>
         </div>
         <div id="status-note" class="status-note"></div>

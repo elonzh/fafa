@@ -36,39 +36,38 @@ await cp(pluginRoot, outDir, {
   filter: (source) => !source.split(/[\\/]/).includes(".orca"),
 });
 
-const marketplaceReadme = `# FaFa for Orca
+const marketplaceReadme = `# 发发 FaFa for Orca
 
-Local-first Markdown publishing toolbox for WeChat Official Account drafts inside [Orca](https://www.onorca.dev).
+本地优先的微信公众号 Markdown 草稿发布工具箱 [Orca](https://www.onorca.dev) 插件。默认简体中文界面，并完整支持英文。
 
-## Features
+## 主要能力
 
-- **Workspace Discovery**: Automatically detects local Orca workspaces containing \`fafa.config.yaml\`.
-- **Articles Sidebar**: Filter articles, open source Markdown in Orca's editor, run offline validation diagnostics, and switch workspace defaults or article front matter overrides (\`theme\`, custom CSS, \`codeTheme\`, \`imageCaption\`).
-- **Offline WeChat Preview Panel**: Toggle between 760px desktop and 390px mobile widths and day/night outer reading canvas without modifying source content or inverting media.
-- **Document Export**: Export HTML, PDF, and PNG using FaFa's shared export pipeline, with one-click managed Chromium browser installation when missing.
-- **Draft-Box Safety**: Strictly delivers to the WeChat Official Account draft box only—never publishes directly—requiring side-effect-free preflight and explicit confirmation with build-hash verification.
-- **Accounts & History**: Manage WeChat Official Account credentials, probe draft API capabilities, and inspect recent operations.
-- **Bilingual UI**: Full \`zh-CN\` and \`en\` localization following Orca's interface language.
+- **工作区内容库发现**：自动识别 Orca 本地工作区根目录中的 \`fafa.config.yaml\`，支持一键初始化内容库。
+- **文章侧边栏**：筛选文章、在 Orca 编辑器中打开源文稿、执行离线校验诊断，并切换工作区默认排版或单篇 front matter 覆盖（\`theme\`、自定义 CSS、\`codeTheme\`、\`imageCaption\`）。
+- **离线微信排版预览**：支持桌面（760px）/ 手机（390px）宽度与日间/夜间外层阅读画布切换，不修改源文稿，也不覆盖文章配色或反色图片、Mermaid 与 LaTeX 静态图。
+- **多格式导出**：复用共享导出管线生成 HTML、PDF 与 PNG，缺失 Chromium 运行时时支持一键安装恢复。
+- **草稿箱安全边界**：仅写入微信公众号草稿箱，绝不执行正式发布；写入前必须完成无副作用预检并核对构建哈希后显式确认。
+- **账号与操作历史**：管理公众号账号、探测草稿接口能力并查看本地操作记录。
 
-## Requirements
+## 运行前提
 
-When installed standalone from GitHub or Orca Marketplace, this plugin runs FaFa through your local \`fafa\` CLI (auto-detected from \`PATH\` or \`~/.local/bin/fafa\`, or configured via **Settings -> Plugins -> FaFa -> FaFa CLI Executable Path**).
+从 GitHub 或 Orca Marketplace 独立安装时，插件通过本机 \`fafa\` CLI 的 JSON 协议复用核心能力（自动依次查找 **设置 -> 插件 -> 发发 FaFa -> FaFa CLI 可执行文件路径**、\`~/.local/bin/fafa\` 与 \`PATH\`）。
 
-Install the FaFa CLI from the main repository: <https://cnb.cool/elonzh/fafa>
+请从主仓库安装 FaFa CLI：<https://github.com/elonzh/fafa>
 
-## Install in Orca
+## 在 Orca 中安装
 
 \`\`\`sh
 orca plugin install elonzh/orca-fafa --json
 \`\`\`
 
-Review the requested capabilities printed by Orca and re-run with the returned \`--approve <fingerprint>\` flag.
+确认 Orca 输出的权限清单后，按提示附带 \`--approve <fingerprint>\` 完成安装。
 
-## Source & License
+## 源码与许可
 
-- Main project: <https://cnb.cool/elonzh/fafa>
-- Plugin distribution repository: <https://github.com/elonzh/orca-fafa>
-- License: MIT
+- 主仓库：<https://github.com/elonzh/fafa>
+- Orca 插件分发仓库：<https://github.com/elonzh/orca-fafa>
+- 许可证：MIT
 `;
 
 const mitLicense = `MIT License

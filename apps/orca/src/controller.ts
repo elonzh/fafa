@@ -427,7 +427,7 @@ export class FaFaOrcaController {
     await backend.initProject(targetRoot);
     await this.orca.storage.set(STORAGE_ACTIVE_PROJECT, targetRoot);
     const state = await this.refresh(localeInput, "initLibrary");
-    await this.notify("FaFa", `Initialized fafa.config.yaml in ${basename(targetRoot)}`);
+    await this.notify(t("app.title"), `已初始化内容库 fafa.config.yaml：${basename(targetRoot)}`);
     return state;
   }
 
@@ -598,7 +598,10 @@ export class FaFaOrcaController {
     const settings = await this.readSettings();
     const backend = await this.resolveBackend(settings);
     const summary = await backend.installBrowser(settings.home);
-    await this.notify("FaFa", `Export browser ready (${summary.source ?? "managed"})`);
+    await this.notify(
+      createOrcaTranslator()("app.title"),
+      createOrcaTranslator()("export.browserInstalled", { source: summary.source ?? "managed" }),
+    );
     return { status: "installed", browser: summary };
   }
 
@@ -650,7 +653,13 @@ export class FaFaOrcaController {
       { activeProjectRoot: resolvedRoot, selectedArticlePath: input.articlePath },
       "pushDraft",
     );
-    await this.notify("FaFa", `WeChat draft ${receipt.action} (${receipt.mediaId})`);
+    await this.notify(
+      t("app.title"),
+      t("draft.pushSucceeded", {
+        action: receipt.action === "created" ? t("draft.actionCreated") : t("draft.actionUpdated"),
+        mediaId: receipt.mediaId,
+      }),
+    );
     return receipt;
   }
 

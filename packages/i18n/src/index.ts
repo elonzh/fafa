@@ -12,7 +12,7 @@ export type Translator<Key extends string> = (key: Key, values?: TranslationValu
 
 export function normalizeLocale(
   input: string | undefined,
-  fallback: SupportedLocale = "en",
+  fallback: SupportedLocale = "zh-CN",
 ): SupportedLocale {
   const normalized = input?.trim().replaceAll("_", "-").toLowerCase();
   if (!normalized) return fallback;
@@ -21,7 +21,7 @@ export function normalizeLocale(
 
 export function localeFromEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
-  fallback: SupportedLocale = "en",
+  fallback: SupportedLocale = "zh-CN",
 ): SupportedLocale {
   return normalizeLocale(
     environment.FAFA_LANGUAGE ?? environment.LC_ALL ?? environment.LC_MESSAGES ?? environment.LANG,

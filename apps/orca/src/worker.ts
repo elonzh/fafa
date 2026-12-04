@@ -62,58 +62,59 @@ export function createWorkerActivation(dependencies: FaFaOrcaDependencies = {}) 
 
     orca.commands.register("fafa.refresh", async () => {
       const state = await controller.refresh(undefined, "command.refresh");
-      return `FaFa refreshed (${state.projects.length} libraries)`;
+      return `发发已刷新（共 ${state.projects.length} 个内容库）`;
     });
 
     orca.commands.register("fafa.initializeLibrary", async () => {
       const state = await controller.initLibrary();
-      return `Initialized FaFa library at ${state.activeProjectRoot ?? ""}`;
+      return `已初始化发发内容库：${state.activeProjectRoot ?? ""}`;
     });
 
     orca.commands.register("fafa.openConfig", async () => {
       const result = await controller.openConfig();
-      return result.opened ? `Opened ${result.path}` : `Config at ${result.path}`;
+      return result.opened ? `已打开配置文件：${result.path}` : `配置文件路径：${result.path}`;
     });
 
     orca.commands.register("fafa.checkActiveArticle", async () => {
       const state = await controller.getState();
       if (!state.activeProjectRoot || !state.selectedArticlePath) {
-        return "No active FaFa article selected.";
+        return "当前未选中文章。";
       }
       const check = await controller.checkArticle(state.activeProjectRoot, state.selectedArticlePath);
       return check.ok
-        ? `Check passed: ${check.title} (${check.warningCount} warnings)`
-        : `Check failed: ${check.title} (${check.errorCount} errors, ${check.warningCount} warnings)`;
+        ? `校验通过：${check.title}（${check.warningCount} 个警告）`
+        : `校验未通过：${check.title}（${check.errorCount} 个错误，${check.warningCount} 个警告）`;
     });
 
     orca.commands.register("fafa.previewActiveArticle", async () => {
       const state = await controller.getState();
       if (!state.activeProjectRoot || !state.selectedArticlePath) {
-        return "No active FaFa article selected.";
+        return "当前未选中文章。";
       }
       orca.panels.post("fafa.previewRequested", {
         root: state.activeProjectRoot,
         articlePath: state.selectedArticlePath,
       });
-      return `Preview refreshed: ${state.selectedArticlePath}`;
+      return `已刷新预览：${state.selectedArticlePath}`;
     });
 
     orca.commands.register("fafa.planActiveDraft", async () => {
       const state = await controller.getState();
       if (!state.activeProjectRoot || !state.selectedArticlePath) {
-        return "No active FaFa article selected.";
+        return "当前未选中文章。";
       }
       const plan = await controller.planDraft({
         root: state.activeProjectRoot,
         articlePath: state.selectedArticlePath,
         ...(state.selectedAccountId ? { accountId: state.selectedAccountId } : {}),
       });
-      return `Preflight ${plan.action} for ${plan.accountName} (${plan.uploads} uploads, ${plan.reusedUploads} reused, hash ${plan.buildHash.slice(0, 10)})`;
+      const actionLabel = plan.action === "create" ? "新建草稿" : "更新草稿";
+      return `预检完成（${actionLabel}）：账号 ${plan.accountName}，待上传 ${plan.uploads} 个，复用 ${plan.reusedUploads} 个，哈希 ${plan.buildHash.slice(0, 10)}`;
     });
 
     orca.commands.register("fafa.installExportBrowser", async () => {
       const installed = await controller.installBrowser();
-      return `Export browser installed (${installed.browser.source ?? "managed"})`;
+      return `导出浏览器已就绪（${installed.browser.source ?? "managed"}）`;
     });
 
     activeDisposables = [

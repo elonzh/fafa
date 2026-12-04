@@ -62,6 +62,7 @@ describe("Orca model helpers", () => {
 describe("Orca bilingual i18n", () => {
   it("keeps zh-CN and en message keys aligned and interpolates values", () => {
     expect(Object.keys(ORCA_MESSAGES.en).sort()).toEqual(Object.keys(ORCA_MESSAGES["zh-CN"]).sort());
+    expect(resolveOrcaLocale(undefined)).toBe("zh-CN");
     expect(resolveOrcaLocale("zh_CN")).toBe("zh-CN");
     expect(resolveOrcaLocale("en-US")).toBe("en");
     const zh = createOrcaTranslator("zh-CN");

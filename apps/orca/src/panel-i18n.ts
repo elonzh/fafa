@@ -288,7 +288,7 @@ export type OrcaMessageKey = keyof (typeof ORCA_MESSAGES)["zh-CN"];
 export type OrcaTranslator = Translator<OrcaMessageKey>;
 
 export function resolveOrcaLocale(language?: string): SupportedLocale {
-  return normalizeLocale(language, "en");
+  return normalizeLocale(language, "zh-CN");
 }
 
 export function createOrcaTranslator(language?: string): OrcaTranslator {

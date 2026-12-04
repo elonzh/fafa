@@ -1,20 +1,20 @@
 {
   "manifestVersion": 2,
   "id": "fafa",
-  "name": "FaFa",
+  "name": "发发 FaFa",
   "version": "0.1.0",
-  "description": "Local-first Markdown publishing toolbox for WeChat Official Account drafts: preview, check, export, and push drafts directly from Orca.",
+  "description": "本地优先的微信公众号草稿发布工具箱：在 Orca 中直接完成 Markdown 文章校验、微信排版预览、HTML/PDF/PNG 导出与草稿箱投递。",
   "author": {
     "name": "elonzh",
     "url": "https://github.com/elonzh"
   },
   "license": "MIT",
   "repository": "https://github.com/elonzh/orca-fafa",
-  "homepage": "https://cnb.cool/elonzh/fafa",
+  "homepage": "https://github.com/elonzh/fafa",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "FaFa Orca plugin showing Markdown article sidebar, WeChat 390px layout preview, and draft preflight confirmation"
+    "alt": "发发 FaFa Orca 插件界面：展示 Markdown 文章侧边栏、390px 微信排版预览与草稿箱预检确认卡片"
   },
   "engines": {
     "orca": ">=1.4.274"
@@ -43,7 +43,7 @@
     "panels": [
       {
         "id": "workspace",
-        "title": "FaFa",
+        "title": "发发 FaFa",
         "icon": {
           "path": "M5 4.5h10.5a2 2 0 0 1 2 2v2M5 4.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h6.5M5 4.5v15M9 9h5M9 13h3M14 18l2 2 5-6",
           "viewBox": "0 0 24 24",
@@ -54,7 +54,7 @@
       },
       {
         "id": "preview",
-        "title": "FaFa Preview",
+        "title": "发发预览",
         "icon": "file-text",
         "entry": "panels/preview.html",
         "ui": "html"
@@ -63,37 +63,37 @@
     "commands": [
       {
         "id": "fafa.refresh",
-        "title": "FaFa: Refresh Content Libraries",
+        "title": "发发：刷新内容库",
         "when": "global"
       },
       {
         "id": "fafa.initializeLibrary",
-        "title": "FaFa: Initialize Content Library in Active Workspace",
+        "title": "发发：在当前工作区初始化内容库",
         "when": "workspace"
       },
       {
         "id": "fafa.openConfig",
-        "title": "FaFa: Open fafa.config.yaml",
+        "title": "发发：打开 fafa.config.yaml",
         "when": "workspace"
       },
       {
         "id": "fafa.checkActiveArticle",
-        "title": "FaFa: Check Active Article",
+        "title": "发发：检查当前文章",
         "when": "workspace"
       },
       {
         "id": "fafa.previewActiveArticle",
-        "title": "FaFa: Refresh WeChat Preview",
+        "title": "发发：刷新微信排版预览",
         "when": "workspace"
       },
       {
         "id": "fafa.planActiveDraft",
-        "title": "FaFa: Preflight WeChat Draft",
+        "title": "发发：预检微信公众号草稿",
         "when": "workspace"
       },
       {
         "id": "fafa.installExportBrowser",
-        "title": "FaFa: Install Export Browser (Playwright Chromium)",
+        "title": "发发：安装导出浏览器（Playwright Chromium）",
         "when": "global"
       }
     ],
@@ -111,42 +111,42 @@
     "statusBarItems": [
       {
         "id": "fafa-status",
-        "text": "FaFa",
+        "text": "发发",
         "icon": "file-text",
         "tone": "neutral",
-        "tooltip": "FaFa WeChat Draft Toolbox",
+        "tooltip": "发发微信公众号草稿发布工具箱",
         "command": "fafa.refresh"
       }
     ],
     "settings": [
       {
         "key": "cliPath",
-        "title": "FaFa CLI Executable Path",
-        "description": "Optional path to the fafa CLI binary when installed outside the monorepo (auto-detects fafa in PATH and ~/.local/bin/fafa).",
+        "title": "FaFa CLI 可执行文件路径",
+        "description": "可选：手动指定 fafa CLI 路径（留空时自动查找 ~/.local/bin/fafa、同仓 CLI 与 PATH）。",
         "type": "string",
         "default": "",
         "placeholder": "~/.local/bin/fafa"
       },
       {
         "key": "home",
-        "title": "FaFa Home Directory",
-        "description": "Override the FaFa global configuration directory (defaults to ~/.fafa).",
+        "title": "FaFa 主配置目录",
+        "description": "可选：覆盖 FaFa 全局配置目录（默认为 ~/.fafa）。",
         "type": "string",
         "default": "",
         "placeholder": "~/.fafa"
       },
       {
         "key": "browserPath",
-        "title": "Export Browser Executable Path",
-        "description": "Optional Chromium, Chrome, or Edge executable path used for PDF and PNG exports.",
+        "title": "导出浏览器可执行文件路径",
+        "description": "可选：用于 PDF 和 PNG 导出的 Chromium、Chrome 或 Edge 绝对路径。",
         "type": "string",
         "default": "",
         "placeholder": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
       },
       {
         "key": "operationLimit",
-        "title": "Operation History Limit",
-        "description": "Maximum number of recent FaFa operation records shown in the sidebar.",
+        "title": "操作历史显示上限",
+        "description": "侧边栏“记录”页最多展示的本地操作条数。",
         "type": "integer",
         "default": 50,
         "minimum": 1,
@@ -154,8 +154,8 @@
       },
       {
         "key": "autoRefreshPreview",
-        "title": "Auto-Refresh WeChat Preview",
-        "description": "Automatically refresh the WeChat preview panel when switching articles or themes.",
+        "title": "自动刷新微信排版预览",
+        "description": "切换文章、工作区或修改主题/图注后自动刷新微信预览面板。",
         "type": "boolean",
         "default": true
       }

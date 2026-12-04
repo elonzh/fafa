@@ -22,7 +22,7 @@ test("activates worker, responds to fafa.state, and runs commands cleanly", asyn
 
   const refreshResult = await worker.command("fafa.refresh");
   assert.equal(typeof refreshResult, "string");
-  assert.ok(String(refreshResult).includes("FaFa refreshed"));
+  assert.ok(String(refreshResult).includes("发发已刷新"));
   assert.ok(worker.posts.some((entry) => entry.event === "fafa.stateChanged"));
 
   await worker.emit("workspace.changed", { context: null });
