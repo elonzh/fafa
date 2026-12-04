@@ -16,5 +16,13 @@
     "denyWarnings": true,
     "reportUnusedDisableDirectives": "error"
   },
-  "ignorePatterns": ["**/dist/**", "**/coverage/**", "**/release/**", "**/out/**", "**/.vite/**"]
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/coverage/**",
+    "**/release/**",
+    "**/out/**",
+    "**/.vite/**",
+    "**/.orca/**",
+    "apps/orca/types/**"
+  ]
 }

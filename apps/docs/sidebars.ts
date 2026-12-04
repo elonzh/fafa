@@ -12,6 +12,7 @@ const sidebars: SidebarsConfig = {
         "guide/markdown",
         "guide/obsidian",
         "guide/vscode",
+        "guide/orca",
       ],
     },
     {

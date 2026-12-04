@@ -7,15 +7,15 @@
 - Markdown front matter、正文、共享片段和本地素材是内容权威来源；不得以平台 HTML 反向覆盖源内容。
 - FaFa 的远端终点只能是微信公众号草稿箱。仓库不得增加正式发布接口、`publish` 命令或绕过人工审核的入口。
 - 真实草稿写入前必须先完成无副作用预检，并在内容与构建哈希未变化的前提下取得用户明确确认。
-- VS Code 扩展以当前打开的目录或多根工作区为管理边界，不维护独立的最近内容库列表，也不递归发现嵌套项目。
+- VS Code 扩展与 Orca 插件以当前打开的工作区根目录为管理边界，不维护独立的最近内容库列表，也不递归发现嵌套项目；Orca 插件仅扫描本地工作区根目录下的 `fafa.config.yaml`。
 - 预览专用的宽度限制、交互、脚本和源码定位标记不得写入 front matter、项目配置或最终微信公众号 HTML。
 - 预览日间/夜间显示模式只能作为当前 Webview 面板状态；预览可将当前状态作为一次性导出显示模式传给共享导出层，但不得写入内容、配置或微信公众号 HTML。夜间诊断与夜间导出只改变外层阅读环境，不得强制覆盖文章主题颜色或反色图片、Mermaid 和 LaTeX 静态图片。
 - HTML、PDF 和 PNG 导出必须复用共享应用层构建结果；导出文档不得包含 Webview 悬浮菜单、同步脚本、设备外壳或源码定位标记，一次性显示模式、格式、纸张和图片宽度不得写入内容或项目配置。
-- CLI 与 VS Code 的默认导出文件名必须复用共享规则，保留规范化后的 Unicode 文章 ID，并统一替换跨平台非法字符、规避 Windows 保留名与处理空文件名；入口不得各自维护文件名清理逻辑。
+- CLI、VS Code 扩展与 Orca 插件的默认导出文件名必须复用共享规则，保留规范化后的 Unicode 文章 ID，并统一替换跨平台非法字符、规避 Windows 保留名与处理空文件名；入口不得各自维护文件名清理逻辑。
 
 ## 架构与实现
 
-- FaFa 只维护 CLI 与 VS Code 扩展两个软件入口；不得重新引入 Electron、桌面应用或桌面发行任务。CLI、VS Code 扩展和 Codex Skill 必须复用 `packages/application` 及其下层领域能力，不得复制渲染、校验、素材或草稿规则。
+- FaFa 维护 CLI、VS Code 扩展与 Orca 插件三个软件入口；不得重新引入 Electron、桌面应用或桌面发行任务。CLI、VS Code 扩展、Orca 插件和 Codex Skill 必须复用 `packages/application` 及其下层领域能力，不得复制渲染、校验、素材或草稿规则。
 - 图片图注策略必须在共享渲染层实现，项目默认值写入 `defaults.imageCaption`，单篇覆盖写入文章 `imageCaption` front matter；入口不得自行拼接图注 HTML。
 - 内置文章主题 CSS 以 `packages/renderer-wechat/themes` 为唯一权威来源，并由共享渲染层注册；VS Code 的 `themes` 目录只能由现有素材复制步骤生成同内容镜像，不得单独编辑。新增主题必须覆盖共享渲染和入口选择测试，并在 VSIX 验证中显式检查对应 CSS 已打包。
 - 新建、修改或评审文章主题必须使用仓库的 `creating-fafa-themes` Skill 工作流，并实际检查标准样稿和可用真实文章的日间/夜间、390px/760px 最终 PNG。修改 `base.css` 时必须重新渲染并查看全部内置主题的四象限截图。夜间截图只把外层画布与控件切换为深色，带内边距的内容容器保持浅色，不得覆盖文章颜色或反色静态图片；CSS 校验、单元测试、HTML 输出或文件尺寸不能替代视觉验收，浏览器不可用时必须把视觉验证标记为未完成。
@@ -50,6 +50,7 @@
 - 全新 checkout 中不得依赖本地残留的 `dist/` 或 `out/`；全库测试和 VSIX 打包必须先按 workspace 依赖顺序构建内部包。
 - 跨平台打包与验证脚本不得把文件系统绝对路径直接交给 URL/ESM 加载器；需要加载本地资源时使用标准 `file:` URL，并在目标 Windows runner 验证。
 - 修改 VS Code 扩展或打包内容后运行 `task vscode:verify`。
+- 修改 Orca 插件后运行 `task orca:verify`（执行构建、`orca plugin validate`、`orca plugin inspect`、`orca plugin check` 与 `orca plugin test`）。可加载插件目录固定在 `apps/orca/plugin/`（无 `node_modules` 与符号链接，确保 `orca plugin inspect/dev load` 内容哈希校验通过）；`apps/orca/types/` 保存检入的 Orca SDK 类型定义，使无 Orca 环境的 CI 也能通过 `pnpm typecheck`；`.orca/` 保持在 Git 忽略范围内。`apps/orca/src/__tests__/` 中 Vitest 单测使用 `*.spec.ts`，Orca 原生测试使用 `*.test.ts(x)`，避免 `pnpm test` 与 `orca plugin test` 互相干扰。
 - 安装 Git 钩子使用 `prek install`，全库手动检查使用 `prek run --all-files`。
 - 测试不得访问真实公众号，除非用户明确要求运行已隔离的远端集成测试并提供所需环境。
 

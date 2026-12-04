@@ -1,0 +1,151 @@
+{
+  "manifestVersion": 2,
+  "id": "fafa",
+  "name": "FaFa",
+  "version": "0.1.0",
+  "description": "Local-first Markdown publishing toolbox for WeChat Official Account drafts: preview, check, export, and push drafts directly from Orca.",
+  "author": {
+    "name": "elonzh",
+    "url": "https://cnb.cool/elonzh/fafa"
+  },
+  "repository": "https://cnb.cool/elonzh/fafa",
+  "homepage": "https://cnb.cool/elonzh/fafa",
+  "icon": "assets/icon.png",
+  "engines": {
+    "orca": ">=1.4.274"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "dist/worker.mjs",
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "workspace",
+        "title": "FaFa",
+        "icon": {
+          "path": "M5 4.5h10.5a2 2 0 0 1 2 2v2M5 4.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h6.5M5 4.5v15M9 9h5M9 13h3M14 18l2 2 5-6",
+          "viewBox": "0 0 24 24",
+          "mode": "stroke"
+        },
+        "entry": "dist/workspace.mjs",
+        "ui": "components"
+      },
+      {
+        "id": "preview",
+        "title": "FaFa Preview",
+        "icon": "file-text",
+        "entry": "panels/preview.html",
+        "ui": "html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "fafa.refresh",
+        "title": "FaFa: Refresh Content Libraries",
+        "when": "global"
+      },
+      {
+        "id": "fafa.initializeLibrary",
+        "title": "FaFa: Initialize Content Library in Active Workspace",
+        "when": "workspace"
+      },
+      {
+        "id": "fafa.openConfig",
+        "title": "FaFa: Open fafa.config.yaml",
+        "when": "workspace"
+      },
+      {
+        "id": "fafa.checkActiveArticle",
+        "title": "FaFa: Check Active Article",
+        "when": "workspace"
+      },
+      {
+        "id": "fafa.previewActiveArticle",
+        "title": "FaFa: Refresh WeChat Preview",
+        "when": "workspace"
+      },
+      {
+        "id": "fafa.planActiveDraft",
+        "title": "FaFa: Preflight WeChat Draft",
+        "when": "workspace"
+      },
+      {
+        "id": "fafa.installExportBrowser",
+        "title": "FaFa: Install Export Browser (Playwright Chromium)",
+        "when": "global"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      },
+      {
+        "on": "workspace.created"
+      },
+      {
+        "on": "workspace.removed"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "fafa-status",
+        "text": "FaFa",
+        "icon": "file-text",
+        "tone": "neutral",
+        "tooltip": "FaFa WeChat Draft Toolbox",
+        "command": "fafa.refresh"
+      }
+    ],
+    "settings": [
+      {
+        "key": "home",
+        "title": "FaFa Home Directory",
+        "description": "Override the FaFa global configuration directory (defaults to ~/.fafa).",
+        "type": "string",
+        "default": "",
+        "placeholder": "~/.fafa"
+      },
+      {
+        "key": "browserPath",
+        "title": "Export Browser Executable Path",
+        "description": "Optional Chromium, Chrome, or Edge executable path used for PDF and PNG exports.",
+        "type": "string",
+        "default": "",
+        "placeholder": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      },
+      {
+        "key": "operationLimit",
+        "title": "Operation History Limit",
+        "description": "Maximum number of recent FaFa operation records shown in the sidebar.",
+        "type": "integer",
+        "default": 50,
+        "minimum": 1,
+        "maximum": 500
+      },
+      {
+        "key": "autoRefreshPreview",
+        "title": "Auto-Refresh WeChat Preview",
+        "description": "Automatically refresh the WeChat preview panel when switching articles or themes.",
+        "type": "boolean",
+        "default": true
+      }
+    ]
+  }
+}

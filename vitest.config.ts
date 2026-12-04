@@ -18,8 +18,10 @@ export default defineConfig({
     include: [
       "packages/*/src/__tests__/**/*.test.ts",
       "apps/*/src/__tests__/**/*.test.ts",
+      "apps/orca/src/__tests__/**/*.spec.ts",
       "scripts/__tests__/**/*.test.ts",
     ],
+    exclude: ["apps/orca/src/__tests__/**/*.test.ts", "apps/orca/src/__tests__/**/*.test.tsx"],
     coverage: {
       reporter: ["text", "html"],
     },

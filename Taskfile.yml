@@ -60,6 +60,25 @@ tasks:
     cmds:
       - pnpm --dir apps/vscode package:verify
 
+  orca:build:
+    desc: 构建 FaFa Orca 插件及其 workspace 依赖
+    cmds:
+      - pnpm --filter @fafa/orca... build
+
+  orca:verify:
+    desc: 构建并运行 Orca 插件清单校验、插件测试与面板渲染检查
+    deps:
+      - orca:build
+    cmds:
+      - pnpm --dir apps/orca plugin:verify
+
+  orca:dev:
+    desc: 在本地 Orca 中以开发模式监听并加载 FaFa 插件
+    deps:
+      - orca:build
+    cmds:
+      - orca plugin dev watch apps/orca/plugin --check --json
+
   prek:install:
     desc: 安装 pre-commit 与 commit-msg Git 钩子
     cmds:

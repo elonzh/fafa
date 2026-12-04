@@ -8,6 +8,7 @@ coverage/
 .env.*
 !.env.example
 .fafa/
+.orca/
 out/
 release/
 apps/docs/.docusaurus/
