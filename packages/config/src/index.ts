@@ -456,3 +456,24 @@ export async function resolveWechatCredential(
 }
 
 export { articleMetadataSchema, CONFIG_FILENAME, projectConfigSchema, userConfigSchema };
+export {
+  type ArticleStyleField,
+  clearArticleFrontmatterField,
+  setArticleFrontmatterField,
+  updateArticleFrontmatterFile,
+} from "./frontmatter.js";
+export {
+  LIBRARIES_FILENAME,
+  type LibraryRegistry,
+  type LibraryRegistryEntry,
+  type LibraryStatusSummary,
+  type RegisterLibraryInput,
+  libraryEntrySchema,
+  libraryRegistrySchema,
+  listRegisteredLibraries,
+  loadLibraryRegistry,
+  registerLibrary,
+  removeRegisteredLibrary,
+  saveLibraryRegistry,
+  touchLibrary,
+} from "./libraries.js";
