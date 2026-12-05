@@ -13,6 +13,8 @@
 
 | 命令                                                   | 作用                       |
 | ------------------------------------------------------ | -------------------------- |
+| `fafa ui [directory] [--port <port>] [--no-open]`      | 打开或启动本地 Web 工作台  |
+| `fafa service install\|status\|start\|stop\|uninstall` | 管理开机自启后台常驻服务   |
 | `fafa init [directory]`                                | 初始化项目                 |
 | `fafa articles`                                        | 列出递归发现的文章         |
 | `fafa check <article>`                                 | 离线校验                   |

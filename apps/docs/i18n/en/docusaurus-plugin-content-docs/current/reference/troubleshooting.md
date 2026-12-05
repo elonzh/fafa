@@ -16,4 +16,7 @@ Shiki must use Oniguruma/WASM. An `Invalid flags` regression after dependency wo
 
 Run `fafa account probe <id>` to test the token, permissions and IP allowlist without changing drafts. Body images use `/cgi-bin/media/uploadimg`; only covers use permanent media. `draft push --dry-run` is the safe preflight.
 
-Use `task vscode:verify` for the current-platform VSIX. Native Sharp must match the target, so each of the four platform extensions is built on its corresponding runner.
+## Local Web Workbench & packaging
+
+- Use `fafa service status` and `fafa service logs` to inspect the background daemon. If a new browser asks to unlock, run `fafa ui` once to authorize via a single-use launch ticket.
+- Use `task cli:verify` to build and offline-verify the `@elonzh/fafa` npm package including the bundled Web Workbench assets.

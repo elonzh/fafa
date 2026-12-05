@@ -1,6 +1,6 @@
 # Content directories
 
-FaFa does not maintain a separate content-library database. A project is the directory containing `fafa.config.yaml`; the VS Code extension uses the currently open folder or multi-root workspace.
+FaFa never copies article prose into a separate database. Each project is bounded by the directory containing `fafa.config.yaml`; the local Web Workbench only keeps a registry of local library paths under `<FAFA_HOME>/libraries.json`, with an isolated runtime and watcher per library.
 
 ## One or more roots
 
@@ -23,9 +23,9 @@ defaults:
 
 ## `.gitignore`
 
-If the configuration directory contains `.gitignore`, automatic discovery and VS Code file watching both follow it. Generated directories such as `.fafa`, `node_modules`, `dist`, `out`, `release` and `coverage` are also excluded.
+If the configuration directory contains `.gitignore`, automatic discovery and local Web Workbench file watching both follow it. Generated directories such as `.fafa`, `node_modules`, `dist`, `out`, `release` and `coverage` are also excluded.
 
-Ignored Markdown is absent from automatic discovery. A project-local file explicitly specified through the CLI, a VS Code command or a document reference is still allowed. This keeps drafts out of the tree without making an explicit operation impossible.
+Ignored Markdown is absent from automatic discovery. A project-local file explicitly specified through the CLI or a document reference is still allowed. This keeps drafts out of the tree without making an explicit operation impossible.
 
 ## Local state
 

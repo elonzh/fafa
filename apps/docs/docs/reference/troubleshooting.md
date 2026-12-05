@@ -20,6 +20,7 @@ Shiki 使用 Oniguruma/WASM；若升级依赖后出现 `Invalid flags`，确认�
 
 先运行 `fafa account probe <id>` 验证 Token、接口权限和 IP 白名单。正文图片通过 `/cgi-bin/media/uploadimg`，封面才使用永久素材接口。`draft push --dry-run` 是无副作用预检；真实写入失败不会被当作成功缓存。
 
-## 打包问题
+## 本地 Web 工作台与打包问题
 
-VSIX 使用 `task vscode:verify` 验证。原生 Sharp 必须与目标平台一致，因此四个平台的扩展需要分别在对应 runner 上构建。
+- 使用 `fafa service status` 与 `fafa service logs` 排查后台常驻服务状态与日志；如果浏览器提示需要本机授权，在终端执行一次 `fafa ui` 即可通过一次性票据种下持久化会话 Cookie。
+- 单包 `@elonzh/fafa`（含内置 Web 工作台静态产物）使用 `task cli:verify` 离线验证。

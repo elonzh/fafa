@@ -7,8 +7,7 @@ The authoritative public FaFa repository is [GitHub `elonzh/fafa`](https://githu
 The `ci.yml` workflow runs on Pull Requests and `main` pushes with Node.js 22 and pnpm 11:
 
 1. Installs the frozen lockfile on `ubuntu-24.04` and runs the complete `pnpm check` gate.
-2. Runs `task vscode:verify` natively across `macos-15`, `macos-15-intel`, `ubuntu-24.04`, and `windows-2025`, verifying Sharp PNG conversion, MathJax, Playwright Core, and VSIX package contents.
-3. Runs `task cli:verify` on `ubuntu-24.04` to pack and offline-verify the `@elonzh/fafa` npm CLI tarball, built-in themes, and core commands.
+2. Runs `task cli:verify` across `ubuntu-24.04`, `macos-15`, and `windows-2025` to pack and offline-verify the single `@elonzh/fafa` npm tarball (including built-in themes, CLI commands, and the bundled local Web Workbench).
 
 CI reads no WeChat, Marketplace, npm, or release credentials and never runs the live WeChat integration test.
 
@@ -25,9 +24,9 @@ The project does not auto-bump versions, maintain a generated `CHANGELOG.md`, or
 Pushing a `v*` tag triggers `.github/workflows/release.yml`:
 
 1. Runs `pnpm check`, verifies the tag matches `v<package.json version>`, and creates or reuses a draft Release for that tag (refusing to overwrite an already published Release).
-2. In parallel, builds and natively verifies all four platform VSIX packages (macOS arm64/x64, Linux x64, Windows x64) and runs `task cli:verify` on `ubuntu-24.04` to build and offline-verify the `@elonzh/fafa` npm tarball.
-3. Downloads all four VSIX files, runs `node scripts/verify-release-assets.mjs` to check completeness and generate `SHA256SUMS`.
-4. Uploads all assets to the draft Release and publishes it as `latest` only after every check succeeds.
+2. Runs `task cli:verify` on `ubuntu-24.04` to build and offline-verify the single `@elonzh/fafa` npm tarball (including the bundled Web Workbench and themes).
+3. Runs `node scripts/verify-release-assets.mjs` to verify the tarball asset and generate `SHA256SUMS`.
+4. Uploads the tarball and `SHA256SUMS` to the draft Release and publishes it as `latest` only after every check succeeds.
 5. Runs `publish-npm` using npm Trusted Publishing (OIDC with `id-token: write`, without a static `NPM_TOKEN`) to publish the verified `@elonzh/fafa` tarball via `npm publish --provenance --access public` (skipping safely if that exact version is already published).
 
 ### One-time npm Trusted Publishing setup

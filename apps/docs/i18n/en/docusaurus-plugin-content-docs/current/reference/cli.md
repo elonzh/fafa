@@ -4,6 +4,8 @@ Global options are `--project <path>`, `--home <path>`, `--language <locale>` (`
 
 | Command                                                | Purpose                                  |
 | ------------------------------------------------------ | ---------------------------------------- |
+| `fafa ui [directory] [--port <port>] [--no-open]`      | open or start the local Web Workbench    |
+| `fafa service install\|status\|start\|stop\|uninstall` | manage the auto-start background daemon  |
 | `fafa init [directory]`                                | initialize a project                     |
 | `fafa articles`                                        | list recursively discovered articles     |
 | `fafa check <article>`                                 | offline validation                       |

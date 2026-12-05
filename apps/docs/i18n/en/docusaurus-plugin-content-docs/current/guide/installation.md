@@ -75,26 +75,13 @@ Without `npx skills`, clone or download `skills/fafa` and `skills/creating-fafa-
 
 Inside a cloned repository, run `task dev:install:skill` to symlink both skills into `~/.agents/skills/`; remove them with `task dev:uninstall:skill`. `task dev:install` and `task dev:uninstall` manage the development CLI and both skills together.
 
-## VS Code extension
+## Local Persistent Web Workbench
 
-GitHub Actions builds and natively verifies VSIX packages across all four platforms:
-
-- `darwin-arm64`
-- `darwin-x64`
-- `win32-x64`
-- `linux-x64`
-
-Install the resulting file through “Extensions: Install from VSIX...”. [GitHub Releases](https://github.com/elonzh/fafa/releases) is the authoritative channel for formal versions. A successful tag pipeline publishes all four platform VSIX files plus `SHA256SUMS`.
-
-Build the current-platform extension from source:
+Once `@elonzh/fafa` is installed, enable the local persistent Web Workbench (listening on `http://127.0.0.1:47890` by default):
 
 ```sh
-pnpm install
-task vscode:verify
+fafa service install
+fafa ui
 ```
 
-The output is `release/fafa-vscode-<version>-<platform>-<arch>.vsix`. Offline `check` and `render` need neither a WeChat account nor network access.
-
-## Orca plugin
-
-See the [Orca plugin guide](./orca): install the CLI via `npm install -g @elonzh/fafa`, then run `orca plugin install elonzh/orca-fafa --json`.
+See the [Local Persistent Web Workbench guide](./web-workbench) for multi-library management, live editor sync, PWA window installation, and Orca collaboration.

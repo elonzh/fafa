@@ -12,11 +12,10 @@ async function readRepositoryFile(path: string): Promise<string> {
 const documentationPages = [
   "guide/getting-started.md",
   "guide/installation.md",
+  "guide/web-workbench.md",
   "guide/content-library.md",
   "guide/markdown.md",
   "guide/obsidian.md",
-  "guide/vscode.md",
-  "guide/orca.md",
   "reference/configuration.md",
   "reference/frontmatter.md",
   "reference/cli.md",
@@ -193,8 +192,10 @@ describe("documentation site", () => {
       "草稿箱",
       "GitHub Actions",
       "GitHub Pages",
-      "四个平台 VSIX",
+      "@elonzh/fafa",
       "SHA256SUMS",
+      "fafa ui",
+      "fafa service install",
       "fafa export",
       "fafa browser status",
       "fafa browser install",
@@ -217,8 +218,10 @@ describe("documentation site", () => {
       "draft box",
       "GitHub Actions",
       "GitHub Pages",
-      "four platform VSIX",
+      "@elonzh/fafa",
       "SHA256SUMS",
+      "fafa ui",
+      "fafa service install",
       "fafa export",
       "fafa browser status",
       "fafa browser install",
@@ -249,10 +252,10 @@ describe("documentation site", () => {
     }
   });
 
-  it("documents the bilingual export and optional browser flow", async () => {
+  it("documents the bilingual Web Workbench export and optional browser flow", async () => {
     const [chinese, english, skill] = await Promise.all([
-      readRepositoryFile("apps/docs/docs/guide/vscode.md"),
-      readRepositoryFile("apps/docs/i18n/en/docusaurus-plugin-content-docs/current/guide/vscode.md"),
+      readRepositoryFile("apps/docs/docs/guide/web-workbench.md"),
+      readRepositoryFile("apps/docs/i18n/en/docusaurus-plugin-content-docs/current/guide/web-workbench.md"),
       readRepositoryFile("skills/fafa/SKILL.md"),
     ]);
 
@@ -263,10 +266,12 @@ describe("documentation site", () => {
       "390 CSS px",
       "<FAFA_HOME>/browsers/",
       "不会调用微信公众号",
-      "内容面保持浅色",
+      "保持浅色",
       "当前预览显示模式",
+      "fafa service install",
+      "47890",
     ]) {
-      expect(chinese, `中文文档缺少 ${marker}`).toContain(marker);
+      expect(chinese, `中文 Web 工作台文档缺少 ${marker}`).toContain(marker);
     }
     for (const marker of [
       "HTML",
@@ -277,11 +282,14 @@ describe("documentation site", () => {
       "does not call WeChat",
       "light content surface",
       "current preview appearance",
+      "fafa service install",
+      "47890",
     ]) {
-      expect(english, `英文文档缺少 ${marker}`).toContain(marker);
+      expect(english, `英文 Web 工作台文档缺少 ${marker}`).toContain(marker);
     }
     expect(skill).toContain("--appearance night");
     expect(skill).toContain("day|night");
+    expect(skill).toContain("fafa --json ui");
   });
 
   it("documents npm CLI production install, Agent Skills installation, and npm OIDC release", async () => {

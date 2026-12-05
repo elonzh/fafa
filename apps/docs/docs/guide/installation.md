@@ -75,26 +75,13 @@ npx skills add elonzh/fafa --skill creating-fafa-themes --global
 
 在仓库内运行 `task dev:install:skill` 会将两个 Skill 以符号链接方式安装到 `~/.agents/skills/`；卸载使用 `task dev:uninstall:skill`。`task dev:install` 和 `task dev:uninstall` 可以成组管理开发版 CLI 与两个 Skill。
 
-## VS Code 扩展
+## 本地常驻 Web 工作台
 
-GitHub Actions 会在四个平台上分别构建并原生验证 VSIX：
-
-- `darwin-arm64`
-- `darwin-x64`
-- `win32-x64`
-- `linux-x64`
-
-在 VS Code 中运行“Extensions: Install from VSIX...”，选择对应平台的安装包。正式版本的权威下载源是 [GitHub Releases](https://github.com/elonzh/fafa/releases)；标签流水线成功后会同时提供四个平台 VSIX 与 `SHA256SUMS`。
-
-从源码构建当前平台扩展：
+安装 `@elonzh/fafa` 后即可一键启用本机常驻 Web 工作台（默认监听 `http://127.0.0.1:47890`）：
 
 ```sh
-pnpm install
-task vscode:verify
+fafa service install
+fafa ui
 ```
 
-产物位于 `release/fafa-vscode-<version>-<platform>-<arch>.vsix`。离线 `check` 与 `render` 不需要公众号账号或网络。
-
-## Orca 插件
-
-独立安装请参考 [Orca 插件](./orca)：先通过 `npm install -g @elonzh/fafa` 安装本机 CLI，再运行 `orca plugin install elonzh/orca-fafa --json`。
+详细用法、多内容库管理、PWA 独立窗口与外部编辑器实时监听见[本地常驻 Web 工作台](./web-workbench)。

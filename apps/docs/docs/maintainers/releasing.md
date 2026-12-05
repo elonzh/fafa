@@ -7,8 +7,7 @@ FaFa 的公开权威仓库位于 [GitHub `elonzh/fafa`](https://github.com/elonz
 `ci.yml` 工作流在 Pull Request 与 `main` 推送时使用 Node.js 22 与 pnpm 11：
 
 1. 在 `ubuntu-24.04` 安装冻结锁文件依赖并运行完整 `pnpm check`。
-2. 在 `macos-15`、`macos-15-intel`、`ubuntu-24.04` 与 `windows-2025` 四个平台分别运行 `task vscode:verify`，执行真实 Sharp PNG 转换、MathJax、Playwright Core 与打包内容检查。
-3. 在 `ubuntu-24.04` 运行 `task cli:verify`，构建并离线验证可发布到 npm 的 `@elonzh/fafa` CLI 压缩包、内置主题与核心命令。
+2. 在 `ubuntu-24.04`、`macos-15` 与 `windows-2025` 三个平台运行 `task cli:verify`，构建并离线验证可发布到 npm 的 `@elonzh/fafa` 单包压缩包（含内置主题、CLI 核心命令与本地 Web 工作台静态产物）。
 
 CI 工作流不读取微信、Marketplace、npm 或发布凭据，也不运行真实微信公众号集成测试。
 
@@ -25,9 +24,9 @@ task ci:verify
 标签推送触发 `.github/workflows/release.yml`：
 
 1. 运行 `pnpm check` 并校验标签严格等于 `v<package.json version>`，随后创建或复用同一标签的草稿 Release（拒绝覆盖已公开 Release）；
-2. 并行在四个平台 runner 上分别原生构建并验证对应 VSIX，同时在 `ubuntu-24.04` 上运行 `task cli:verify` 打包并离线验证 `@elonzh/fafa` npm 压缩包；
-3. 汇总全部四个平台 VSIX，运行 `node scripts/verify-release-assets.mjs` 校验齐全且无重复/冗余文件，并生成 `SHA256SUMS`；
-4. 上传全部附件到草稿 Release 后再公开并标记为 `latest`；
+2. 运行 `task cli:verify` 打包并离线验证单一 `@elonzh/fafa` npm 压缩包（含内置 Web 工作台与主题）；
+3. 运行 `node scripts/verify-release-assets.mjs` 校验发行压缩包完整无冗余并生成 `SHA256SUMS`；
+4. 上传压缩包与 `SHA256SUMS` 到草稿 Release 后再公开并标记为 `latest`；
 5. 在 `publish-npm` 任务中通过 npm Trusted Publishing（OIDC，`id-token: write`，不配置静态 `NPM_TOKEN`）执行 `npm publish --provenance --access public`，将同一已验证的 `@elonzh/fafa` 压缩包发布到 npm（若同版本已存在则安全跳过）。
 
 ### npm Trusted Publishing 首次配置

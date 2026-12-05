@@ -8,11 +8,10 @@ const sidebars: SidebarsConfig = {
       items: [
         "guide/getting-started",
         "guide/installation",
+        "guide/web-workbench",
         "guide/content-library",
         "guide/markdown",
         "guide/obsidian",
-        "guide/vscode",
-        "guide/orca",
       ],
     },
     {

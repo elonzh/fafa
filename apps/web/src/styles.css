@@ -488,6 +488,8 @@ html[data-fafa-appearance="night"] #fafa-preview-frame {
   color: var(--text);
   font: inherit;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition:
     background-color 0.12s ease,

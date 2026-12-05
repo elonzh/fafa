@@ -29,8 +29,8 @@ const copy: Record<"zh-CN" | "en", HomeCopy> = {
         description: "Markdown、front matter 和项目素材始终留在你的目录或工作区中。",
       },
       {
-        title: "一套核心，多个入口",
-        description: "CLI、VS Code 扩展和 Codex Skill 复用相同的渲染与校验能力。",
+        title: "CLI 与本地常驻 Web 工作台",
+        description: "单一 @elonzh/fafa 包同时提供 CLI、本机常驻多内容库 Web 工作台与 Agent Skills。",
       },
       {
         title: "只投递草稿",
@@ -51,9 +51,9 @@ const copy: Record<"zh-CN" | "en", HomeCopy> = {
         description: "Markdown, front matter and project assets remain in your own directory or workspace.",
       },
       {
-        title: "One core, multiple interfaces",
+        title: "CLI & local Web Workbench",
         description:
-          "The CLI, VS Code extension and Codex Skill share the same rendering and validation rules.",
+          "One @elonzh/fafa package delivers the CLI, a persistent local multi-library Web Workbench, and Agent Skills.",
       },
       {
         title: "Drafts only",

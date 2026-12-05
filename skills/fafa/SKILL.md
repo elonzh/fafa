@@ -41,11 +41,14 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题、Shiki 代码主�
    ```
 
 7. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
-8. 在用户要求预览时或投递草稿前生成本地 HTML 预览：
+8. 在用户要求预览时或投递草稿前生成本地 HTML 预览，或直接打开本地常驻 Web 工作台（支持保存后自动热刷新）：
 
    ```sh
    fafa --json --project <root> render <article>
+   fafa --json ui <root>
    ```
+
+   在 Orca 中写作时，可将 `fafa ui <root>` 返回的本地链接直接在 Orca 主区内嵌浏览器标签页中打开，实现外部编辑保存与实时微信排版同步。
 
 9. 当用户要求导出 HTML、PDF 或 PNG 时，先确认第 6 步的 `check` 已通过，再使用共享构建结果导出：
 

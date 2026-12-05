@@ -329,6 +329,23 @@ my-vault/
 - 图片嵌入会转为 FaFa 素材，路径仍限制在 vault 根目录内。
 - 普通内部链接无法在微信中跳转到本地笔记，因此保留别名或标题文字，不生成失效链接。
 
+## 本地常驻 Web 工作台
+
+安装 `@elonzh/fafa` 后即可启用本机常驻多内容库 Web 工作台（默认监听 `http://127.0.0.1:47890`）：
+
+```sh
+# 一次安装开机自启后台服务
+fafa service install
+
+# 授权并打开本地 Web 工作台（可传项目目录自动登记并直达）
+fafa ui
+fafa ui /path/to/my-content
+```
+
+- 多内容库列表保存在用户配置目录（`<FAFA_HOME>/libraries.json`），每个内容库拥有独立运行时、缓存与文件监听器，绝不跨项目串库；
+- 暂不重造 Markdown 正文编辑器，重点保证外部编辑器（Orca、VS Code、Obsidian、AI Agent）保存后通过 SSE 自动热刷新预览并保持滚动位置；
+- 支持桌面 760px / 手机 390px、日间/夜间外层诊断画布、一键复制微信公众号富文本、HTML/PDF/PNG 导出、账号管理与草稿预检确认投递，并支持安装为 PWA 独立窗口。
+
 ## CLI
 
 所有命令都接受全局参数 `--project <path>`、`--home <path>`、`--language <locale>` 和 `--json`。使用 `--json` 时，stdout 只输出一个稳定协议对象，诊断写入 stderr。
@@ -487,7 +504,9 @@ flowchart LR
 - `packages/wechat-client`：项目无关的公众号请求、Token 抽象、素材和草稿 API；不依赖其他 FaFa 包。
 - `packages/wechat-adapter`：文件 Token 缓存、FaFa 错误转换和默认客户端装配；无正式发布 API。
 - `packages/application`：离线构建、幂等交付、JSON 状态映射和操作记录。
-- `apps/cli`：命令行入口与 `@elonzh/fafa` 单包发行构建。
+- `packages/web-server`：本机回环 HTTP/SSE 服务端、多内容库运行时池、文件监听与跨平台后台服务管理。
+- `apps/web`：本地多内容库 Web 工作台前端（React 19 + Vite + PWA）。
+- `apps/cli`：命令行入口与 `@elonzh/fafa` 单包发行构建（内嵌内置主题与 Web 工作台静态产物）。
 
 ## 开发与验证
 

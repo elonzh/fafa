@@ -33,7 +33,7 @@ fafa code-theme list
 fafa --project . code-theme set --preset github-dark
 ```
 
-代码高亮使用 Oniguruma/WASM 正则引擎，避免 VS Code 扩展宿主中其它扩展修改 JavaScript 正则全局状态。项目默认值写入 `defaults.codeTheme`，文章可用 `codeTheme` 覆盖。
+代码高亮使用 Oniguruma/WASM 正则引擎，确保不同运行时下保持一致行为。项目默认值写入 `defaults.codeTheme`，文章可用 `codeTheme` 覆盖。
 
 ## 图片图注
 
