@@ -176,6 +176,9 @@ importers:
       '@fafa/renderer-wechat':
         specifier: workspace:*
         version: link:../../packages/renderer-wechat
+      '@fafa/web-server':
+        specifier: workspace:*
+        version: link:../../packages/web-server
       '@fafa/wechat-adapter':
         specifier: workspace:*
         version: link:../../packages/wechat-adapter

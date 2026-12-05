@@ -40,6 +40,26 @@ export {
   type WebWorkbenchServerOptions,
   startWebWorkbenchServer,
 } from "./server.js";
+export {
+  LINUX_SYSTEMD_UNIT,
+  MACOS_LAUNCHD_LABEL,
+  type ServiceCommandRunner,
+  type ServiceManagerOptions,
+  type ServiceStatusResult,
+  WINDOWS_TASK_NAME,
+  defaultServiceLogPath,
+  getUserServiceStatus,
+  installUserService,
+  readServiceLogs,
+  renderLaunchdPlist,
+  renderSystemdUnit,
+  renderWindowsServiceScript,
+  restartUserService,
+  serviceDefinitionPath,
+  startUserService,
+  stopUserService,
+  uninstallUserService,
+} from "./service-manager.js";
 export type {
   DaemonStateRecord,
   LibraryWatchEvent,

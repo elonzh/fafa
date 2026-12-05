@@ -9,6 +9,7 @@ import { registerExportCommand } from "./commands/export.js";
 import { registerOperationsCommand } from "./commands/operations.js";
 import { registerProjectCommands } from "./commands/project.js";
 import { registerStyleCommands } from "./commands/style.js";
+import { registerWorkbenchCommands } from "./commands/workbench.js";
 import { type CliCommandDependencies, createCliContext } from "./context.js";
 import { createCliTranslator } from "./i18n.js";
 import { type CliIo, defaultIo } from "./io.js";
@@ -44,5 +45,6 @@ export function createCli(
   registerDraftCommands(program, context);
   registerOperationsCommand(program, context);
   registerAccountCommands(program, context);
+  registerWorkbenchCommands(program, context, dependencies);
   return program;
 }

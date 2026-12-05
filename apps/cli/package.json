@@ -28,6 +28,7 @@
     "@fafa/exporter": "workspace:*",
     "@fafa/i18n": "workspace:*",
     "@fafa/renderer-wechat": "workspace:*",
+    "@fafa/web-server": "workspace:*",
     "@fafa/wechat-adapter": "workspace:*",
     "commander": "catalog:"
   }

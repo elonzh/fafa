@@ -26,6 +26,12 @@ export interface CliCommandDependencies {
     home: string,
     options?: Parameters<typeof installExportBrowser>[1],
   ) => ReturnType<typeof installExportBrowser>;
+  openBrowser?: (url: string) => Promise<void>;
+  serviceRunner?: (
+    command: string,
+    args: string[],
+  ) => Promise<{ stdout: string; stderr: string; exitCode: number }>;
+  webDistDir?: string;
 }
 
 export interface CliContext {
