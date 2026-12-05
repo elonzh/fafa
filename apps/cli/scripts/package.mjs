@@ -19,9 +19,9 @@ const manifest = JSON.parse(await readFile(join(cliRoot, "package.json"), "utf8"
 const outDir = resolve(process.argv[2] ?? join(repositoryRoot, "out", "cli-npm"));
 const stagingRoot = await realpath(await mkdtemp(join(tmpdir(), "fafa-cli-npm-")));
 
-const npmReadme = `# 发发 FaFa CLI (\`${CLI_NPM_PACKAGE_NAME}\`)
+const npmReadme = `# 发发 FaFa (\`${CLI_NPM_PACKAGE_NAME}\`)
 
-本地优先的微信公众号 Markdown 草稿工具箱 CLI。以 Markdown、front matter 和本地素材为权威来源，生成稳定的微信公众号 HTML、离线预览与 HTML/PDF/PNG 导出，并安全地创建或原位更新公众号草稿箱。
+本地优先的微信公众号 Markdown 排版预览、导出与草稿投递工具箱（CLI + 内置本机常驻 Web 工作台）。以 Markdown、front matter 和本地素材为权威来源，生成稳定的微信公众号 HTML、离线预览与 HTML/PDF/PNG 导出，并安全地创建或原位更新公众号草稿箱。
 
 > FaFa 的远端终点永远是微信公众号草稿箱，没有正式发布命令；最终发布必须在公众号后台人工完成。
 
@@ -40,7 +40,18 @@ fafa --version
 npx ${CLI_NPM_PACKAGE_NAME} --version
 \`\`\`
 
-## 常用命令 / Quick Start
+## 本地常驻 Web 工作台 / Local Web Workbench
+
+\`\`\`sh
+# 一键安装开机自启常驻服务（默认监听 http://127.0.0.1:47890）
+fafa service install
+
+# 授权并打开本地 Web 工作台（可传项目目录自动登记并跳转）
+fafa ui
+fafa ui ./my-content
+\`\`\`
+
+## 常用命令行 / Quick Start
 
 \`\`\`sh
 fafa init ./my-content
@@ -128,6 +139,12 @@ try {
 
   await chmod(join(stagingRoot, "dist", "bin.js"), 0o755);
   await cp(join(repositoryRoot, "packages/renderer-wechat/themes"), join(stagingRoot, "themes"), {
+    recursive: true,
+    force: true,
+  });
+  const webDistDir = join(repositoryRoot, "apps/web/dist");
+  await access(join(webDistDir, "index.html"));
+  await cp(webDistDir, join(stagingRoot, "web"), {
     recursive: true,
     force: true,
   });

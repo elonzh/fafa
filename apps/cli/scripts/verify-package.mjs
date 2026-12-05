@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -92,7 +92,15 @@ try {
   }
 
   await Promise.all(
-    ["dist/bin.js", "dist/index.js", "README.md", "LICENSE"].map((rel) => access(join(pkgDir, rel))),
+    [
+      "dist/bin.js",
+      "dist/index.js",
+      "web/index.html",
+      "web/manifest.webmanifest",
+      "web/icon.svg",
+      "README.md",
+      "LICENSE",
+    ].map((rel) => access(join(pkgDir, rel))),
   );
 
   const binPath = join(pkgDir, "dist", "bin.js");
@@ -223,6 +231,82 @@ try {
   ]);
   const browserStatusPayload = JSON.parse(browserStatusResult.stdout);
   assert(browserStatusPayload.ok === true, "打包 CLI browser status 失败");
+
+  // Verify packaged local Web Workbench server boots cleanly, serves static UI, enforces auth, and renders preview
+  const webHome = join(workspaceTmp, "fafa-web-home");
+  const webChild = spawn(
+    process.execPath,
+    [binPath, "--json", "--home", webHome, "ui", "--foreground", "--no-open", "--port", "0", sampleProject],
+    {
+      env: { ...process.env, FAFA_INTERNAL_THEMES_DIR: "" },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  try {
+    const startPayload = await new Promise((resolveStart, rejectStart) => {
+      let stdoutBuf = "";
+      let stderrBuf = "";
+      const timer = setTimeout(() => {
+        rejectStart(new Error(`打包 CLI 启动 Web 工作台超时: ${stderrBuf}`));
+      }, 15_000);
+      webChild.stdout.on("data", (chunk) => {
+        stdoutBuf += chunk.toString("utf8");
+        const trimmed = stdoutBuf.trim();
+        if (!trimmed) return;
+        try {
+          const parsed = JSON.parse(trimmed);
+          clearTimeout(timer);
+          resolveStart(parsed);
+        } catch {
+          // Wait for complete JSON output
+        }
+      });
+      webChild.stderr.on("data", (chunk) => {
+        stderrBuf += chunk.toString("utf8");
+      });
+      webChild.once("exit", (code) => {
+        clearTimeout(timer);
+        rejectStart(new Error(`打包 CLI Web 工作台提前退出 (${code}): ${stderrBuf}`));
+      });
+    });
+
+    assert(startPayload.ok === true, "打包 CLI ui 启动必须返回 ok=true");
+    const baseUrl = startPayload.data.url;
+    const launchUrl = startPayload.data.launchUrl;
+    const libraryId = startPayload.data.libraryId;
+    assert(
+      typeof baseUrl === "string" && baseUrl.startsWith("http://127.0.0.1:"),
+      "Web 服务必须监听 127.0.0.1",
+    );
+
+    const indexRes = await fetch(`${baseUrl}/`);
+    assert(indexRes.status === 200, "Web 工作台首页必须返回 200");
+    const indexHtml = await indexRes.text();
+    assert(indexHtml.includes('<div id="root"></div>'), "Web 工作台首页必须包含已构建的前端挂载点");
+    assert(indexHtml.includes("manifest.webmanifest"), "Web 工作台首页必须声明 PWA manifest");
+
+    const unauthRes = await fetch(`${baseUrl}/api/bootstrap`);
+    assert(unauthRes.status === 401, "未鉴权访问 /api/bootstrap 必须返回 401");
+
+    const exchangeRes = await fetch(launchUrl, { redirect: "manual" });
+    assert(exchangeRes.status === 302, "一次性授权票据兑换必须返回 302");
+    const cookie = exchangeRes.headers.get("set-cookie")?.split(";")[0];
+    assert(cookie && cookie.startsWith("fafa_session="), "授权后必须种下 fafa_session Cookie");
+
+    const previewRes = await fetch(
+      `${baseUrl}/api/libraries/${encodeURIComponent(libraryId)}/preview?path=content/hello-fafa.md`,
+      { headers: { cookie } },
+    );
+    assert(previewRes.status === 200, "授权后请求文章预览必须返回 200");
+    const previewJson = await previewRes.json();
+    assert(
+      previewJson.ok === true && typeof previewJson.data?.previewHtml === "string",
+      "打包 Web 工作台预览接口返回异常",
+    );
+  } finally {
+    webChild.kill("SIGTERM");
+    await new Promise((r) => webChild.once("exit", () => r()));
+  }
 
   process.stdout.write(
     `Verified npm CLI package ${CLI_NPM_PACKAGE_NAME}@${rootManifest.version}: ${tarball}\n`,

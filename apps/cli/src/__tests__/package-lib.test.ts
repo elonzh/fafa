@@ -28,6 +28,7 @@ describe("CLI npm package builder", () => {
     expect(collected.internalPackages).toContain("@fafa/cli");
     expect(collected.internalPackages).toContain("@fafa/application");
     expect(collected.internalPackages).toContain("@fafa/renderer-wechat");
+    expect(collected.internalPackages).toContain("@fafa/web-server");
 
     for (const requiredDep of [
       "beautiful-mermaid",
@@ -55,6 +56,7 @@ describe("CLI npm package builder", () => {
       version: rootManifest.version,
       type: "module",
       bin: { fafa: "./dist/bin.js" },
+      files: ["dist", "themes", "web", "README.md", "LICENSE"],
       engines: { node: ">=22.0.0" },
       publishConfig: { access: "public" },
       repository: {

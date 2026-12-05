@@ -90,7 +90,7 @@ export function createCliPublishManifest(version, dependencies) {
   return {
     name: CLI_NPM_PACKAGE_NAME,
     version,
-    description: "Local-first WeChat Official Account Markdown draft CLI",
+    description: "Local-first WeChat Official Account Markdown draft CLI and local Web Workbench",
     license: "MIT",
     type: "module",
     bin: {
@@ -102,7 +102,7 @@ export function createCliPublishManifest(version, dependencies) {
         import: "./dist/index.js",
       },
     },
-    files: ["dist", "themes", "README.md", "LICENSE"],
+    files: ["dist", "themes", "web", "README.md", "LICENSE"],
     engines: {
       node: ">=22.0.0",
     },
