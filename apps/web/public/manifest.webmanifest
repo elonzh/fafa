@@ -1,0 +1,17 @@
+{
+  "name": "发发 FaFa 工作台",
+  "short_name": "发发 FaFa",
+  "description": "本地优先的微信公众号 Markdown 排版预览、导出与草稿投递工作台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
