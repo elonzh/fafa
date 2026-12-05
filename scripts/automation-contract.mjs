@@ -23,8 +23,7 @@ async function pathExists(path) {
   }
 }
 
-const requiredVscodeTargets = ["darwin-arm64", "darwin-x64", "linux-x64", "win32-x64"];
-const requiredCiOs = ["macos-15", "macos-15-intel", "ubuntu-24.04", "windows-2025"];
+const requiredCliPackageOs = ["ubuntu-24.04", "macos-15", "windows-2025"];
 
 export function validateAutomationDocuments({ ci, docs, release }) {
   const errors = [];
@@ -55,17 +54,12 @@ export function validateAutomationDocuments({ ci, docs, release }) {
     !/WECHAT|APP_SECRET|VSCE_PAT|MARKETPLACE|NPM_TOKEN|NODE_AUTH_TOKEN|test:integration:wechat/i.test(ciText),
     "GitHub CI 不得读取微信/Marketplace/npm 凭据或运行真实微信集成测试",
   );
-  const ciMatrixOs = list(record(record(record(ciJobs["vscode-package"]).strategy).matrix).os);
+  const cliPackageMatrixOs = list(record(record(record(ciJobs["cli-package"]).strategy).matrix).os);
   requireCondition(
     errors,
-    requiredCiOs.every((os) => ciMatrixOs.includes(os)) &&
-      JSON.stringify(ciJobs["vscode-package"] ?? {}).includes("task vscode:verify"),
-    "GitHub CI 必须在四个平台原生构建并验证 VSIX",
-  );
-  requireCondition(
-    errors,
-    JSON.stringify(ciJobs["cli-package"] ?? {}).includes("task cli:verify"),
-    "GitHub CI 必须打包并验证 npm CLI 压缩包",
+    requiredCliPackageOs.every((os) => cliPackageMatrixOs.includes(os)) &&
+      JSON.stringify(ciJobs["cli-package"] ?? {}).includes("task cli:verify"),
+    "GitHub CI 必须在 Linux/macOS/Windows 验证 npm CLI 压缩包",
   );
 
   const docsJobs = record(record(docs).jobs);
@@ -80,20 +74,10 @@ export function validateAutomationDocuments({ ci, docs, release }) {
 
   const releaseOn = record(record(release).on);
   const releaseJobs = record(record(release).jobs);
-  const releaseMatrix = new Set(
-    list(record(record(record(releaseJobs.vscode).strategy).matrix).include).map(
-      (item) => record(item).target,
-    ),
-  );
   requireCondition(
     errors,
     list(record(releaseOn.push).tags).includes("v*"),
     "GitHub Release 工作流必须由 v* 标签触发",
-  );
-  requireCondition(
-    errors,
-    requiredVscodeTargets.every((target) => releaseMatrix.has(target)),
-    "GitHub Release 必须构建全部四个平台 VSIX",
   );
   const publishReleaseSteps = list(record(releaseJobs["publish-release"]).steps);
   const downloadReleaseStep = publishReleaseSteps.find((step) =>
@@ -105,7 +89,7 @@ export function validateAutomationDocuments({ ci, docs, release }) {
     downloadReleaseWith.pattern === "release-*" &&
       downloadReleaseWith.path === "release-assets" &&
       downloadReleaseWith["merge-multiple"] === true,
-    "GitHub Release 下载四平台 VSIX 时必须把 pattern/path/merge-multiple 写在 with 下",
+    "GitHub Release 下载发行附件时必须把 pattern/path/merge-multiple 写在 with 下",
   );
   requireCondition(
     errors,
@@ -113,7 +97,7 @@ export function validateAutomationDocuments({ ci, docs, release }) {
       releaseText.includes("--draft") &&
       releaseText.includes("gh release upload") &&
       releaseText.includes("--draft=false"),
-    "GitHub Release 必须先创建草稿、校验四平台产物与 SHA256SUMS 并在上传后公开",
+    "GitHub Release 必须先创建草稿、校验发行附件与 SHA256SUMS 并在上传后公开",
   );
   const publishNpmJob = record(releaseJobs["publish-npm"]);
   const publishNpmText = JSON.stringify(publishNpmJob);
@@ -133,8 +117,8 @@ export function validateAutomationDocuments({ ci, docs, release }) {
   );
   requireCondition(
     errors,
-    !/electron|desktop:verify|FaFa\.app/i.test(allText),
-    "GitHub 流水线不得构建桌面应用",
+    !/electron|desktop:verify|FaFa\.app|vscode:verify|orca:verify/i.test(allText),
+    "GitHub 流水线不得构建桌面应用、VS Code 扩展或 Orca 插件",
   );
 
   return errors;
@@ -183,23 +167,20 @@ export async function verifyAutomation(repositoryRoot) {
     "desktop:dist",
     "app:install:cli",
     "app:uninstall:cli",
+    "vscode:build",
+    "vscode:package",
+    "vscode:verify",
+    "orca:build",
+    "orca:verify",
+    "orca:dev",
+    "orca:stage",
   ]) {
-    requireCondition(errors, !(name in tasks), `Taskfile 不得保留桌面任务 ${name}`);
+    requireCondition(errors, !(name in tasks), `Taskfile 不得保留已移除入口任务 ${name}`);
   }
   requireCondition(
     errors,
     list(record(tasks["cli:verify"]).deps).includes("cli:build"),
     "CLI npm 打包验证必须先构建 workspace 依赖",
-  );
-  requireCondition(
-    errors,
-    list(record(tasks["vscode:verify"]).deps).includes("vscode:build"),
-    "VSIX 验证必须先构建 workspace 依赖",
-  );
-  requireCondition(
-    errors,
-    JSON.stringify(list(record(tasks["vscode:build"]).cmds)).includes("fafa-vscode..."),
-    "VSIX 构建必须包含 workspace 依赖",
   );
   return errors;
 }

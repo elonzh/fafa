@@ -4,7 +4,7 @@
 
 - 内置主题的权威 CSS 位于 `packages/renderer-wechat/themes/<id>.css`；`base.css` 提供共同结构与安全默认值。
 - 项目主题必须位于项目目录内，通过 `defaults.theme` 或文章 `theme` front matter 引用。
-- CLI、VS Code 和 Codex Skill 必须复用共享渲染层，不得分别拼接样式、图注、代码高亮、Mermaid 或 LaTeX HTML。
+- CLI、本地 Web 工作台和 Codex Skill 必须复用共享渲染层，不得分别拼接样式、图注、代码高亮、Mermaid 或 LaTeX HTML。
 - Markdown、front matter 和本地素材是内容权威来源。不得为了修复主题而添加空段落、原始 HTML、临时 class 或改写正文结构。
 
 ## 稳定选择器
@@ -46,9 +46,9 @@
 
 1. `packages/renderer-wechat/themes/<id>.css` 与主题注册元数据；
 2. `packages/renderer-wechat/src/__tests__/` 中的主题加载、内联和安全测试；
-3. CLI/VS Code 可选择的稳定主题 ID；
+3. CLI 与本地 Web 工作台可选择的稳定主题 ID；
 4. `apps/docs` 中英文主题文档；
-5. `task vscode:verify` 复制和打包后的主题资源；
+5. `task cli:verify` 复制和打包后的主题资源；
 6. 标准样稿以及用户提供的真实文章的日间/夜间、390px/760px 最终 PNG。
 
 如果没有可用浏览器，只能完成 CSS、构建和 HTML 阶段；视觉验收保持未完成，不得降级为“已验证”。

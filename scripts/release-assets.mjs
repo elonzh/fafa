@@ -1,10 +1,5 @@
 export function expectedReleaseAssets(version) {
-  return [
-    `fafa-vscode-${version}-darwin-arm64.vsix`,
-    `fafa-vscode-${version}-darwin-x64.vsix`,
-    `fafa-vscode-${version}-linux-x64.vsix`,
-    `fafa-vscode-${version}-win32-x64.vsix`,
-  ];
+  return [`elonzh-fafa-${version}.tgz`];
 }
 
 export function validateReleaseAssetNames(names, version) {

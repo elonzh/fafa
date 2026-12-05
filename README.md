@@ -6,7 +6,7 @@
 
 发发是一个本地优先的自媒体内容工具箱：以 Markdown 和图片为权威来源，生成稳定的微信公众号 HTML，完成本地预览，并安全地创建或更新公众号草稿。
 
-它提供 CLI、VS Code 扩展和 Orca 插件三个软件入口，并附带编排 CLI 和创建主题的 Codex Skills。所有入口复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。CLI 适合终端与自动化，VS Code 扩展与 Orca 插件则把文章检查、微信预览、导出和草稿工作流直接带入工作区。
+它以单一 npm 包 `@elonzh/fafa` 提供命令行（CLI）与本机常驻 Web 工作台，并附带编排 CLI 和创建主题的 Agent Skills。所有入口复用同一套 TypeScript 应用核心、配置文件和 JSON 状态，不会各自实现一套渲染规则。
 
 > 发发的远端终点永远是平台草稿。项目没有 `publish` 命令，也不调用微信正式发布接口；最终发布必须在公众号后台人工完成。
 
@@ -22,13 +22,13 @@
 - 使用 Shiki 在构建期高亮围栏代码块，支持项目默认值和文章级 `codeTheme` 主题选择。
 - 使用 MathJax 在构建期把行内与块级 LaTeX 公式转换为静态 PNG。
 - 支持按 title、alt 或文件名生成图片图注，并允许项目默认值和文章级覆盖。
-- CLI、VS Code 扩展和 Orca 插件默认提供简体中文界面，并完整支持英文界面。
+- CLI 与本地 Web 工作台默认提供简体中文界面，并完整支持英文界面。
 - 将 Mermaid 围栏离线渲染为静态 PNG，并纳入普通素材的预览、哈希缓存和公众号上传流程。
 - 生成包含 data URL 图片的离线 HTML 预览。
 - 探测微信公众号 Token 与草稿接口能力。
 - 正文图片通过图文图片接口上传且不写入永久素材库；封面单独上传为永久素材。首次创建草稿，后续原位更新由发发记录的同一草稿。
 - 用构建哈希阻止“构建后内容已经变化”时继续投递。
-- 通过 CLI JSON 协议、Codex Skills、VS Code 扩展或 Orca 插件操作。
+- 通过 CLI JSON 协议、Agent Skills 或本地 Web 工作台操作。
 
 共享 Markdown 片段使用 Obsidian 嵌入语法，并参与最终构建哈希；片段发生变化后，下一次构建和投递预检会得到新的结果。
 
@@ -151,7 +151,7 @@ task dev:uninstall:skill
 
 安装和卸载任务不会覆盖或删除同名的普通文件，也不会删除指向其它位置的符号链接。
 
-`task dev:install` 面向源码开发的快速循环，只构建独立 CLI；VS Code 扩展使用下文的 `task vscode:verify` 单独验证。
+`task dev:install` 面向源码开发的快速循环，构建并链接本地开发版 CLI 与 Skills。
 
 ## 内容结构
 
@@ -181,7 +181,7 @@ defaults:
   author: 作者名
 ```
 
-`contentDirs` 可以配置多个项目内目录，每个目录都会递归发现 Markdown。省略该字段时，默认使用 `fafa.config.yaml` 所在目录。项目根目录存在 `.gitignore` 时，FaFa 会用它过滤文章自动发现和 VS Code 文件变化刷新；CLI 显式指定的 Markdown 与文稿显式引用的本地素材仍可正常处理。
+`contentDirs` 可以配置多个项目内目录，每个目录都会递归发现 Markdown。省略该字段时，默认使用 `fafa.config.yaml` 所在目录。项目根目录存在 `.gitignore` 时，FaFa 会用它过滤文章自动发现和文件变化监听；CLI 显式指定的 Markdown 与文稿显式引用的本地素材仍可正常处理。
 
 标题、作者、摘要、封面、原文链接、评论设置和单篇主题都保存在 Markdown front matter：
 
@@ -367,7 +367,7 @@ generate-article | fafa --project /path/to/project --json check - \
 
 ## 微信账号与凭据
 
-AppID 与 AppSecret 一起保存在 FaFa 用户配置目录的 `config.json`。FaFa 原子写入该文件并使用 `0600` 权限；`account list`、CLI JSON 和 VS Code 扩展返回值始终移除 AppSecret。
+AppID 与 AppSecret 一起保存在 FaFa 用户配置目录的 `config.json`。FaFa 原子写入该文件并使用 `0600` 权限；`account list`、CLI JSON 与本地 Web 工作台返回值始终移除 AppSecret。
 
 为避免 Secret 出现在 shell 历史中，CLI 从指定环境变量读取一次，然后写入配置：
 
@@ -413,7 +413,7 @@ fafa --json --project /path/to/project draft push content/my-article.md --accoun
 
 FaFa 当前支持 `zh-CN` 和 `en` 两种界面语言。语言只影响软件界面、帮助文本和主题/图注说明，不会改写 Markdown 正文、front matter、稳定命令 ID、配置字段或构建结果。
 
-- VS Code 扩展跟随 VS Code 的 Display Language。命令、视图、设置说明、通知和预览悬浮菜单会一起切换。
+- 本地 Web 工作台默认使用简体中文，支持在界面中切换简体中文与英文。
 - CLI 优先使用 `--language en|zh-CN`，其次读取 `FAFA_LANGUAGE`，再回退到 `LC_ALL`、`LC_MESSAGES` 或 `LANG`：
 
 ```sh
@@ -436,37 +436,15 @@ pnpm test:integration:wechat
 
 测试会探测 Token 与草稿权限，把示例 SVG 经 FaFa 素材管线转换后上传为永久图片，创建并更新一篇草稿，最后删除草稿和永久素材。任一清理步骤失败都会使测试失败，避免把测试数据静默留在公众号后台。
 
-## VS Code 扩展
+## 正式打包与发版
 
-扩展位于 [`apps/vscode`](./apps/vscode)，直接复用 `@fafa/application`，不要求另外安装 `fafa` 命令。扩展不维护单独的内容库列表，而是以 VS Code 当前打开的目录或多根工作区为唯一管理边界；每个可用目录的根部包含 `fafa.config.yaml`。活动栏会出现“发发 FaFa”：
-
-- 单目录窗口的“源文稿”视图直接列出可投递文稿；多根工作区才按 workspace folder 分组。
-- 初始化命令只作用于当前已打开的 workspace folder，不递归发现嵌套项目，也不选择或维护工作区之外的目录。
-- 预览右下角的悬浮菜单可切换文章主题、执行草稿预检并同步到公众号草稿；主题选择写入文章 `theme` front matter。
-- Markdown 编辑器与预览支持双向同步滚动，资源管理器、编辑器和“源文稿”视图提供右键操作。
-- 校验结果写入 Problems，保存可投递源文稿时默认自动更新。
-- 微信预览使用禁用脚本并设置严格 CSP 的 Webview；保存正文、共享片段、素材或主题后可自动重建。
-- “公众号账号”与 CLI 共享用户配置和凭据，可添加、编辑、移除并探测 Token 与草稿接口。
-- 草稿投递始终先运行无副作用预检，展示创建/更新与素材数量，再通过模态确认执行；扩展没有正式发布能力。
-- “最近操作”读取同一份 `.fafa/state.json`，可查看投递状态和错误回执。
-- 未信任工作区只允许打开源文稿；校验、预览、主题处理与草稿投递必须先启用 VS Code Workspace Trust。
-- 扩展清单与运行时界面均跟随 VS Code Display Language，当前完整支持简体中文和英文。
-
-构建扩展：
+打包并离线验证 `@elonzh/fafa` npm 压缩包：
 
 ```sh
-task vscode:build
+task cli:verify
 ```
 
-为当前操作系统和 CPU 架构生成并验证平台专用 VSIX：
-
-```sh
-task vscode:verify
-```
-
-产物写入 `release/fafa-vscode-<version>-<platform>-<arch>.vsix`。VSIX 已包含预置主题和当前平台的 Sharp 原生素材管线；验证任务会解包产物并实际执行一次 PNG 转换。可在 VS Code 的“扩展：从 VSIX 安装…”中选择该文件。跨平台发行时必须分别在目标平台构建对应 VSIX。
-
-正式版本由 GitHub Actions 标签流水线自动创建：维护者推送与根版本严格一致的 `v<version>` 标签后，四个平台 runner 分别原生验证 VSIX，校验脚本生成 `SHA256SUMS`，并只在全部附件上传完成后公开 [GitHub Release](https://github.com/elonzh/fafa/releases)。流水线不自动修改版本或创建标签。
+正式版本由 GitHub Actions 标签流水线自动创建：维护者推送与根版本严格一致的 `v<version>` 标签后，流水线运行完整质量门禁并验证 `@elonzh/fafa` 压缩包，生成 `SHA256SUMS` 上传至 [GitHub Release](https://github.com/elonzh/fafa/releases)，最后通过 npm OIDC Trusted Publishing 发布到 npm。流水线不自动修改版本或创建标签。
 
 ## Codex Skills
 
@@ -487,8 +465,7 @@ task vscode:verify
 ```mermaid
 flowchart LR
   TERMINAL["终端 fafa"] --> CLI["CLI 入口"]
-  SKILL["Codex Skills"] --> CLI
-  VSCODE["VS Code 扩展"] --> APP
+  SKILL["Agent Skills"] --> CLI
   CLI --> APP["应用服务"]
   THEMES["预置 CSS 主题"] --> RENDERER
   APP --> FILES["Markdown 与素材"]
@@ -510,7 +487,7 @@ flowchart LR
 - `packages/wechat-client`：项目无关的公众号请求、Token 抽象、素材和草稿 API；不依赖其他 FaFa 包。
 - `packages/wechat-adapter`：文件 Token 缓存、FaFa 错误转换和默认客户端装配；无正式发布 API。
 - `packages/application`：离线构建、幂等交付、JSON 状态映射和操作记录。
-- `apps/cli`、`apps/vscode`：命令行与编辑器入口，共享同一应用核心。
+- `apps/cli`：命令行入口与 `@elonzh/fafa` 单包发行构建。
 
 ## 开发与验证
 

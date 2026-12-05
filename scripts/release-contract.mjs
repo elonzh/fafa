@@ -36,25 +36,28 @@ export async function validateReleaseRepository(repositoryRoot) {
   const readJson = async (path) => JSON.parse(await readFile(join(repositoryRoot, path), "utf8"));
   const rootManifest = await readJson("package.json");
   const manifestPaths = await workspaceManifestPaths(repositoryRoot);
-  requireCondition(
-    errors,
-    !manifestPaths.includes("apps/desktop/package.json"),
-    "仓库不得保留桌面 workspace",
-  );
+  for (const forbidden of [
+    "apps/desktop/package.json",
+    "apps/vscode/package.json",
+    "apps/orca/package.json",
+  ]) {
+    requireCondition(
+      errors,
+      !manifestPaths.includes(forbidden),
+      `仓库不得保留已移除 workspace：${forbidden}`,
+    );
+  }
   const manifests = await Promise.all(manifestPaths.map(async (path) => [path, await readJson(path)]));
   for (const [path, manifest] of manifests) {
     requireCondition(errors, manifest.version === rootManifest.version, `${path} 版本与根版本不一致`);
   }
 
   const releaseAssets = expectedReleaseAssets(rootManifest.version);
-  for (const target of ["darwin-arm64", "darwin-x64", "linux-x64", "win32-x64"]) {
-    requireCondition(
-      errors,
-      releaseAssets.some((asset) => asset.endsWith(`-${target}.vsix`)),
-      `正式发行物清单缺少 ${target}`,
-    );
-  }
-  requireCondition(errors, releaseAssets.length === 4, "正式发行物必须恰好包含四个平台 VSIX");
+  requireCondition(
+    errors,
+    releaseAssets.length === 1 && releaseAssets[0] === `elonzh-fafa-${rootManifest.version}.tgz`,
+    "正式发行物必须包含单一 @elonzh/fafa CLI 压缩包",
+  );
 
   const releaseWorkflow = parse(
     await readFile(join(repositoryRoot, ".github/workflows/release.yml"), "utf8"),
@@ -66,7 +69,7 @@ export async function validateReleaseRepository(repositoryRoot) {
       releaseText.includes("--draft") &&
       releaseText.includes("gh release upload") &&
       releaseText.includes("--draft=false"),
-    "GitHub Release 必须执行草稿创建、四平台附件校验上传与公开门禁",
+    "GitHub Release 必须执行草稿创建、附件校验上传与公开门禁",
   );
   requireCondition(
     errors,
@@ -99,21 +102,7 @@ export async function validateReleaseRepository(repositoryRoot) {
   }
 
   const cliProgramSource = await readFile(join(repositoryRoot, "apps/cli/src/program.ts"), "utf8");
-  const vscodeVerifier = await readFile(
-    join(repositoryRoot, "apps/vscode/scripts/verify-package.mjs"),
-    "utf8",
-  );
   requireCondition(errors, cliProgramSource.includes("cliManifest.version"), "CLI 版本必须来自自身 manifest");
   requireCondition(errors, !cliProgramSource.includes('.version("0.1.0")'), "CLI 不得硬编码版本");
-  requireCondition(
-    errors,
-    vscodeVerifier.includes("pathToFileURL(mathJaxRoot).href"),
-    "VSIX MathJax 验证器必须把本地目录转换为 file URL",
-  );
-  requireCondition(
-    errors,
-    !vscodeVerifier.includes("paths: { mathjax: mathJaxRoot }"),
-    "VSIX MathJax 验证器不得把 Windows 本地路径当作 URL",
-  );
   return errors;
 }

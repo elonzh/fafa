@@ -58,57 +58,14 @@ tasks:
       - pnpm --filter @fafa/docs container:verify
 
   ci:verify:
-    desc: 验证 GitHub Actions CI、文档部署与四平台标签发行配置
+    desc: 验证 GitHub Actions CI、文档部署与标签发行配置
     cmds:
       - node scripts/verify-automation.mjs
 
   release:verify:
-    desc: 验证统一版本、四平台发行物清单与 GitHub Release 草稿门禁
+    desc: 验证统一版本、发行物清单与 GitHub Release 草稿门禁
     cmds:
       - node scripts/verify-release.mjs
-
-  vscode:build:
-    desc: 构建 FaFa VS Code 扩展及其 workspace 依赖
-    cmds:
-      - pnpm --filter fafa-vscode... build
-
-  vscode:package:
-    desc: 为当前平台生成 FaFa VSIX
-    cmds:
-      - pnpm --dir apps/vscode package
-
-  vscode:verify:
-    desc: 打包并验证 FaFa VSIX、预置主题和原生素材管线
-    deps:
-      - vscode:build
-    cmds:
-      - pnpm --dir apps/vscode package:verify
-
-  orca:build:
-    desc: 构建 FaFa Orca 插件及其 workspace 依赖
-    cmds:
-      - pnpm --filter @fafa/orca... build
-
-  orca:verify:
-    desc: 构建并运行 Orca 插件清单校验、插件测试与面板渲染检查
-    deps:
-      - orca:build
-    cmds:
-      - pnpm --dir apps/orca plugin:verify
-
-  orca:dev:
-    desc: 在本地 Orca 中以开发模式监听并加载 FaFa 插件
-    deps:
-      - orca:build
-    cmds:
-      - orca plugin dev watch apps/orca/plugin --check --json
-
-  orca:stage:
-    desc: 生成可发布到 GitHub / Orca Marketplace 的独立插件目录（out/orca-plugin）
-    deps:
-      - orca:build
-    cmds:
-      - node apps/orca/scripts/stage-release.mjs
 
   prek:install:
     desc: 安装 pre-commit 与 commit-msg Git 钩子

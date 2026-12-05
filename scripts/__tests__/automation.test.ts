@@ -44,12 +44,10 @@ describe("repository automation", () => {
         "GitHub CI 质量门禁必须安装冻结锁文件并运行完整 pnpm check",
         "GitHub CI 必须固定 Node.js 22 与 pnpm 11",
         "GitHub CI 不得读取微信/Marketplace/npm 凭据或运行真实微信集成测试",
-        "GitHub CI 必须在四个平台原生构建并验证 VSIX",
-        "GitHub CI 必须打包并验证 npm CLI 压缩包",
+        "GitHub CI 必须在 Linux/macOS/Windows 验证 npm CLI 压缩包",
         "GitHub 文档工作流必须校验文档并部署到 GitHub Pages",
         "GitHub Release 工作流必须由 v* 标签触发",
-        "GitHub Release 必须构建全部四个平台 VSIX",
-        "GitHub Release 必须先创建草稿、校验四平台产物与 SHA256SUMS 并在上传后公开",
+        "GitHub Release 必须先创建草稿、校验发行附件与 SHA256SUMS 并在上传后公开",
         "GitHub Release 必须验证 CLI npm 包并通过 OIDC Trusted Publishing 发布",
       ]),
     );
@@ -61,14 +59,16 @@ describe("repository automation", () => {
 
   it("rejects missing, duplicate and undeclared release assets", () => {
     const expected = expectedReleaseAssets("0.1.0");
-    expect(expected).toHaveLength(4);
+    expect(expected).toEqual(["elonzh-fafa-0.1.0.tgz"]);
     expect(validateReleaseAssetNames(expected, "0.1.0")).toEqual([]);
-    expect(validateReleaseAssetNames([...expected.slice(1), expected[1], "unexpected.txt"], "0.1.0")).toEqual(
-      expect.arrayContaining([
-        "缺少发行物：fafa-vscode-0.1.0-darwin-arm64.vsix",
-        "发行物重名：fafa-vscode-0.1.0-darwin-x64.vsix",
-        "存在未声明发行物：unexpected.txt",
-      ]),
+    expect(
+      validateReleaseAssetNames(
+        ["elonzh-fafa-0.1.0.tgz", "elonzh-fafa-0.1.0.tgz", "unexpected.txt"],
+        "0.1.0",
+      ),
+    ).toEqual(
+      expect.arrayContaining(["发行物重名：elonzh-fafa-0.1.0.tgz", "存在未声明发行物：unexpected.txt"]),
     );
+    expect(validateReleaseAssetNames([], "0.1.0")).toEqual(["缺少发行物：elonzh-fafa-0.1.0.tgz"]);
   });
 });

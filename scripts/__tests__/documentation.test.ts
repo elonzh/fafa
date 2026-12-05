@@ -249,9 +249,8 @@ describe("documentation site", () => {
     }
   });
 
-  it("documents the bilingual VS Code export and optional browser flow", async () => {
-    const [readme, chinese, english, skill] = await Promise.all([
-      readRepositoryFile("apps/vscode/README.md"),
+  it("documents the bilingual export and optional browser flow", async () => {
+    const [chinese, english, skill] = await Promise.all([
       readRepositoryFile("apps/docs/docs/guide/vscode.md"),
       readRepositoryFile("apps/docs/i18n/en/docusaurus-plugin-content-docs/current/guide/vscode.md"),
       readRepositoryFile("skills/fafa/SKILL.md"),
@@ -262,44 +261,25 @@ describe("documentation site", () => {
       "PDF",
       "PNG",
       "390 CSS px",
-      "fafa.browserPath",
       "<FAFA_HOME>/browsers/",
       "不会调用微信公众号",
       "内容面保持浅色",
       "当前预览显示模式",
-      "`-night`",
-      "English",
     ]) {
-      expect(readme, `VS Code README 缺少 ${marker}`).toContain(marker);
+      expect(chinese, `中文文档缺少 ${marker}`).toContain(marker);
     }
     for (const marker of [
       "HTML",
       "PDF",
       "PNG",
       "390 CSS px",
-      "fafa.browserPath",
-      "<FAFA_HOME>/browsers/",
-      "不会调用微信公众号",
-      "内容面保持浅色",
-      "当前预览显示模式",
-    ]) {
-      expect(chinese, `中文 VS Code 文档缺少 ${marker}`).toContain(marker);
-    }
-    for (const marker of [
-      "HTML",
-      "PDF",
-      "PNG",
-      "390 CSS px",
-      "fafa.browserPath",
       "<FAFA_HOME>/browsers/",
       "does not call WeChat",
       "light content surface",
       "current preview appearance",
     ]) {
-      expect(english, `英文 VS Code 文档缺少 ${marker}`).toContain(marker);
+      expect(english, `英文文档缺少 ${marker}`).toContain(marker);
     }
-    expect(readme).toContain("light content surface");
-    expect(readme).toContain("current preview appearance");
     expect(skill).toContain("--appearance night");
     expect(skill).toContain("day|night");
   });
