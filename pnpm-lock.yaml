@@ -355,6 +355,33 @@ importers:
         specifier: 'catalog:'
         version: 11.0.5
 
+  packages/web-server:
+    dependencies:
+      '@fafa/application':
+        specifier: workspace:*
+        version: link:../application
+      '@fafa/config':
+        specifier: workspace:*
+        version: link:../config
+      '@fafa/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@fafa/exporter':
+        specifier: workspace:*
+        version: link:../exporter
+      '@fafa/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@fafa/renderer-wechat':
+        specifier: workspace:*
+        version: link:../renderer-wechat
+      '@fafa/wechat-adapter':
+        specifier: workspace:*
+        version: link:../wechat-adapter
+      '@fafa/wechat-client':
+        specifier: workspace:*
+        version: link:../wechat-client
+
   packages/wechat-adapter:
     dependencies:
       '@fafa/domain':

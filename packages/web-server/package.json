@@ -1,0 +1,28 @@
+{
+  "name": "@fafa/web-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fafa/application": "workspace:*",
+    "@fafa/config": "workspace:*",
+    "@fafa/domain": "workspace:*",
+    "@fafa/exporter": "workspace:*",
+    "@fafa/i18n": "workspace:*",
+    "@fafa/renderer-wechat": "workspace:*",
+    "@fafa/wechat-adapter": "workspace:*",
+    "@fafa/wechat-client": "workspace:*"
+  }
+}
