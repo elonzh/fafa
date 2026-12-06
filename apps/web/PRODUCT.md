@@ -41,7 +41,7 @@ Unlike browser-only WeChat Markdown editors that trap content in cloud storage o
 
 ## Evidence on Hand
 
-- Architecture & execution specs in repo ADRs (`docs/adr/0015-local-web-workbench-and-single-cli-distribution.md`) and `AGENTS.md`.
+- Architecture & execution specs in `docs/architecture.md` and `AGENTS.md`.
 - Existing HTTP/SSE API contract in `packages/web-server` and `apps/web/src/api.ts`.
 - Real multi-article WeChat Markdown library at `/Users/elonzh/workspace/memento` plus fixture libraries `examples/getting-started` and `examples/obsidian-vault`.
 - Existing bilingual copy catalog in `apps/web/src/i18n.ts` and tests in `apps/web/src/__tests__/`.

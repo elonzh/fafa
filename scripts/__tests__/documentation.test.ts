@@ -132,13 +132,18 @@ describe("documentation site", () => {
 
     const docsManifest = await readRepositoryFile("apps/docs/package.json");
     expect(docsManifest).not.toMatch(/vitepress/i);
-    for (const internalDirectory of [
+    await access(join(repositoryRoot, "docs/architecture.md"));
+    for (const internalPath of [
+      "docs/architecture",
       "docs/adr",
       "docs/discovery",
       "docs/implementation",
       "docs/superpowers",
     ]) {
-      expect(docsManifest).not.toContain(internalDirectory);
+      expect(docsManifest).not.toContain(internalPath);
+    }
+    for (const legacyDirectory of ["docs/adr", "docs/discovery", "docs/superpowers"]) {
+      await expect(access(join(repositoryRoot, legacyDirectory))).rejects.toThrow();
     }
   });
 

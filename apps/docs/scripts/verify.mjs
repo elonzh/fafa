@@ -98,7 +98,13 @@ for (const file of files) {
   if (base !== "/" && /(?:href|src)="\/(?!fafa\/)/.test(html)) {
     throw new Error(`页面包含绕过 Pages base 的站内绝对路径：${file}`);
   }
-  for (const privateMarker of ["docs/superpowers", "docs/implementation", "docs/discovery", "docs/adr"]) {
+  for (const privateMarker of [
+    "docs/architecture",
+    "docs/superpowers",
+    "docs/implementation",
+    "docs/discovery",
+    "docs/adr",
+  ]) {
     if (html.includes(privateMarker)) throw new Error(`公开页面泄漏内部文档路径 ${privateMarker}：${file}`);
   }
 }

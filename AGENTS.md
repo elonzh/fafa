@@ -33,7 +33,7 @@
 - 第三方依赖版本统一声明在 `pnpm-workspace.yaml` 的 catalog 中；各 workspace 包使用 `catalog:`，内部包使用 `workspace:*`。
 - PDF 与 PNG 导出只依赖 `playwright-core`，不得捆绑 Chromium。浏览器运行时依次使用显式路径、与当前 Playwright 版本和平台匹配的 FaFa 受管理运行时、Playwright 官方 `chrome`/`msedge` channel；所有 Chromium 启动和 channel 探测必须显式启用 `chromiumSandbox: true`。下载只能由用户明确触发，安装子进程可设置独立 `PLAYWRIGHT_BROWSERS_PATH`，父进程不得修改该全局环境变量。
 - 导出遇到浏览器缺失错误并进入安装恢复流程后，恢复成功必须返回明确的重试状态，不得继续报告旧的缺失错误；恢复动作自身失败时必须传播真实失败。
-- `apps/docs` 是唯一公开文档源并且必须完全使用 Docusaurus 构建；不得重新引入 VitePress、并行维护第二套站点配置或把内部工程记录纳入站点内容。文档 workspace 不得声明 `type: module`，否则 Docusaurus 生成的 CommonJS registry 无法完成服务端构建。`docs/adr`、`docs/discovery`、`docs/implementation` 与 `docs/superpowers` 只保存内部记录，不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
+- `apps/docs` 是唯一公开文档源并且必须完全使用 Docusaurus 构建；不得重新引入 VitePress、并行维护第二套站点配置或把内部工程文档纳入站点内容。文档 workspace 不得声明 `type: module`，否则 Docusaurus 生成的 CommonJS registry 无法完成服务端构建。`docs/architecture.md` 是仓库唯一的架构文档，始终维护当前生效的架构边界、模块职责与高层设计（不再使用 `docs/superpowers`、`docs/adr`、`docs/discovery` 或流水账记录），且不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
 - 文档站容器镜像必须使用多阶段构建，运行阶段只包含 Docusaurus 静态输出和 Nginx 配置，并以非 root 用户监听 `8080`；镜像必须声明 `/healthz` 健康检查，Podman 构建必须使用能保留该检查的 Docker 镜像格式，交付前实际构建、运行并验证中英文页面与无扩展名路由。
 - `https://github.com/elonzh/fafa` 是公开的权威代码托管地址，`.github/workflows/` 是唯一远端流水线配置；不得保留 CNB 专属配置（`.cnb.yml`、`Dockerfile.cnb`）或双平台镜像流水线。GitHub Actions 固定 Node.js 22 与 pnpm 11。
 - GitHub CI（`.github/workflows/ci.yml`）必须在 Pull Request 与 `main` 推送安装冻结锁文件依赖并运行完整 `pnpm check`，并在 `ubuntu-24.04`、`macos-15`、`windows-2025` 三个平台运行 `task cli:verify` 验证 `@elonzh/fafa` npm 压缩包；不得读取发布、Marketplace、npm 或微信凭据，也不得运行真实微信集成测试。
