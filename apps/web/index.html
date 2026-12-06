@@ -1,14 +1,29 @@
 <!doctype html>
-<html lang="zh-CN" data-fafa-appearance="day">
+<html lang="zh-CN">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f6f7f9" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fafafa" />
+    <title>发发 FaFa · 本地公众号排版工作台</title>
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>发发 FaFa · 本地微信公众号排版工作台</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" sizes="any" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("fafa.web.theme");
+          var mode = saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
+          var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var isDark = mode === "dark" || (mode === "system" && prefersDark);
+          document.documentElement.classList.toggle("dark", isDark);
+          document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#0e1013" : "#fafafa");
+        } catch (_) {}
+      })();
+    </script>
   </head>
-  <body>
+  <body class="bg-background text-foreground antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

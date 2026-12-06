@@ -1,7 +1,29 @@
 import type { SupportedLocale } from "@fafa/i18n";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Palette,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
-import { api } from "../api";
-import type { WebTranslator } from "../i18n";
+import { api } from "@/api";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { StatusDot } from "@/components/ui/status-dot";
+import { Switch } from "@/components/ui/switch";
+import { UnderlineTabs } from "@/components/ui/tabs";
+import type { WebTranslator } from "@/i18n";
+import { cn } from "@/lib/utils";
 import type {
   AccountSummary,
   CheckData,
@@ -11,7 +33,9 @@ import type {
   LibrarySnapshot,
   PresetsData,
   PreviewData,
-} from "../types";
+} from "@/types";
+
+export type InspectorTab = "style" | "deliver";
 
 interface InspectorDrawerProps {
   t: WebTranslator;
@@ -21,9 +45,13 @@ interface InspectorDrawerProps {
   presets: PresetsData;
   accounts: { defaultAccount: string | null; items: AccountSummary[] };
   appearance: ExportAppearance;
+  activeTab: InspectorTab;
+  onTabChange: (tab: InspectorTab) => void;
   onPreviewUpdated: (preview: PreviewData) => void;
   onSnapshotUpdated: (snapshot: LibrarySnapshot) => void;
+  onOpenAccounts: () => void;
   onToast: (tone: "success" | "danger" | "neutral", text: string) => void;
+  onCloseMobile?: () => void;
 }
 
 function triggerBrowserDownload(filename: string, mimeType: string, base64: string): void {
@@ -51,9 +79,13 @@ export function InspectorDrawer({
   presets,
   accounts,
   appearance,
+  activeTab,
+  onTabChange,
   onPreviewUpdated,
   onSnapshotUpdated,
+  onOpenAccounts,
   onToast,
+  onCloseMobile,
 }: InspectorDrawerProps) {
   const [busy, setBusy] = useState(false);
   const [customTheme, setCustomTheme] = useState("");
@@ -89,6 +121,10 @@ export function InspectorDrawer({
   const themeOptions = presets.themes.some((item) => item.id === effectiveTheme)
     ? presets.themes
     : [{ id: effectiveTheme, name: effectiveTheme }, ...presets.themes];
+
+  const diagnostics = checkResult?.diagnostics ?? preview?.diagnostics ?? [];
+  const errorCount = diagnostics.filter((item) => item.severity === "error").length;
+  const warningCount = diagnostics.filter((item) => item.severity === "warning").length;
 
   async function handleArticleOption(field: "theme" | "codeTheme" | "imageCaption", value: string | null) {
     if (!preview) return;
@@ -132,7 +168,10 @@ export function InspectorDrawer({
         result.ok ? "success" : "danger",
         result.ok
           ? t("inspector.checkPassed", { warnings: result.warningCount })
-          : t("inspector.checkFailed", { errors: result.errorCount, warnings: result.warningCount }),
+          : t("inspector.checkFailed", {
+              errors: result.errorCount,
+              warnings: result.warningCount,
+            }),
       );
     } catch (err) {
       onToast("danger", err instanceof Error ? err.message : String(err));
@@ -228,350 +267,513 @@ export function InspectorDrawer({
     }
   }
 
-  const diagnostics = checkResult?.diagnostics ?? preview?.diagnostics ?? [];
+  const exportFormats: Array<{ id: ExportFormat; label: string }> = [
+    { id: "html", label: t("export.formatHtml") },
+    { id: "pdf", label: t("export.formatPdf") },
+    { id: "png", label: t("export.formatPng") },
+  ];
 
   return (
-    <aside className="inspector" aria-label={t("nav.inspector")}>
-      {preview ? (
-        <>
-          <section className="inspector-section">
-            <div className="section-head">
-              <h3>{t("inspector.overrides")}</h3>
-            </div>
-            <p className="hint-text">{t("inspector.overridesHint")}</p>
+    <div className="flex h-full flex-col bg-card text-card-foreground">
+      {/* Top tab header */}
+      <div className="flex shrink-0 items-center justify-between border-b border-border pr-2">
+        <UnderlineTabs
+          className="flex-1 border-b-0"
+          value={activeTab}
+          onChange={onTabChange}
+          tabs={[
+            {
+              id: "style",
+              label: t("inspector.tabStyle"),
+              icon: <Palette className="size-3.5" />,
+            },
+            {
+              id: "deliver",
+              label: t("inspector.tabDeliver"),
+              icon: <Send className="size-3.5" />,
+              ...(errorCount > 0 ? { count: errorCount } : {}),
+            },
+          ]}
+        />
+        {onCloseMobile ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onCloseMobile}
+            aria-label={t("common.close")}
+          >
+            <X className="size-4" />
+          </Button>
+        ) : null}
+      </div>
 
-            <div className="field">
-              <div className="field-label-row">
-                <span>{t("inspector.theme")}</span>
-                <div className="inline-actions">
-                  <span className={`pill ${preview.overrides.theme ? "pill-accent" : ""}`}>
-                    {preview.overrides.theme ? t("inspector.overridden") : t("inspector.inherited")}
-                  </span>
-                  {preview.overrides.theme ? (
-                    <button
-                      type="button"
-                      className="btn-link"
-                      disabled={busy}
-                      onClick={() => void handleArticleOption("theme", null)}
-                    >
-                      {t("inspector.resetDefault")}
-                    </button>
-                  ) : null}
+      {/* Scrollable panel body */}
+      <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+        {activeTab === "style" ? (
+          <>
+            {preview ? (
+              <section className="space-y-4 p-4">
+                <div className="space-y-0.5">
+                  <h2 className="text-[13px] font-semibold text-foreground">{t("inspector.overrides")}</h2>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {t("inspector.overridesHint")}
+                  </p>
                 </div>
-              </div>
-              <select
-                className="select"
-                aria-label={t("inspector.theme")}
-                value={effectiveTheme}
-                disabled={busy}
-                onChange={(e) => void handleArticleOption("theme", e.target.value)}
-              >
-                {themeOptions.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-              <form
-                className="inline-input-row"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (customTheme.trim()) {
-                    void handleArticleOption("theme", customTheme.trim());
-                    setCustomTheme("");
-                  }
-                }}
-              >
-                <input
-                  className="input input-sm"
-                  value={customTheme}
-                  disabled={busy}
-                  placeholder={t("inspector.customThemePlaceholder")}
-                  onChange={(e) => setCustomTheme(e.target.value)}
-                />
-                <button type="submit" className="btn btn-sm" disabled={busy || !customTheme.trim()}>
-                  {t("inspector.applyCustomTheme")}
-                </button>
-              </form>
-            </div>
 
-            <div className="field">
-              <div className="field-label-row">
-                <span>{t("inspector.codeTheme")}</span>
-                <div className="inline-actions">
-                  <span className={`pill ${preview.overrides.codeTheme ? "pill-accent" : ""}`}>
-                    {preview.overrides.codeTheme ? t("inspector.overridden") : t("inspector.inherited")}
-                  </span>
-                  {preview.overrides.codeTheme ? (
-                    <button
-                      type="button"
-                      className="btn-link"
-                      disabled={busy}
-                      onClick={() => void handleArticleOption("codeTheme", null)}
-                    >
-                      {t("inspector.resetDefault")}
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-              <select
-                className="select"
-                aria-label={t("inspector.codeTheme")}
-                value={effectiveCodeTheme}
-                disabled={busy}
-                onChange={(e) => void handleArticleOption("codeTheme", e.target.value)}
-              >
-                {presets.codeThemes.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <div className="field-label-row">
-                <span>{t("inspector.imageCaption")}</span>
-                <div className="inline-actions">
-                  <span className={`pill ${preview.overrides.imageCaption ? "pill-accent" : ""}`}>
-                    {preview.overrides.imageCaption ? t("inspector.overridden") : t("inspector.inherited")}
-                  </span>
-                  {preview.overrides.imageCaption ? (
-                    <button
-                      type="button"
-                      className="btn-link"
-                      disabled={busy}
-                      onClick={() => void handleArticleOption("imageCaption", null)}
-                    >
-                      {t("inspector.resetDefault")}
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-              <select
-                className="select"
-                aria-label={t("inspector.imageCaption")}
-                value={effectiveCaption}
-                disabled={busy}
-                onChange={(e) => void handleArticleOption("imageCaption", e.target.value)}
-              >
-                {presets.imageCaptions.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </section>
-
-          <section className="inspector-section">
-            <div className="section-head">
-              <h3>{t("inspector.diagnostics")}</h3>
-              <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void handleCheck()}>
-                {t("inspector.checkNow")}
-              </button>
-            </div>
-            {diagnostics.length === 0 ? (
-              <div className="hint-text">{t("inspector.noDiagnostics")}</div>
-            ) : (
-              <ul className="diag-list">
-                {diagnostics.map((item) => (
-                  <li
-                    key={`${item.code}-${item.line ?? 0}-${item.severity}-${item.message}`}
-                    className={`diag-item diag-${item.severity}`}
+                {/* Article theme */}
+                <div className="space-y-2">
+                  <Field
+                    label={t("inspector.theme")}
+                    htmlFor="inspector-theme-select"
+                    action={
+                      <>
+                        <Badge variant={preview.overrides.theme ? "accent" : "secondary"}>
+                          {preview.overrides.theme ? t("inspector.overridden") : t("inspector.inherited")}
+                        </Badge>
+                        {preview.overrides.theme ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleArticleOption("theme", null)}
+                            className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-brand-foreground hover:underline disabled:opacity-45"
+                          >
+                            <RotateCcw className="size-3" />
+                            <span>{t("inspector.resetDefault")}</span>
+                          </button>
+                        ) : null}
+                      </>
+                    }
                   >
-                    <code>
-                      {item.line !== undefined ? `L${item.line} ` : ""}[{item.code}]
-                    </code>{" "}
-                    {item.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                    <Select
+                      id="inspector-theme-select"
+                      value={effectiveTheme}
+                      disabled={busy}
+                      onChange={(e) => void handleArticleOption("theme", e.target.value)}
+                      className="h-8 text-xs"
+                    >
+                      {themeOptions.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
 
-          <section className="inspector-section">
-            <div className="section-head">
-              <h3>{t("export.title")}</h3>
-            </div>
-            <label className="field">
-              <span>{t("export.format")}</span>
-              <select
-                className="select"
-                value={exportFormat}
-                disabled={busy}
-                onChange={(e) => setExportFormat(e.target.value as ExportFormat)}
-              >
-                <option value="html">{t("export.formatHtml")}</option>
-                <option value="pdf">{t("export.formatPdf")}</option>
-                <option value="png">{t("export.formatPng")}</option>
-              </select>
-            </label>
-            <div className="hint-text">
-              {t("export.appearanceHint", {
-                appearance: appearance === "night" ? t("preview.night") : t("preview.day"),
-              })}
-            </div>
-            <label className="checkbox-field">
-              <input
-                type="checkbox"
-                checked={saveToDisk}
-                disabled={busy}
-                onChange={(e) => setSaveToDisk(e.target.checked)}
-              />
-              <span>{t("export.saveToDisk")}</span>
-            </label>
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void handleExport()}>
-              {browserReadyRetry ? t("export.retry") : t("export.run")}
-            </button>
-            {missingBrowserMsg ? (
-              <div className="alert alert-warning stack-xs">
-                <div>{missingBrowserMsg}</div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-xs"
-                  disabled={busy}
-                  onClick={() => void handleInstallBrowser()}
-                >
-                  {t("export.installBrowser")}
-                </button>
-              </div>
-            ) : null}
-          </section>
-
-          <section className="inspector-section">
-            <div className="section-head">
-              <h3>{t("draft.title")}</h3>
-            </div>
-            <p className="hint-text">{t("draft.boundary")}</p>
-            {accounts.items.length === 0 ? (
-              <div className="alert alert-warning">{t("draft.noAccount")}</div>
-            ) : (
-              <>
-                <label className="field">
-                  <span>{t("draft.account")}</span>
-                  <select
-                    className="select"
-                    value={selectedAccountId}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setSelectedAccountId(e.target.value);
-                      setDraftPlan(null);
+                  <form
+                    className="flex items-center gap-1.5"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (customTheme.trim()) {
+                        void handleArticleOption("theme", customTheme.trim());
+                        setCustomTheme("");
+                      }
                     }}
                   >
-                    {accounts.items.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.name} ({account.test ? t("accounts.test") : t("accounts.production")})
+                    <Input
+                      value={customTheme}
+                      disabled={busy}
+                      placeholder={t("inspector.customThemePlaceholder")}
+                      onChange={(e) => setCustomTheme(e.target.value)}
+                      className="h-8 font-mono text-xs"
+                    />
+                    <Button type="submit" variant="outline" size="sm" disabled={busy || !customTheme.trim()}>
+                      {t("inspector.applyCustomTheme")}
+                    </Button>
+                  </form>
+                </div>
+
+                {/* Code theme */}
+                <Field
+                  label={t("inspector.codeTheme")}
+                  htmlFor="inspector-code-theme-select"
+                  action={
+                    <>
+                      <Badge variant={preview.overrides.codeTheme ? "accent" : "secondary"}>
+                        {preview.overrides.codeTheme ? t("inspector.overridden") : t("inspector.inherited")}
+                      </Badge>
+                      {preview.overrides.codeTheme ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleArticleOption("codeTheme", null)}
+                          className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-brand-foreground hover:underline disabled:opacity-45"
+                        >
+                          <RotateCcw className="size-3" />
+                          <span>{t("inspector.resetDefault")}</span>
+                        </button>
+                      ) : null}
+                    </>
+                  }
+                >
+                  <Select
+                    id="inspector-code-theme-select"
+                    value={effectiveCodeTheme}
+                    disabled={busy}
+                    onChange={(e) => void handleArticleOption("codeTheme", e.target.value)}
+                    className="h-8 text-xs"
+                  >
+                    {presets.codeThemes.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
                       </option>
                     ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={busy}
-                  onClick={() => void handlePlanDraft()}
-                >
-                  {t("draft.plan")}
-                </button>
-                {draftPlan ? (
-                  <div className="confirm-card stack-xs">
-                    <strong>{t("draft.confirmTitle")}</strong>
-                    <p>
-                      {t("draft.confirmBody", {
-                        account: draftPlan.accountName,
-                        action: draftPlan.action === "create" ? t("draft.create") : t("draft.update"),
-                        hash: draftPlan.buildHash.slice(0, 10),
-                        uploads: draftPlan.uploads,
-                        reused: draftPlan.reusedUploads,
-                      })}
-                    </p>
-                    <div className="inline-actions">
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={busy}
-                        onClick={() => void handleConfirmPush()}
-                      >
-                        {t("draft.confirmPush")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        disabled={busy}
-                        onClick={() => setDraftPlan(null)}
-                      >
-                        {t("draft.cancel")}
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-              </>
-            )}
-          </section>
-        </>
-      ) : null}
+                  </Select>
+                </Field>
 
-      <section className="inspector-section">
-        <button
-          type="button"
-          className="collapsible-trigger"
-          aria-expanded={defaultsOpen}
-          onClick={() => setDefaultsOpen((prev) => !prev)}
-        >
-          <span>{t("library.defaults")}</span>
-          <span>{defaultsOpen ? "▾" : "▸"}</span>
-        </button>
-        {defaultsOpen ? (
-          <div className="stack-sm">
-            <label className="field">
-              <span>{t("library.defaultTheme")}</span>
-              <select
-                className="select"
-                value={snapshot.project.theme}
-                disabled={busy}
-                onChange={(e) => void handleProjectDefault({ theme: e.target.value })}
+                {/* Image caption */}
+                <Field
+                  label={t("inspector.imageCaption")}
+                  htmlFor="inspector-caption-select"
+                  action={
+                    <>
+                      <Badge variant={preview.overrides.imageCaption ? "accent" : "secondary"}>
+                        {preview.overrides.imageCaption
+                          ? t("inspector.overridden")
+                          : t("inspector.inherited")}
+                      </Badge>
+                      {preview.overrides.imageCaption ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleArticleOption("imageCaption", null)}
+                          className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-brand-foreground hover:underline disabled:opacity-45"
+                        >
+                          <RotateCcw className="size-3" />
+                          <span>{t("inspector.resetDefault")}</span>
+                        </button>
+                      ) : null}
+                    </>
+                  }
+                >
+                  <Select
+                    id="inspector-caption-select"
+                    value={effectiveCaption}
+                    disabled={busy}
+                    onChange={(e) => void handleArticleOption("imageCaption", e.target.value)}
+                    className="h-8 text-xs"
+                  >
+                    {presets.imageCaptions.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </section>
+            ) : null}
+
+            {/* Library defaults disclosure */}
+            <section className="p-4">
+              <button
+                type="button"
+                aria-expanded={defaultsOpen}
+                onClick={() => setDefaultsOpen((prev) => !prev)}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[13px] font-semibold text-foreground transition-colors hover:text-brand-foreground focus-visible:outline-2 focus-visible:outline-ring"
               >
-                {presets.themes.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>{t("library.defaultCodeTheme")}</span>
-              <select
-                className="select"
-                value={snapshot.project.codeTheme}
-                disabled={busy}
-                onChange={(e) => void handleProjectDefault({ codeTheme: e.target.value })}
+                <span className="inline-flex items-center gap-2">
+                  <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                  <span>{t("library.defaults")}</span>
+                </span>
+                {defaultsOpen ? (
+                  <ChevronDown className="size-3.5 text-muted-foreground" />
+                ) : (
+                  <ChevronRight className="size-3.5 text-muted-foreground" />
+                )}
+              </button>
+
+              {defaultsOpen ? (
+                <div className="mt-4 space-y-3.5 animate-panel-reveal">
+                  <Field label={t("library.defaultTheme")} htmlFor="default-theme-select">
+                    <Select
+                      id="default-theme-select"
+                      value={snapshot.project.theme}
+                      disabled={busy}
+                      onChange={(e) => void handleProjectDefault({ theme: e.target.value })}
+                      className="h-8 text-xs"
+                    >
+                      {presets.themes.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+
+                  <Field label={t("library.defaultCodeTheme")} htmlFor="default-code-theme-select">
+                    <Select
+                      id="default-code-theme-select"
+                      value={snapshot.project.codeTheme}
+                      disabled={busy}
+                      onChange={(e) => void handleProjectDefault({ codeTheme: e.target.value })}
+                      className="h-8 text-xs"
+                    >
+                      {presets.codeThemes.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+
+                  <Field label={t("library.defaultImageCaption")} htmlFor="default-caption-select">
+                    <Select
+                      id="default-caption-select"
+                      value={snapshot.project.imageCaption}
+                      disabled={busy}
+                      onChange={(e) => void handleProjectDefault({ imageCaption: e.target.value })}
+                      className="h-8 text-xs"
+                    >
+                      {presets.imageCaptions.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+              ) : null}
+            </section>
+          </>
+        ) : preview ? (
+          <>
+            {/* Offline Diagnostics */}
+            <section className="space-y-3 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <StatusDot tone={errorCount > 0 ? "err" : warningCount > 0 ? "warn" : "ok"} />
+                  <h2 className="text-[13px] font-semibold text-foreground">{t("inspector.diagnostics")}</h2>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => void handleCheck()}
+                >
+                  <CheckCircle2 className="size-3" />
+                  <span>{t("inspector.checkNow")}</span>
+                </Button>
+              </div>
+
+              {diagnostics.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("inspector.noDiagnostics")}</p>
+              ) : (
+                <ul className="divide-y divide-border rounded-[10px] border border-border bg-surface-subtle/40">
+                  {diagnostics.map((item) => (
+                    <li
+                      key={`${item.code}-${item.line ?? 0}-${item.severity}-${item.message}`}
+                      className="space-y-1 px-3 py-2 text-xs leading-relaxed"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <Badge
+                          variant={
+                            item.severity === "error"
+                              ? "destructive"
+                              : item.severity === "warning"
+                                ? "warning"
+                                : "secondary"
+                          }
+                          className="font-mono"
+                        >
+                          {item.line !== undefined ? `L${item.line} ` : ""}
+                          {item.code}
+                        </Badge>
+                      </div>
+                      <p className="text-foreground text-pretty">{item.message}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* WeChat Draft Box */}
+            <section className="space-y-3.5 p-4">
+              <div className="space-y-0.5">
+                <h2 className="text-[13px] font-semibold text-foreground">{t("draft.title")}</h2>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">{t("draft.boundary")}</p>
+              </div>
+
+              {accounts.items.length === 0 ? (
+                <Alert variant="warning">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{t("draft.noAccount")}</span>
+                    <Button type="button" variant="outline" size="xs" onClick={onOpenAccounts}>
+                      <ShieldCheck className="size-3" />
+                      <span>{t("draft.manageAccounts")}</span>
+                    </Button>
+                  </div>
+                </Alert>
+              ) : (
+                <>
+                  <Field label={t("draft.account")} htmlFor="draft-account-select">
+                    <Select
+                      id="draft-account-select"
+                      value={selectedAccountId}
+                      disabled={busy}
+                      onChange={(e) => {
+                        setSelectedAccountId(e.target.value);
+                        setDraftPlan(null);
+                      }}
+                      className="h-8 text-xs"
+                    >
+                      {accounts.items.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.name} ({account.test ? t("accounts.test") : t("accounts.production")})
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+
+                  {!draftPlan ? (
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void handlePlanDraft()}
+                      className="w-full"
+                    >
+                      <Send className="size-3.5" />
+                      <span>{t("draft.plan")}</span>
+                    </Button>
+                  ) : (
+                    <div className="overflow-hidden rounded-[10px] border border-brand/35 bg-brand-subtle/40 animate-panel-reveal">
+                      <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+                        <span className="text-xs font-semibold text-foreground">
+                          {t("draft.confirmTitle")}
+                        </span>
+                        <Badge variant="accent">
+                          {draftPlan.action === "create" ? t("draft.create") : t("draft.update")}
+                        </Badge>
+                      </div>
+                      <dl className="divide-y divide-border px-3.5 text-xs">
+                        <div className="flex items-center justify-between gap-2 py-2">
+                          <dt className="text-muted-foreground">{t("draft.account")}</dt>
+                          <dd className="truncate font-medium text-foreground">{draftPlan.accountName}</dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 py-2">
+                          <dt className="text-muted-foreground">{t("draft.hashLabel")}</dt>
+                          <dd className="font-mono text-[11px] tabular-nums text-foreground">
+                            {draftPlan.buildHash.slice(0, 10)}
+                          </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 py-2">
+                          <dt className="text-muted-foreground">{t("draft.uploadsLabel")}</dt>
+                          <dd className="font-mono text-[11px] tabular-nums text-foreground">
+                            {t("draft.uploadsValue", {
+                              uploads: draftPlan.uploads,
+                              reused: draftPlan.reusedUploads,
+                            })}
+                          </dd>
+                        </div>
+                      </dl>
+                      <div className="flex items-center justify-end gap-2 border-t border-border bg-card/70 px-3.5 py-2.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={busy}
+                          onClick={() => setDraftPlan(null)}
+                        >
+                          {t("draft.cancel")}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="accent"
+                          size="xs"
+                          disabled={busy}
+                          onClick={() => void handleConfirmPush()}
+                        >
+                          {t("draft.confirmPush")}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+
+            {/* Export */}
+            <section className="space-y-3.5 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[13px] font-semibold text-foreground">{t("export.title")}</h2>
+                <Badge variant="secondary">
+                  {appearance === "night" ? t("preview.night") : t("preview.day")}
+                </Badge>
+              </div>
+
+              <fieldset
+                aria-label={t("export.format")}
+                className="grid grid-cols-3 rounded-lg border border-border bg-background p-0.5"
               >
-                {presets.codeThemes.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>{t("library.defaultImageCaption")}</span>
-              <select
-                className="select"
-                value={snapshot.project.imageCaption}
+                <legend className="sr-only">{t("export.format")}</legend>
+                {exportFormats.map((option) => {
+                  const active = exportFormat === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={busy}
+                      onClick={() => setExportFormat(option.id)}
+                      className={cn(
+                        "inline-flex h-7 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-ring",
+                        active
+                          ? "bg-card text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-border"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </fieldset>
+
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="export-save-disk-switch" className="cursor-pointer text-xs text-foreground">
+                  {t("export.saveToDisk")}
+                </label>
+                <Switch
+                  id="export-save-disk-switch"
+                  checked={saveToDisk}
+                  disabled={busy}
+                  onCheckedChange={setSaveToDisk}
+                />
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
                 disabled={busy}
-                onChange={(e) => void handleProjectDefault({ imageCaption: e.target.value })}
+                onClick={() => void handleExport()}
+                className="w-full"
               >
-                {presets.imageCaptions.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        ) : null}
-      </section>
-    </aside>
+                <Download className="size-3.5" />
+                <span>{browserReadyRetry ? t("export.retry") : t("export.run")}</span>
+              </Button>
+
+              {missingBrowserMsg ? (
+                <Alert variant="warning">
+                  <p>{missingBrowserMsg}</p>
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => void handleInstallBrowser()}
+                  >
+                    {t("export.installBrowser")}
+                  </Button>
+                </Alert>
+              ) : null}
+            </section>
+          </>
+        ) : (
+          <div className="p-6 text-center text-xs text-muted-foreground">{t("article.selectPrompt")}</div>
+        )}
+      </div>
+    </div>
   );
 }

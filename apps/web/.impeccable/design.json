@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T07:35:00.000Z",
+  "title": "Design System: FaFa Local Web Workbench",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Solid Ink",
+        "canonical": "#111111",
+        "tonalRamp": ["#0a0a0b", "#111111", "#27272a", "#3f3f46", "#5c5f66", "#9ca1ab", "#d4d4d8", "#f4f5f7"]
+      },
+      "brand": {
+        "role": "accent",
+        "displayName": "Precision Cobalt",
+        "canonical": "#2563eb",
+        "tonalRamp": ["#172554", "#1e3a8a", "#1d4ed8", "#2563eb", "#3b82f6", "#5b93ff", "#93baff", "#eff6ff"]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Cool Paper Canvas",
+        "canonical": "#fafafa",
+        "tonalRamp": ["#0e1013", "#131519", "#181b20", "#262a31", "#cfcfd4", "#e6e6e8", "#f3f3f4", "#fafafa"]
+      },
+      "proof-mat-night": {
+        "role": "neutral",
+        "displayName": "Graphite Proofing Mat",
+        "canonical": "#111318",
+        "tonalRamp": ["#0b0d10", "#111318", "#161920", "#1e222b", "#2a2f38", "#58606d", "#9ca1ab", "#f2f3f5"]
+      }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Unlock card and modal dialog titles." },
+      "specimen-title": {
+        "displayName": "Specimen Title",
+        "purpose": "Single h1 inside the flush specimen ruler bar above the WeChat article sheet."
+      },
+      "nav": {
+        "displayName": "Navigation Item",
+        "purpose": "Sidebar article tree rows, inspector section titles, and underline tabs."
+      },
+      "mono": {
+        "displayName": "Tabular Mono",
+        "purpose": "Widths, build hashes, paths, counts, timestamps, and diagnostic codes."
+      }
+    },
+    "shadows": [
+      {
+        "name": "segmented-thumb",
+        "value": "0 1px 2px rgba(0, 0, 0, 0.06)",
+        "purpose": "Subtle tactile lift for active segmented control buttons."
+      },
+      {
+        "name": "switch-knob",
+        "value": "0 1px 2px rgba(0, 0, 0, 0.22)",
+        "purpose": "Crisp edge separation for the 14px white switch thumb."
+      },
+      {
+        "name": "dialog-overlay",
+        "value": "0 18px 40px -14px rgba(0, 0, 0, 0.28)",
+        "purpose": "Elevation strictly for transient native <dialog> modals."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-transition",
+        "value": "150ms ease",
+        "purpose": "Default hover, focus, and switch knob transitions."
+      },
+      {
+        "name": "panel-reveal",
+        "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Subtle 4px upward reveal for dialogs, alerts, and collapsible sections."
+      },
+      {
+        "name": "sync-shimmer",
+        "value": "1100ms cubic-bezier(0.16, 1, 0.3, 1) infinite",
+        "purpose": "2px cobalt progress sweep along the specimen ruler edge during SSE hot reload."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast solid-ink CTA for Copy HTML, Preflight, Save, and Unlock.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">复制正文</button>",
+      "css": ".ds-btn-primary { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 10px; border-radius:8px; border:none; background:var(--primary, #111111); color:var(--primary-foreground, #ffffff); font-size:12px; font-weight:500; cursor:pointer; transition:opacity 150ms ease; } .ds-btn-primary:hover { opacity:0.9; } .ds-btn-primary:focus-visible { outline:2px solid var(--ring, #2563eb); outline-offset:2px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Hairline secondary control for Export, Check, Cancel, and Probe.",
+      "html": "<button type=\"button\" class=\"ds-btn-outline\">导出</button>",
+      "css": ".ds-btn-outline { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 10px; border-radius:8px; border:1px solid var(--input, #d4d4d8); background:var(--card, #ffffff); color:var(--foreground, #111111); font-size:12px; font-weight:500; cursor:pointer; transition:background-color 150ms ease, border-color 150ms ease; } .ds-btn-outline:hover { background:var(--surface-hover, #ececee); border-color:var(--border-strong, #cfcfd4); } .ds-btn-outline:focus-visible { outline:2px solid var(--ring, #2563eb); outline-offset:2px; }"
+    },
+    {
+      "name": "Override Badge",
+      "kind": "chip",
+      "refersTo": "badge-accent",
+      "description": "Cobalt-tinted pill marking per-article front-matter overrides.",
+      "html": "<span class=\"ds-badge-accent\">覆盖</span>",
+      "css": ".ds-badge-accent { display:inline-flex; align-items:center; padding:2px 8px; border-radius:8px; border:1px solid rgba(37, 99, 235, 0.25); background:var(--brand-subtle, #eff6ff); color:var(--brand-foreground, #1d4ed8); font-size:11px; line-height:16px; font-weight:500; }"
+    },
+    {
+      "name": "Compact Input",
+      "kind": "input",
+      "refersTo": "input-compact",
+      "description": "32px hairline input for article filtering and custom CSS theme paths.",
+      "html": "<input type=\"text\" class=\"ds-input\" placeholder=\"搜索文章或路径...\" />",
+      "css": ".ds-input { height:32px; width:100%; padding:4px 10px; border-radius:8px; border:1px solid var(--input, #d4d4d8); background:var(--card, #ffffff); color:var(--foreground, #111111); font-size:12px; caret-color:var(--brand, #2563eb); transition:border-color 150ms ease; } .ds-input:hover { border-color:var(--border-strong, #cfcfd4); } .ds-input:focus-visible { outline:none; border-color:var(--foreground, #111111); box-shadow:0 0 0 2px rgba(37, 99, 235, 0.2); }"
+    },
+    {
+      "name": "Sidebar Article Row",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Active article row lifting onto card surface with 1px border ring and cobalt glyph.",
+      "html": "<button type=\"button\" class=\"ds-nav-active\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/></svg><span>7月9日物业整改会议纪要</span></button>",
+      "css": ".ds-nav-active { display:flex; align-items:center; gap:8px; width:100%; padding:6px 10px; border-radius:8px; border:1px solid var(--border, #e6e6e8); background:var(--card, #ffffff); color:var(--foreground, #111111); font-size:13px; font-weight:500; text-align:left; cursor:pointer; } .ds-nav-active svg { color:var(--brand, #2563eb); flex-shrink:0; }"
+    },
+    {
+      "name": "Specimen Calibration Ruler",
+      "kind": "custom",
+      "refersTo": "specimen-ruler",
+      "description": "Flush calibration header crowning the immutable white WeChat article sheet.",
+      "html": "<div class=\"ds-ruler\"><div class=\"ds-ruler-top\"><strong class=\"ds-ruler-title\">7月9日物业整改会议纪要</strong><span class=\"ds-ruler-sync\"><span class=\"ds-dot-ok\"></span>实时同步</span></div><div class=\"ds-ruler-pills\"><span class=\"ds-pill\">760px</span><span class=\"ds-pill\">公文红</span><span class=\"ds-pill-muted\">GitHub Light</span><span class=\"ds-pill-muted\">#9edf6044</span></div></div>",
+      "css": ".ds-ruler { padding:10px 16px; border:1px solid var(--border, #e6e6e8); border-radius:10px 10px 0 0; background:var(--card, #ffffff); color:var(--foreground, #111111); } .ds-ruler-top { display:flex; align-items:center; justify-content:space-between; gap:12px; } .ds-ruler-title { font-size:14px; font-weight:600; letter-spacing:-0.015em; } .ds-ruler-sync { display:inline-flex; align-items:center; gap:6px; padding:2px 6px; border-radius:4px; border:1px solid var(--border, #e6e6e8); font-size:11px; color:var(--muted-foreground, #5c5f66); } .ds-dot-ok { width:6px; height:6px; border-radius:9999px; background:var(--status-ok-dot, #16a34a); } .ds-ruler-pills { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; } .ds-pill { padding:2px 6px; border-radius:4px; border:1px solid var(--border, #e6e6e8); background:var(--surface-subtle, #f3f3f4); font-size:11px; color:var(--secondary-foreground, #18181b); } .ds-pill-muted { padding:2px 6px; border-radius:4px; border:1px solid var(--border, #e6e6e8); font-size:11px; color:var(--muted-foreground, #5c5f66); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Monochrome Proofing Desk",
+    "overview": "The FaFa Local Web Workbench (apps/web) shares the disciplined monochrome precision grammar of the lgtmnet Control Plane, purposefully shaped for editorial WeChat Official Account proofing. Writers author Markdown externally in Obsidian, VS Code, Orca, or with AI agents; the workbench stays quiet and architectural around the live-rendered WeChat article sheet so typography, diagrams, math, and images command full attention.\n\nLight and Dark workbench modes operate as first-class equals with zero-FOUC theme hydration, stepped neutral ladders, and 1px structural hairlines instead of drop shadows. Independent from workbench theme, the center proofing stage offers a one-click Day / Night outer diagnostic mat that darkens only the surrounding proofing environment while strictly preserving the immutable #ffffff WeChat article sheet, theme palette, and static graphics.",
+    "keyCharacteristics": [
+      "Dual-mode monochrome parity: Matching cool-paper Light and graphite Dark ladders routed entirely through semantic CSS custom properties.",
+      "Proofing stage first: A single seamless 1px-framed specimen container pairing a flush calibration ruler bar with the immutable #ffffff WeChat article iframe.",
+      "Solid-ink actions, cobalt signals: Primary actions use inverted solid ink; restrained cobalt marks active selection, focus rings, switches, and front-matter overrides.",
+      "Viewport-locked three-pane containment: An unbroken lg:h-dvh to min-h-0 flex-1 flex chain lets the article tree, proofing mat, and inspector scroll independently.",
+      "Flat-by-default restraint: Zero ambient shadows on static panels, cards, or the WeChat article frame; shadows appear solely on transient dialog overlays and tactile segmented/switch thumbs."
+    ],
+    "rules": [
+      {
+        "name": "The Immutable Sheet Rule",
+        "body": "Night diagnostic mode and Dark workbench theme never recolor the #ffffff WeChat article container, never override article theme CSS, and never invert images, Mermaid diagrams, or LaTeX graphics.",
+        "section": "colors"
+      },
+      {
+        "name": "The One-Accent Cobalt Rule",
+        "body": "Cobalt (--brand) signals active state, focus, switches, and per-article front-matter overrides—never decorative banners or default solid-ink CTAs.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Restraint Rule",
+        "body": "Green, amber, and red tokens communicate live operational status (watcher connectivity, diagnostics, account mode, errors) and never appear as ornament.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Technical Mono Rule",
+        "body": "Every article path, width gauge, build hash, count, timestamp, account ID, and diagnostic code renders in Geist Mono Variable with tabular numerals.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Kicker Rule",
+        "body": "Headings open directly with tight-tracked semibold copy; uppercase tracking eyebrows and section numbers are prohibited.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline-Over-Shadow Rule",
+        "body": "Never combine a 1px border with an ambient drop shadow on static panels or the WeChat article sheet; separate regions with clean 1px dividers inside unified flat containers.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do route all workbench and proofing-stage colors through :root / .dark CSS custom properties in src/styles.css.",
+      "Do keep the #ffffff WeChat article sheet, article theme colors, and static media untouched across Light, Dark, and Night diagnostic modes.",
+      "Do maintain the unbroken desktop h-dvh -> min-h-0 flex-1 flex chain so tree, proofing stage, and inspector scroll independently.",
+      "Do use native <dialog>, <fieldset>, <output>, and ConfirmDialog for overlays, segmented controls, toasts, and destructive guards.",
+      "Do render technical identifiers (paths, widths, hashes, timestamps, counts, diagnostic codes) in tabular Geist Mono Variable."
+    ],
+    "donts": [
+      "Don't pair 1px borders with ambient drop shadows on static panels or the WeChat article frame.",
+      "Don't duplicate the specimen h1 title in the top breadcrumb or add prose advisory banners inside the proofing frame.",
+      "Don't add hardcoded hex colors inside React components, nested card-in-card wrappers, uppercase kickers, or external font/icon CDN links.",
+      "Don't introduce a Markdown prose editor or any formal WeChat publishing action."
+    ]
+  }
+}

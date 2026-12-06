@@ -1,36 +1,34 @@
 import type { SupportedLocale } from "@fafa/i18n";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  Check,
+  Copy,
+  FolderOpen,
+  FolderPlus,
+  Loader2,
+  Menu,
+  Monitor,
+  Moon,
+  PanelRight,
+  RefreshCw,
+  Smartphone,
+  Sun,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, api, subscribeLibraryEvents } from "./api";
-import { AccountsModal } from "./components/AccountsModal";
-import { ArticleSidebar } from "./components/ArticleSidebar";
-import { InspectorDrawer } from "./components/InspectorDrawer";
-import { LibraryModal } from "./components/LibraryModal";
-import { OperationsModal } from "./components/OperationsModal";
-import { PreviewStage } from "./components/PreviewStage";
-import { UnlockScreen } from "./components/UnlockScreen";
-import { createWebTranslator, loadSavedLocale, saveLocale } from "./i18n";
-import type { BootstrapData, ExportAppearance, LibrarySnapshot, PreviewData, PreviewDevice } from "./types";
-
-function parseLocationRoute(): { libraryId: string | null; articlePath: string | null } {
-  const match = globalThis.location.pathname.match(/^\/libraries\/([^/]+)/);
-  const libraryId = match?.[1] ? decodeURIComponent(match[1]) : null;
-  const params = new URLSearchParams(globalThis.location.search);
-  const articlePath = params.get("article") || null;
-  return { libraryId, articlePath };
-}
-
-function syncLocationRoute(libraryId: string | null, articlePath: string | null): void {
-  const nextPath = libraryId ? `/libraries/${encodeURIComponent(libraryId)}` : "/";
-  const params = new URLSearchParams();
-  if (libraryId && articlePath) {
-    params.set("article", articlePath);
-  }
-  const search = params.toString();
-  const nextUrl = search ? `${nextPath}?${search}` : nextPath;
-  if (`${globalThis.location.pathname}${globalThis.location.search}` !== nextUrl) {
-    globalThis.history.replaceState(null, "", nextUrl);
-  }
-}
+import { ApiError, api, subscribeLibraryEvents } from "@/api";
+import { AccountsModal } from "@/components/AccountsModal";
+import { ArticleSidebar } from "@/components/ArticleSidebar";
+import { InspectorDrawer, type InspectorTab } from "@/components/InspectorDrawer";
+import { LibraryModal } from "@/components/LibraryModal";
+import { OperationsModal } from "@/components/OperationsModal";
+import { PreviewStage } from "@/components/PreviewStage";
+import { UnlockScreen } from "@/components/UnlockScreen";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { createWebTranslator, loadSavedLocale, saveLocale } from "@/i18n";
+import { cn } from "@/lib/utils";
+import type { BootstrapData, ExportAppearance, LibrarySnapshot, PreviewData, PreviewDevice } from "@/types";
 
 async function copyWechatRichHtml(html: string): Promise<void> {
   if (navigator.clipboard && typeof ClipboardItem !== "undefined") {
@@ -48,37 +46,44 @@ async function copyWechatRichHtml(html: string): Promise<void> {
   await navigator.clipboard.writeText(html);
 }
 
+function parseLibraryIdFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/libraries\/([^/]+)/);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
+
 export function App() {
+  const queryClient = useQueryClient();
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [locale, setLocale] = useState<SupportedLocale>(() => loadSavedLocale());
   const t = useMemo(() => createWebTranslator(locale), [locale]);
+  const localeLabel = locale === "zh-CN" ? "EN" : "中文";
 
-  const [authState, setAuthState] = useState<"checking" | "authenticated" | "locked">("checking");
-  const [bootstrap, setBootstrap] = useState<BootstrapData | null>(null);
-  const [activeLibraryId, setActiveLibraryId] = useState<string | null>(() => parseLocationRoute().libraryId);
-  const [snapshot, setSnapshot] = useState<LibrarySnapshot | null>(null);
-  const [selectedArticlePath, setSelectedArticlePath] = useState<string | null>(
-    () => parseLocationRoute().articlePath,
-  );
-  const [preview, setPreview] = useState<PreviewData | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
+  const routeLibraryId = parseLibraryIdFromPath(location.pathname);
+  const searchObj = location.search as Record<string, unknown> | undefined;
+  const routeArticlePath =
+    typeof searchObj?.article === "string" && searchObj.article.length > 0 ? searchObj.article : null;
+  const routeTab: InspectorTab = searchObj?.tab === "deliver" ? "deliver" : "style";
+
   const [device, setDevice] = useState<PreviewDevice>("desktop");
   const [appearance, setAppearance] = useState<ExportAppearance>("day");
   const [syncStatus, setSyncStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
   const [lastSyncedTime, setLastSyncedTime] = useState<string | null>(null);
-  const [showSidebar, setShowSidebar] = useState(true);
-  const [showInspector, setShowInspector] = useState(true);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [desktopInspectorOpen, setDesktopInspectorOpen] = useState(true);
+  const [drawerInspectorOpen, setDrawerInspectorOpen] = useState(false);
+  const [copiedFlash, setCopiedFlash] = useState(false);
   const [modal, setModal] = useState<"libraries" | "accounts" | "operations" | null>(null);
-  const [toast, setToast] = useState<{ tone: "success" | "danger" | "neutral"; text: string } | null>(null);
+  const [toast, setToast] = useState<{
+    tone: "success" | "danger" | "neutral";
+    text: string;
+  } | null>(null);
 
-  const selectedArticleRef = useRef<string | null>(selectedArticlePath);
-  selectedArticleRef.current = selectedArticlePath;
-  const activeLibraryIdRef = useRef<string | null>(activeLibraryId);
-  activeLibraryIdRef.current = activeLibraryId;
-  const librariesRef = useRef(bootstrap?.libraries ?? []);
-  librariesRef.current = bootstrap?.libraries ?? [];
-  const localeRef = useRef<SupportedLocale>(locale);
+  const localeRef = useRef(locale);
   localeRef.current = locale;
+  const selectedArticleRef = useRef<string | null>(routeArticlePath);
+  selectedArticleRef.current = routeArticlePath;
 
   const showToast = useCallback((tone: "success" | "danger" | "neutral", text: string) => {
     setToast({ tone, text });
@@ -86,128 +91,153 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4200);
+    const timer = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(timer);
   }, [toast]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
-    document.documentElement.dataset.fafaAppearance = appearance;
-    const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.content = appearance === "night" ? "#0f1218" : "#f6f7f9";
-  }, [locale, appearance]);
+  }, [locale]);
 
-  const loadBootstrap = useCallback(
-    async (preferredLibraryId?: string | null) => {
-      try {
-        const data = await api.bootstrap(localeRef.current);
-        setBootstrap(data);
-        setAuthState("authenticated");
-
-        const route = parseLocationRoute();
-        const candidateId =
-          preferredLibraryId !== undefined
-            ? preferredLibraryId
-            : (route.libraryId ?? activeLibraryIdRef.current ?? data.lastActiveLibraryId);
-        const validId =
-          candidateId && data.libraries.some((lib) => lib.id === candidateId)
-            ? candidateId
-            : (data.libraries[0]?.id ?? null);
-        setActiveLibraryId(validId);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          setAuthState("locked");
-          return;
-        }
-        showToast("danger", err instanceof Error ? err.message : String(err));
+  useEffect(() => {
+    if (!mobileNavOpen && !drawerInspectorOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileNavOpen(false);
+        setDrawerInspectorOpen(false);
       }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileNavOpen, drawerInspectorOpen]);
+
+  // 1. Auth status query
+  const authQuery = useQuery({
+    queryKey: ["auth", "status"],
+    queryFn: () => api.authStatus(),
+    retry: false,
+  });
+
+  const isAuthenticated = authQuery.data?.authenticated === true;
+
+  // 2. Bootstrap query
+  const bootstrapQuery = useQuery({
+    queryKey: ["bootstrap", locale],
+    queryFn: () => api.bootstrap(locale),
+    enabled: isAuthenticated,
+    retry: (count, err) => {
+      if (err instanceof ApiError && err.status === 401) return false;
+      return count < 1;
     },
-    [showToast],
-  );
+  });
 
-  // Initial auth check + bootstrap
   useEffect(() => {
-    void (async () => {
-      try {
-        const status = await api.authStatus();
-        if (!status.authenticated) {
-          setAuthState("locked");
-          return;
-        }
-        await loadBootstrap();
-      } catch (err) {
-        showToast("danger", err instanceof Error ? err.message : String(err));
-      }
-    })();
-  }, [loadBootstrap, showToast]);
-
-  // Re-fetch presets when UI language toggles
-  useEffect(() => {
-    if (authState !== "authenticated") return;
-    api
-      .bootstrap(locale)
-      .then((data) => setBootstrap(data))
-      .catch(() => {});
-  }, [locale, authState]);
-
-  const loadPreview = useCallback(async (libraryId: string, articlePath: string, fresh = false) => {
-    setPreviewLoading(true);
-    setPreviewError(null);
-    try {
-      const data = await api.getPreview(libraryId, articlePath, localeRef.current, fresh);
-      if (selectedArticleRef.current === articlePath) {
-        setPreview(data);
-      }
-    } catch (err) {
-      setPreviewError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setPreviewLoading(false);
+    if (bootstrapQuery.error instanceof ApiError && bootstrapQuery.error.status === 401) {
+      queryClient.setQueryData(["auth", "status"], (prev: Record<string, unknown> | undefined) => ({
+        ...prev,
+        authenticated: false,
+      }));
     }
-  }, []);
+  }, [bootstrapQuery.error, queryClient]);
 
-  const loadLibrary = useCallback(
-    async (libraryId: string, preserveArticle = true) => {
-      try {
-        const snap = await api.getLibraryArticles(libraryId);
-        setSnapshot(snap);
-        const currentSelected = preserveArticle ? selectedArticleRef.current : null;
-        const stillExists = currentSelected && snap.articles.some((item) => item.path === currentSelected);
-        const nextArticle = stillExists ? currentSelected : (snap.articles[0]?.path ?? null);
-        setSelectedArticlePath(nextArticle);
-        syncLocationRoute(libraryId, nextArticle);
-        if (nextArticle) {
-          await loadPreview(libraryId, nextArticle, false);
-        } else {
-          setPreview(null);
-        }
-      } catch (err) {
-        setSnapshot(null);
-        setPreview(null);
-        setPreviewError(err instanceof Error ? err.message : String(err));
-      }
-    },
-    [loadPreview],
+  const bootstrap = bootstrapQuery.data ?? null;
+
+  // Resolve active library from URL or bootstrap fallback
+  const activeLibraryId = useMemo(() => {
+    if (!bootstrap) return routeLibraryId;
+    if (routeLibraryId && bootstrap.libraries.some((lib) => lib.id === routeLibraryId)) {
+      return routeLibraryId;
+    }
+    if (
+      bootstrap.lastActiveLibraryId &&
+      bootstrap.libraries.some((lib) => lib.id === bootstrap.lastActiveLibraryId)
+    ) {
+      return bootstrap.lastActiveLibraryId;
+    }
+    return bootstrap.libraries[0]?.id ?? null;
+  }, [bootstrap, routeLibraryId]);
+
+  const activeLibraryMeta = useMemo(
+    () => bootstrap?.libraries.find((lib) => lib.id === activeLibraryId) ?? null,
+    [bootstrap, activeLibraryId],
   );
 
-  // Load active library & subscribe to SSE file watcher
+  // Keep URL aligned with resolved libraryId
   useEffect(() => {
-    if (authState !== "authenticated") return;
-    if (!activeLibraryId) {
-      setSnapshot(null);
-      setSelectedArticlePath(null);
-      setPreview(null);
-      syncLocationRoute(null, null);
+    if (!bootstrap) return;
+    if (activeLibraryId && routeLibraryId !== activeLibraryId) {
+      void navigate({
+        to: "/libraries/$libraryId",
+        params: { libraryId: activeLibraryId },
+        search: routeTab === "deliver" ? { tab: "deliver" } : {},
+        replace: true,
+      });
+    } else if (!activeLibraryId && location.pathname !== "/") {
+      void navigate({ to: "/", replace: true });
+    }
+  }, [bootstrap, activeLibraryId, routeLibraryId, routeTab, location.pathname, navigate]);
+
+  const isLibraryUsable = Boolean(
+    activeLibraryId && activeLibraryMeta?.exists && activeLibraryMeta?.hasConfig,
+  );
+
+  // 3. Active library snapshot query
+  const snapshotQuery = useQuery({
+    queryKey: ["library", activeLibraryId, "snapshot"],
+    queryFn: () => api.getLibraryArticles(activeLibraryId as string),
+    enabled: isAuthenticated && isLibraryUsable,
+  });
+
+  const snapshot = snapshotQuery.data ?? null;
+
+  // Resolve selected article from URL search param or first article in snapshot
+  const selectedArticlePath = useMemo(() => {
+    if (!snapshot) return routeArticlePath;
+    if (routeArticlePath && snapshot.articles.some((a) => a.path === routeArticlePath)) {
+      return routeArticlePath;
+    }
+    return snapshot.articles[0]?.path ?? null;
+  }, [snapshot, routeArticlePath]);
+
+  selectedArticleRef.current = selectedArticlePath;
+
+  // Sync resolved article path into URL search params
+  useEffect(() => {
+    if (!activeLibraryId || !snapshot) return;
+    if (selectedArticlePath && selectedArticlePath !== routeArticlePath) {
+      void navigate({
+        to: "/libraries/$libraryId",
+        params: { libraryId: activeLibraryId },
+        search: {
+          article: selectedArticlePath,
+          ...(routeTab === "deliver" ? { tab: "deliver" } : {}),
+        },
+        replace: true,
+      });
+    }
+  }, [activeLibraryId, snapshot, selectedArticlePath, routeArticlePath, routeTab, navigate]);
+
+  // 4. Preview query (keepPreviousData prevents flicker on SSE live reload)
+  const previewQuery = useQuery({
+    queryKey: ["library", activeLibraryId, "preview", selectedArticlePath, locale],
+    queryFn: () => api.getPreview(activeLibraryId as string, selectedArticlePath as string, locale, false),
+    enabled: isAuthenticated && isLibraryUsable && Boolean(selectedArticlePath),
+    placeholderData: keepPreviousData,
+  });
+
+  const preview: PreviewData | null =
+    previewQuery.data && previewQuery.data.articlePath === selectedArticlePath
+      ? previewQuery.data
+      : previewQuery.isPlaceholderData
+        ? (previewQuery.data ?? null)
+        : null;
+
+  // 5. Subscribe to library SSE file watcher
+  useEffect(() => {
+    if (!isAuthenticated || !isLibraryUsable || !activeLibraryId) {
       return;
     }
 
-    const activeMeta = librariesRef.current.find((lib) => lib.id === activeLibraryId);
-    if (activeMeta && (!activeMeta.exists || !activeMeta.hasConfig)) {
-      setSnapshot(null);
-      setPreview(null);
-      return;
-    }
-
-    void loadLibrary(activeLibraryId, true);
     setSyncStatus("connecting");
 
     const unsubscribe = subscribeLibraryEvents(activeLibraryId, {
@@ -217,27 +247,40 @@ export function App() {
           return;
         }
         if (event.type === "library.removed") {
-          void loadBootstrap(null);
+          void queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
+          void navigate({ to: "/", replace: true });
           return;
         }
         if (event.type === "config.changed") {
           setLastSyncedTime(new Date().toLocaleTimeString());
-          void loadLibrary(activeLibraryId, true);
+          void queryClient.invalidateQueries({ queryKey: ["library", activeLibraryId] });
           return;
         }
         if (event.type === "articles.changed") {
           setLastSyncedTime(new Date().toLocaleTimeString());
-          void api
-            .getLibraryArticles(activeLibraryId)
-            .then((snap) => setSnapshot(snap))
-            .catch(() => {});
+          void queryClient.invalidateQueries({
+            queryKey: ["library", activeLibraryId, "snapshot"],
+          });
           return;
         }
         if (event.type === "article.updated") {
           setLastSyncedTime(new Date().toLocaleTimeString());
           const currentPath = selectedArticleRef.current;
           if (currentPath && (event.invalidateAll || event.paths.includes(currentPath))) {
-            void loadPreview(activeLibraryId, currentPath, true);
+            const currentLocale = localeRef.current;
+            void api
+              .getPreview(activeLibraryId, currentPath, currentLocale, true)
+              .then((freshData) => {
+                queryClient.setQueryData(
+                  ["library", activeLibraryId, "preview", currentPath, currentLocale],
+                  freshData,
+                );
+              })
+              .catch(() => {
+                void queryClient.invalidateQueries({
+                  queryKey: ["library", activeLibraryId, "preview", currentPath, currentLocale],
+                });
+              });
           }
         }
       },
@@ -249,37 +292,58 @@ export function App() {
     return () => {
       unsubscribe();
     };
-  }, [activeLibraryId, authState, loadBootstrap, loadLibrary, loadPreview]);
+  }, [activeLibraryId, isAuthenticated, isLibraryUsable, navigate, queryClient]);
 
   function handleSelectLibrary(libraryId: string) {
     if (libraryId === activeLibraryId) return;
-    setSelectedArticlePath(null);
-    setPreview(null);
-    setPreviewError(null);
-    setActiveLibraryId(libraryId);
+    void navigate({
+      to: "/libraries/$libraryId",
+      params: { libraryId },
+      search: {},
+    });
   }
 
   function handleSelectArticle(articlePath: string) {
     if (!activeLibraryId) return;
-    setSelectedArticlePath(articlePath);
-    syncLocationRoute(activeLibraryId, articlePath);
-    void loadPreview(activeLibraryId, articlePath, false);
+    void navigate({
+      to: "/libraries/$libraryId",
+      params: { libraryId: activeLibraryId },
+      search: {
+        article: articlePath,
+        ...(routeTab === "deliver" ? { tab: "deliver" } : {}),
+      },
+    });
+  }
+
+  function handleTabChange(nextTab: InspectorTab) {
+    if (!activeLibraryId) return;
+    void navigate({
+      to: "/libraries/$libraryId",
+      params: { libraryId: activeLibraryId },
+      search: {
+        ...(selectedArticlePath ? { article: selectedArticlePath } : {}),
+        ...(nextTab === "deliver" ? { tab: "deliver" } : {}),
+      },
+      replace: true,
+    });
   }
 
   async function handleManualRefresh() {
     if (!activeLibraryId) {
-      await loadBootstrap();
+      await queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
       return;
     }
     try {
-      const snap = await api.refreshLibrary(activeLibraryId);
-      setSnapshot(snap);
+      const freshSnapshot = await api.refreshLibrary(activeLibraryId);
+      queryClient.setQueryData(["library", activeLibraryId, "snapshot"], freshSnapshot);
       const current = selectedArticleRef.current;
       const target =
-        current && snap.articles.some((a) => a.path === current) ? current : (snap.articles[0]?.path ?? null);
-      setSelectedArticlePath(target);
+        current && freshSnapshot.articles.some((a) => a.path === current)
+          ? current
+          : (freshSnapshot.articles[0]?.path ?? null);
       if (target) {
-        await loadPreview(activeLibraryId, target, true);
+        const freshPreview = await api.getPreview(activeLibraryId, target, locale, true);
+        queryClient.setQueryData(["library", activeLibraryId, "preview", target, locale], freshPreview);
       }
       setLastSyncedTime(new Date().toLocaleTimeString());
     } catch (err) {
@@ -291,6 +355,8 @@ export function App() {
     if (!preview) return;
     try {
       await copyWechatRichHtml(preview.wechatHtml);
+      setCopiedFlash(true);
+      setTimeout(() => setCopiedFlash(false), 1800);
       showToast("success", t("preview.copied"));
     } catch (err) {
       showToast(
@@ -304,254 +370,479 @@ export function App() {
     const next: SupportedLocale = locale === "zh-CN" ? "en" : "zh-CN";
     setLocale(next);
     saveLocale(next);
-    if (activeLibraryId && selectedArticleRef.current) {
-      localeRef.current = next;
-      void loadPreview(activeLibraryId, selectedArticleRef.current, true);
+  }
+
+  function handleInspectorToggle() {
+    if (typeof window !== "undefined" && window.innerWidth >= 1280) {
+      setDesktopInspectorOpen((prev) => !prev);
+    } else {
+      setDrawerInspectorOpen((prev) => !prev);
     }
   }
 
-  if (authState === "checking") {
+  const handleSnapshotUpdated = useCallback(
+    (nextSnap: LibrarySnapshot) => {
+      queryClient.setQueryData(["library", nextSnap.library.id, "snapshot"], nextSnap);
+      if (selectedArticleRef.current) {
+        const currentLocale = localeRef.current;
+        void api
+          .getPreview(nextSnap.library.id, selectedArticleRef.current, currentLocale, true)
+          .then((fresh) => {
+            queryClient.setQueryData(
+              ["library", nextSnap.library.id, "preview", fresh.articlePath, currentLocale],
+              fresh,
+            );
+          })
+          .catch(() => {});
+      }
+    },
+    [queryClient],
+  );
+
+  // Boot loading state
+  if (authQuery.isPending) {
     return (
-      <div className="boot-loading">
-        <div className="spinner" />
-        <span>{t("common.loading")}</span>
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background text-foreground">
+        <Loader2 className="size-5 animate-spin text-brand" aria-hidden="true" />
+        <span className="text-xs text-muted-foreground">{t("common.loading")}</span>
       </div>
     );
   }
 
-  if (authState === "locked") {
-    return <UnlockScreen t={t} onUnlocked={() => void loadBootstrap()} />;
+  // Auth locked state
+  if (!isAuthenticated) {
+    return (
+      <UnlockScreen
+        t={t}
+        localeLabel={localeLabel}
+        onToggleLocale={toggleLocale}
+        onUnlocked={() => {
+          void queryClient.invalidateQueries({ queryKey: ["auth", "status"] });
+          void queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
+        }}
+      />
+    );
   }
 
-  const activeLibraryMeta = bootstrap?.libraries.find((lib) => lib.id === activeLibraryId) ?? null;
+  const isRefreshing = snapshotQuery.isFetching || previewQuery.isFetching;
+  const previewErrorMessage = previewQuery.error
+    ? previewQuery.error instanceof Error
+      ? previewQuery.error.message
+      : String(previewQuery.error)
+    : snapshotQuery.error
+      ? snapshotQuery.error instanceof Error
+        ? snapshotQuery.error.message
+        : String(snapshotQuery.error)
+      : null;
+
+  const sidebarNode = (
+    <ArticleSidebar
+      t={t}
+      activeLibrary={activeLibraryMeta}
+      snapshot={snapshot}
+      selectedArticlePath={selectedArticlePath}
+      syncStatus={syncStatus}
+      accountCount={bootstrap?.accounts.items.length ?? 0}
+      localeLabel={localeLabel}
+      onSelectArticle={handleSelectArticle}
+      onOpenLibraries={() => setModal("libraries")}
+      onOpenAccounts={() => setModal("accounts")}
+      onOpenOperations={() => setModal("operations")}
+      onToggleLocale={toggleLocale}
+      onCloseMobile={() => setMobileNavOpen(false)}
+    />
+  );
+
+  const inspectorNode =
+    snapshot && bootstrap ? (
+      <InspectorDrawer
+        t={t}
+        locale={locale}
+        snapshot={snapshot}
+        preview={preview}
+        presets={bootstrap.presets}
+        accounts={bootstrap.accounts}
+        appearance={appearance}
+        activeTab={routeTab}
+        onTabChange={handleTabChange}
+        onPreviewUpdated={(nextPreview) => {
+          queryClient.setQueryData(
+            ["library", snapshot.library.id, "preview", nextPreview.articlePath, locale],
+            nextPreview,
+          );
+        }}
+        onSnapshotUpdated={handleSnapshotUpdated}
+        onOpenAccounts={() => setModal("accounts")}
+        onToast={showToast}
+      />
+    ) : null;
 
   return (
-    <div className="workbench">
-      <header className="topbar">
-        <div className="topbar-left">
+    <div className="flex min-h-dvh bg-background text-foreground lg:h-dvh lg:overflow-hidden">
+      {/* Desktop Left Navigation Rail */}
+      <aside className="hidden h-full w-[264px] shrink-0 border-r border-border lg:block">
+        {sidebarNode}
+      </aside>
+
+      {/* Mobile Navigation Drawer (<1024px) */}
+      {mobileNavOpen ? (
+        <dialog
+          open
+          aria-modal="true"
+          aria-label={t("nav.sidebar")}
+          className="fixed inset-0 z-40 m-0 flex h-dvh w-screen max-w-none border-0 bg-transparent p-0 text-foreground lg:hidden"
+        >
           <button
             type="button"
-            className={`btn btn-ghost btn-sm${showSidebar ? " is-active" : ""}`}
-            onClick={() => setShowSidebar((prev) => !prev)}
-            title={t("nav.sidebar")}
-          >
-            ☰
-          </button>
-          <div className="brand">
-            <img src="/icon.svg" alt="" width={22} height={22} />
-            <span>{t("app.name")}</span>
+            aria-label={t("nav.closeMenu")}
+            onClick={() => setMobileNavOpen(false)}
+            className="fixed inset-0 cursor-default bg-black/40"
+          />
+          <aside className="relative z-10 h-full w-[276px] max-w-[84vw] border-r border-border shadow-xl">
+            {sidebarNode}
+          </aside>
+        </dialog>
+      ) : null}
+
+      {/* Center + Right Workspace */}
+      <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-hidden">
+        {/* Top 48px Header */}
+        <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/95 px-3 sm:px-4 lg:static">
+          {/* Left: mobile menu, quiet breadcrumb, sync status, refresh */}
+          <div className="flex min-w-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label={t("nav.openMenu")}
+              className="lg:hidden"
+            >
+              <Menu className="size-4" />
+            </Button>
+
+            <nav
+              aria-label="Breadcrumb"
+              className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+            >
+              {!activeLibraryMeta ? (
+                <span className="truncate font-medium text-foreground">{t("nav.libraries")}</span>
+              ) : (
+                <>
+                  <span
+                    title={activeLibraryMeta.root}
+                    className={cn(
+                      "max-w-[160px] truncate",
+                      selectedArticlePath
+                        ? "font-medium text-foreground sm:font-normal sm:text-muted-foreground"
+                        : "font-medium text-foreground",
+                    )}
+                  >
+                    {activeLibraryMeta.name}
+                  </span>
+                  {selectedArticlePath ? (
+                    <>
+                      <span className="hidden text-border-strong sm:inline">/</span>
+                      <span
+                        title={selectedArticlePath}
+                        className="hidden max-w-[360px] truncate font-mono text-[11px] font-medium text-foreground sm:inline lg:max-w-[440px]"
+                      >
+                        {selectedArticlePath}
+                      </span>
+                    </>
+                  ) : null}
+                </>
+              )}
+            </nav>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => void handleManualRefresh()}
+              aria-label={t("nav.refresh")}
+              title={t("nav.refresh")}
+            >
+              <RefreshCw className={cn("size-3.5", isRefreshing && "animate-spin")} />
+            </Button>
           </div>
 
-          <div className="library-switcher">
-            <select
-              className="select select-sm"
-              aria-label={t("nav.selectLibrary")}
-              value={activeLibraryId ?? ""}
-              onChange={(e) => {
-                if (e.target.value === "__manage__") {
-                  setModal("libraries");
-                  return;
+          {/* Right: viewport switch, day/night canvas, copy CTA, inspector toggle */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Viewport width segmented control */}
+            <fieldset
+              aria-label={t("preview.viewportLabel")}
+              className="hidden items-center rounded-lg border border-border bg-surface-subtle p-0.5 sm:inline-flex"
+            >
+              <legend className="sr-only">{t("preview.viewportLabel")}</legend>
+              <button
+                type="button"
+                aria-pressed={device === "desktop"}
+                onClick={() => setDevice("desktop")}
+                title={`${t("preview.desktop")} ${t("preview.desktopWidth")}`}
+                className={cn(
+                  "inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-ring",
+                  device === "desktop"
+                    ? "bg-card text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-border"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Monitor className="size-3.5" aria-hidden="true" />
+                <span className="hidden md:inline">{t("preview.desktop")}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={device === "mobile"}
+                onClick={() => setDevice("mobile")}
+                title={`${t("preview.mobile")} ${t("preview.mobileWidth")}`}
+                className={cn(
+                  "inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-ring",
+                  device === "mobile"
+                    ? "bg-card text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-border"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Smartphone className="size-3.5" aria-hidden="true" />
+                <span className="hidden md:inline">{t("preview.mobile")}</span>
+              </button>
+            </fieldset>
+
+            {/* Preview outer canvas Day / Night diagnostic switch */}
+            <fieldset
+              aria-label={t("preview.appearanceLabel")}
+              className="inline-flex items-center rounded-lg border border-border bg-surface-subtle p-0.5"
+            >
+              <legend className="sr-only">{t("preview.appearanceLabel")}</legend>
+              <button
+                type="button"
+                aria-pressed={appearance === "day"}
+                onClick={() => setAppearance("day")}
+                title={t("preview.day")}
+                className={cn(
+                  "inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-ring",
+                  appearance === "day"
+                    ? "bg-card text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-border"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Sun className="size-3.5" aria-hidden="true" />
+                <span className="hidden md:inline">{t("preview.day")}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={appearance === "night"}
+                onClick={() => setAppearance("night")}
+                title={t("preview.night")}
+                className={cn(
+                  "inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-ring",
+                  appearance === "night"
+                    ? "bg-card text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-border"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Moon className="size-3.5" aria-hidden="true" />
+                <span className="hidden md:inline">{t("preview.night")}</span>
+              </button>
+            </fieldset>
+
+            {preview ? (
+              <Button type="button" variant="default" size="sm" onClick={() => void handleCopyWechat()}>
+                {copiedFlash ? (
+                  <>
+                    <Check className="size-3.5" />
+                    <span>{t("preview.copiedShort")}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="size-3.5" />
+                    <span>{t("preview.copyWechat")}</span>
+                  </>
+                )}
+              </Button>
+            ) : null}
+
+            {snapshot ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                aria-label={t("nav.inspector")}
+                title={t("nav.inspector")}
+                aria-pressed={desktopInspectorOpen || drawerInspectorOpen}
+                onClick={handleInspectorToggle}
+              >
+                <PanelRight className="size-3.5" />
+              </Button>
+            ) : null}
+          </div>
+        </header>
+
+        {/* Main Workspace Panes */}
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          {!bootstrap || bootstrap.libraries.length === 0 ? (
+            <main className="flex flex-1 items-center justify-center p-6">
+              <EmptyState
+                className="w-full max-w-md"
+                icon={<FolderPlus className="size-4" />}
+                title={t("library.emptyTitle")}
+                description={t("library.emptyDescription")}
+                action={
+                  <Button type="button" variant="default" size="sm" onClick={() => setModal("libraries")}>
+                    <FolderPlus className="size-3.5" />
+                    <span>{t("nav.addLibrary")}</span>
+                  </Button>
                 }
-                handleSelectLibrary(e.target.value);
-              }}
-            >
-              {bootstrap?.libraries.length === 0 ? <option value="">{t("library.emptyTitle")}</option> : null}
-              {bootstrap?.libraries.map((lib) => (
-                <option key={lib.id} value={lib.id}>
-                  {lib.name}
-                </option>
-              ))}
-              <option value="__manage__">+ {t("nav.manageLibraries")}...</option>
-            </select>
-            <button type="button" className="btn btn-sm" onClick={() => setModal("libraries")}>
-              {t("nav.libraries")}
-            </button>
-          </div>
-        </div>
-
-        <div className="topbar-center">
-          <fieldset className="segmented" aria-label="Viewport">
-            <button
-              type="button"
-              className="seg-btn"
-              aria-pressed={device === "desktop"}
-              onClick={() => setDevice("desktop")}
-            >
-              {t("preview.desktop")}
-            </button>
-            <button
-              type="button"
-              className="seg-btn"
-              aria-pressed={device === "mobile"}
-              onClick={() => setDevice("mobile")}
-            >
-              {t("preview.mobile")}
-            </button>
-          </fieldset>
-
-          <fieldset className="segmented" aria-label="Appearance">
-            <button
-              type="button"
-              className="seg-btn"
-              aria-pressed={appearance === "day"}
-              onClick={() => setAppearance("day")}
-            >
-              {t("preview.day")}
-            </button>
-            <button
-              type="button"
-              className="seg-btn"
-              aria-pressed={appearance === "night"}
-              onClick={() => setAppearance("night")}
-            >
-              {t("preview.night")}
-            </button>
-          </fieldset>
-
-          {preview ? (
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleCopyWechat()}>
-              {t("preview.copyWechat")}
-            </button>
-          ) : null}
-        </div>
-
-        <div className="topbar-right">
-          {activeLibraryId ? (
-            <span className={`sync-badge sync-${syncStatus}`} title={lastSyncedTime ?? undefined}>
-              <span className="sync-dot" />
-              {lastSyncedTime && syncStatus === "connected"
-                ? t("sync.syncedAt", { time: lastSyncedTime })
-                : syncStatus === "connected"
-                  ? t("sync.connected")
-                  : syncStatus === "connecting"
-                    ? t("sync.connecting")
-                    : t("sync.disconnected")}
-            </span>
-          ) : null}
-
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleManualRefresh()}>
-            {t("nav.refresh")}
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setModal("accounts")}>
-            {t("nav.accounts")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={toggleLocale}
-            title={t("nav.language")}
-          >
-            {locale === "zh-CN" ? "EN" : "中文"}
-          </button>
-          <button
-            type="button"
-            className={`btn btn-ghost btn-sm${showInspector ? " is-active" : ""}`}
-            onClick={() => setShowInspector((prev) => !prev)}
-          >
-            {t("nav.inspector")}
-          </button>
-        </div>
-      </header>
-
-      {toast ? <output className={`toast toast-${toast.tone}`}>{toast.text}</output> : null}
-
-      <div className="workspace-body">
-        {!bootstrap || bootstrap.libraries.length === 0 ? (
-          <main className="empty-workbench">
-            <div className="empty-workbench-card">
-              <img src="/icon.svg" alt="" width={48} height={48} />
-              <h1>{t("library.emptyTitle")}</h1>
-              <p>{t("library.emptyDescription")}</p>
-              <button type="button" className="btn btn-primary" onClick={() => setModal("libraries")}>
-                {t("nav.addLibrary")}
-              </button>
-            </div>
-          </main>
-        ) : activeLibraryMeta && (!activeLibraryMeta.exists || !activeLibraryMeta.hasConfig) ? (
-          <main className="empty-workbench">
-            <div className="empty-workbench-card">
-              <h1>{t("library.missingTitle")}</h1>
-              <p>{t("library.missingDescription", { root: activeLibraryMeta.root })}</p>
-              <button type="button" className="btn btn-primary" onClick={() => setModal("libraries")}>
-                {t("nav.manageLibraries")}
-              </button>
-            </div>
-          </main>
-        ) : snapshot ? (
-          <>
-            {showSidebar ? (
-              <ArticleSidebar
-                t={t}
-                snapshot={snapshot}
-                selectedArticlePath={selectedArticlePath}
-                onSelectArticle={handleSelectArticle}
-                onOpenOperations={() => setModal("operations")}
               />
-            ) : null}
-
-            <PreviewStage
-              t={t}
-              preview={preview}
-              loading={previewLoading}
-              device={device}
-              appearance={appearance}
-              error={previewError}
-            />
-
-            {showInspector ? (
-              <InspectorDrawer
-                t={t}
-                locale={locale}
-                snapshot={snapshot}
-                preview={preview}
-                presets={bootstrap.presets}
-                accounts={bootstrap.accounts}
-                appearance={appearance}
-                onPreviewUpdated={(nextPreview) => setPreview(nextPreview)}
-                onSnapshotUpdated={(nextSnap) => {
-                  setSnapshot(nextSnap);
-                  if (selectedArticleRef.current) {
-                    void loadPreview(nextSnap.library.id, selectedArticleRef.current, true);
-                  }
-                }}
-                onToast={showToast}
+            </main>
+          ) : activeLibraryMeta && (!activeLibraryMeta.exists || !activeLibraryMeta.hasConfig) ? (
+            <main className="flex flex-1 items-center justify-center p-6">
+              <EmptyState
+                className="w-full max-w-md"
+                icon={<FolderOpen className="size-4" />}
+                title={t("library.missingTitle")}
+                description={t("library.missingDescription", { root: activeLibraryMeta.root })}
+                action={
+                  <Button type="button" variant="default" size="sm" onClick={() => setModal("libraries")}>
+                    <span>{t("nav.manageLibraries")}</span>
+                  </Button>
+                }
               />
-            ) : null}
-          </>
-        ) : (
-          <div className="boot-loading">
-            <div className="spinner" />
-            <span>{t("common.loading")}</span>
-          </div>
-        )}
+            </main>
+          ) : snapshot ? (
+            <>
+              <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <PreviewStage
+                  t={t}
+                  preview={preview}
+                  loading={previewQuery.isFetching}
+                  device={device}
+                  appearance={appearance}
+                  syncStatus={syncStatus}
+                  lastSyncedTime={lastSyncedTime}
+                  error={previewErrorMessage}
+                  onRetry={() => void handleManualRefresh()}
+                />
+              </main>
+
+              {/* Inline Right Inspector on xl+ */}
+              {desktopInspectorOpen ? (
+                <aside
+                  aria-label={t("nav.inspector")}
+                  className="hidden h-full w-[320px] shrink-0 border-l border-border xl:block"
+                >
+                  {inspectorNode}
+                </aside>
+              ) : null}
+
+              {/* Slide-over Inspector Drawer on <xl */}
+              {drawerInspectorOpen ? (
+                <dialog
+                  open
+                  aria-modal="true"
+                  aria-label={t("nav.inspector")}
+                  className="fixed inset-0 z-40 m-0 flex h-dvh w-screen max-w-none justify-end border-0 bg-transparent p-0 text-foreground xl:hidden"
+                >
+                  <button
+                    type="button"
+                    aria-label={t("common.close")}
+                    onClick={() => setDrawerInspectorOpen(false)}
+                    className="fixed inset-0 cursor-default bg-black/40"
+                  />
+                  <aside className="relative z-10 h-full w-[340px] max-w-[90vw] border-l border-border shadow-xl">
+                    <InspectorDrawer
+                      t={t}
+                      locale={locale}
+                      snapshot={snapshot}
+                      preview={preview}
+                      presets={bootstrap.presets}
+                      accounts={bootstrap.accounts}
+                      appearance={appearance}
+                      activeTab={routeTab}
+                      onTabChange={handleTabChange}
+                      onPreviewUpdated={(nextPreview) => {
+                        queryClient.setQueryData(
+                          ["library", snapshot.library.id, "preview", nextPreview.articlePath, locale],
+                          nextPreview,
+                        );
+                      }}
+                      onSnapshotUpdated={handleSnapshotUpdated}
+                      onOpenAccounts={() => {
+                        setDrawerInspectorOpen(false);
+                        setModal("accounts");
+                      }}
+                      onToast={showToast}
+                      onCloseMobile={() => setDrawerInspectorOpen(false)}
+                    />
+                  </aside>
+                </dialog>
+              ) : null}
+            </>
+          ) : (
+            <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
+              <Loader2 className="size-5 animate-spin text-brand" aria-hidden="true" />
+              <span className="text-xs text-muted-foreground">{t("common.loading")}</span>
+            </main>
+          )}
+        </div>
       </div>
 
-      {modal === "libraries" && bootstrap ? (
-        <LibraryModal
-          t={t}
-          libraries={bootstrap.libraries}
-          activeLibraryId={activeLibraryId}
-          onClose={() => setModal(null)}
-          onSelectLibrary={handleSelectLibrary}
-          onLibrariesChanged={async (nextActiveId) => {
-            await loadBootstrap(nextActiveId);
-          }}
-        />
+      {/* Transient toast notification */}
+      {toast ? (
+        <output
+          className={cn(
+            "fixed right-4 bottom-4 z-50 max-w-sm rounded-[10px] border px-3.5 py-2.5 text-xs font-medium shadow-[0_12px_28px_-10px_rgba(0,0,0,0.28)] animate-panel-reveal",
+            toast.tone === "success"
+              ? "border-status-ok-border bg-status-ok-bg text-status-ok-fg"
+              : toast.tone === "danger"
+                ? "border-status-err-border bg-status-err-bg text-status-err-fg"
+                : "border-border bg-card text-foreground",
+          )}
+        >
+          {toast.text}
+        </output>
       ) : null}
 
-      {modal === "accounts" && bootstrap ? (
-        <AccountsModal
-          t={t}
-          accounts={bootstrap.accounts}
-          onClose={() => setModal(null)}
-          onAccountsUpdated={(nextAccounts) =>
-            setBootstrap((prev) => (prev ? { ...prev, accounts: nextAccounts } : prev))
-          }
-        />
+      {/* Dialogs */}
+      {bootstrap ? (
+        <>
+          <LibraryModal
+            open={modal === "libraries"}
+            t={t}
+            libraries={bootstrap.libraries}
+            activeLibraryId={activeLibraryId}
+            onClose={() => setModal(null)}
+            onSelectLibrary={handleSelectLibrary}
+            onLibrariesChanged={async (nextActiveId) => {
+              await queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
+              if (nextActiveId) {
+                void navigate({
+                  to: "/libraries/$libraryId",
+                  params: { libraryId: nextActiveId },
+                  search: {},
+                });
+              } else {
+                void navigate({ to: "/", replace: true });
+              }
+            }}
+          />
+
+          <AccountsModal
+            open={modal === "accounts"}
+            t={t}
+            accounts={bootstrap.accounts}
+            onClose={() => setModal(null)}
+            onAccountsUpdated={(nextAccounts) => {
+              queryClient.setQueryData<BootstrapData>(["bootstrap", locale], (prev) =>
+                prev ? { ...prev, accounts: nextAccounts } : prev,
+              );
+            }}
+          />
+        </>
       ) : null}
 
-      {modal === "operations" && snapshot ? (
+      {snapshot ? (
         <OperationsModal
+          open={modal === "operations"}
           t={t}
           libraryId={snapshot.library.id}
           libraryName={snapshot.library.name}

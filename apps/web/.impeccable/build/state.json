@@ -1,0 +1,8 @@
+{
+  "mode": "operate",
+  "surface": "apps/web/src/main.tsx",
+  "projectDefaultBuildPath": "comp",
+  "sessionBuildPath": "code",
+  "comps": "skipped",
+  "reason": "Operate app screens are built code-first per contract; project default buildPath ('comp') applies to landing pages and showcase surfaces."
+}
