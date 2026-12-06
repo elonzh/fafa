@@ -163,19 +163,20 @@ try {
     `fafa --version 输出不匹配：${versionResult.stdout.trim()}`,
   );
 
-  const themeListResult = await runPackagedCli(binPath, ["--json", "theme", "list"]);
-  const themeListPayload = JSON.parse(themeListResult.stdout);
-  assert(themeListPayload.ok === true, "fafa theme list 必须返回 ok=true");
-  const presetIds = new Set(themeListPayload.data.presets.map((entry) => entry.id));
+  const optionsResult = await runPackagedCli(binPath, ["--json", "options"]);
+  const optionsPayload = JSON.parse(optionsResult.stdout);
+  assert(optionsPayload.ok === true, "fafa options 必须返回 ok=true");
+  const presetIds = new Set(optionsPayload.data.themes.map((entry) => entry.id));
   for (const expectedPreset of ["default", "minimal", "warm", "tech", "elegant", "green", "official"]) {
     assert(presetIds.has(expectedPreset), `打包 CLI 缺少内置主题：${expectedPreset}`);
   }
-
-  const codeThemeResult = await runPackagedCli(binPath, ["--json", "code-theme", "list"]);
-  const codeThemePayload = JSON.parse(codeThemeResult.stdout);
   assert(
-    codeThemePayload.ok === true && codeThemePayload.data.presets.length >= 8,
-    "code-theme list 校验失败",
+    Array.isArray(optionsPayload.data.codeThemes) && optionsPayload.data.codeThemes.length >= 8,
+    "options.codeThemes 校验失败",
+  );
+  assert(
+    Array.isArray(optionsPayload.data.imageCaptions) && optionsPayload.data.imageCaptions.length >= 6,
+    "options.imageCaptions 校验失败",
   );
 
   const sampleProject = join(workspaceTmp, "getting-started");

@@ -23,7 +23,7 @@ description: Use when designing, creating, revising, or reviewing FaFa WeChat CS
    node <skill-root>/scripts/render-theme-matrix.mjs --out "$review_root"
    ```
 
-   脚本通过 `fafa --json theme list` 发现全部内置主题，不维护第二份主题列表；它对每个主题执行标准样稿 `check`、`render`，并输出日间/夜间、390px/760px 四张 PNG 和 `theme-review-report.json`。修改 `base.css` 时必须审阅全部内置主题；只修改一个主题时也必须实际查看该主题的四张最终 PNG。
+   脚本通过 `fafa --json options` 发现全部内置主题，不维护第二份主题列表；它对每个主题执行标准样稿 `check`、`render`，并输出日间/夜间、390px/760px 四张 PNG 和 `theme-review-report.json`。修改 `base.css` 时必须审阅全部内置主题；只修改一个主题时也必须实际查看该主题的四张最终 PNG。
 
 4. 项目主题使用单主题流程创建隔离项目：
 

@@ -2,12 +2,14 @@
 
 ## CSS 主题
 
-内置主题为 `default`、`minimal`、`warm`、`tech`、`elegant`、`green` 和 `official`：
+内置主题为 `default`、`minimal`、`warm`、`tech`、`elegant`、`green` 和 `official`。运行 `fafa options`（或 `fafa --json options`）可一次性查看全部内置主题、Shiki 代码主题与图片图注选项，然后在 `fafa.config.yaml` 的 `defaults` 或文章 front matter 中直接编辑：
 
-```sh
-fafa theme list
-fafa --project . theme set --preset official
-fafa --project . theme set --file themes/brand.css
+```yaml
+# fafa.config.yaml（项目默认）
+defaults:
+  theme: official # 或项目内 CSS 相对路径，例如 themes/brand.css
+  codeTheme: github-dark
+  imageCaption: title-first
 ```
 
 `official`（公文红）以近黑正文、居中标题和克制的深红规则线营造正式感，适合通知、报告、政策解读和机构文章。三级标题保留深红左线，引用改用无左侧装饰线的浅灰面板，粗体同时使用字重与深红强调，避免连续区块互相干扰。它不是党政机关公文格式标准模板，不会自动生成红头、发文字号、版记或页码。
@@ -30,18 +32,8 @@ PNG 导出复用 FaFa 的浏览器运行时规则：显式浏览器路径、受�
 
 ## Shiki 代码主题
 
-```sh
-fafa code-theme list
-fafa --project . code-theme set --preset github-dark
-```
-
-代码高亮使用 Oniguruma/WASM 正则引擎，确保不同运行时下保持一致行为。项目默认值写入 `defaults.codeTheme`，文章可用 `codeTheme` 覆盖。
+代码高亮使用 Oniguruma/WASM 正则引擎，确保不同运行时下保持一致行为。全部可用主题 ID 可通过 `fafa options` 查看；项目默认值写入 `fafa.config.yaml` 的 `defaults.codeTheme`，单篇文章在 front matter 使用 `codeTheme` 覆盖。
 
 ## 图片图注
 
-```sh
-fafa image-caption list
-fafa --project . image-caption set --mode title-first
-```
-
-`imageCaption` 可选 `title-first`、`alt-first`、`title-only`、`alt-only`、`filename` 或 `none`。图注由共享渲染层产生，所有入口结果一致。
+`imageCaption` 可选 `title-first`、`alt-first`、`title-only`、`alt-only`、`filename` 或 `none`（同样可在 `fafa options` 中查看说明）。项目默认值写入 `defaults.imageCaption`，单篇文章在 front matter 使用 `imageCaption` 覆盖；图注由共享渲染层产生，所有入口结果一致。

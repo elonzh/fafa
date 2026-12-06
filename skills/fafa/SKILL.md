@@ -12,36 +12,22 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题、Shiki 代码主�
 1. 查找 `fafa.config.yaml` 以定位项目。运行 `fafa --version`；如果命令不可用，停止操作并说明安装方式。
    需要固定 CLI 人类可读输出语言时使用全局参数 `--language en` 或 `--language zh-CN`；不要据此修改文章语言或 front matter。
 2. 当文章路径不明确时，运行 `fafa --json --project <root> articles` 发现文章。
-3. 当用户需要选择或自定义主题时，先查看预置主题，再设置预置 ID 或项目内 CSS 文件：
+3. 当用户需要选择或调整文章 CSS 主题、Shiki 代码高亮主题或图片图注模式时，运行一条命令查看全部可用选项：
 
    ```sh
-   fafa --json theme list
-   fafa --json --project <root> theme set --preset <theme-id>
-   fafa --json --project <root> theme set --file <project-theme.css>
+   fafa --json options
    ```
 
-4. 当用户需要选择代码高亮主题时，先查看 Shiki 预置主题，再设置项目默认值；单篇覆盖写入文章 `codeTheme` front matter：
+   然后直接编辑源文件：项目默认值写入 `fafa.config.yaml` 的 `defaults.theme`、`defaults.codeTheme`、`defaults.imageCaption`；单篇覆盖直接写入目标文章 Markdown 的 front matter（`theme`、`codeTheme`、`imageCaption`）。自定义 CSS 主题直接填写项目内相对路径（如 `themes/brand.css`）。
 
-   ```sh
-   fafa --json code-theme list
-   fafa --json --project <root> code-theme set --preset <code-theme-id>
-   ```
-
-5. 当用户需要图片图注时，先查看支持的模式，再设置项目默认值；单篇覆盖写入文章 `imageCaption` front matter：
-
-   ```sh
-   fafa --json image-caption list
-   fafa --json --project <root> image-caption set --mode <caption-mode>
-   ```
-
-6. 创建或修改 Markdown front matter、正文、图片或主题 CSS 后，运行：
+4. 创建或修改 Markdown front matter、正文、图片或主题 CSS 后，运行：
 
    ```sh
    fafa --json --project <root> check <article>
    ```
 
-7. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
-8. 在用户要求预览时或投递草稿前生成本地 HTML 预览，或用本地 Web 工作台打开内容库/文章直达链接（支持保存后自动热刷新）：
+5. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
+6. 在用户要求预览时或投递草稿前生成本地 HTML 预览，或用本地 Web 工作台打开内容库/文章直达链接（支持保存后自动热刷新）：
 
    ```sh
    fafa --json --project <root> render <article>
@@ -59,7 +45,7 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题、Shiki 代码主�
 
    若无宿主内嵌浏览器，直接将 `fafa ui ... --print-url` 输出的 URL 提供给用户，或去掉 `--print-url` 用系统默认浏览器打开。
 
-9. 当用户要求导出 HTML、PDF 或 PNG 时，先确认第 6 步的 `check` 已通过，再使用共享构建结果导出：
+7. 当用户要求导出 HTML、PDF 或 PNG 时，先确认第 4 步的 `check` 已通过，再使用共享构建结果导出：
 
    ```sh
    fafa --json --project <root> export <article> --format html
@@ -75,19 +61,19 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题、Shiki 代码主�
    `fafa --json browser status`；只有用户明确要求下载受管理运行时时，才运行
    `fafa --json browser install`。也可使用 `--browser-path <path>` 指定现有浏览器。
 
-10. 在任何远端操作前，生成一份无远端副作用的计划：
+8. 在任何远端操作前，生成一份无远端副作用的计划：
 
-```sh
-fafa --json --project <root> draft push <article> --account <account-id> --dry-run
-```
+   ```sh
+   fafa --json --project <root> draft push <article> --account <account-id> --dry-run
+   ```
 
-11. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
+9. 仅当用户明确要求创建或更新平台草稿时，才运行真实投递命令：
 
-    ```sh
-    fafa --json --project <root> draft push <article> --account <account-id>
-    ```
+   ```sh
+   fafa --json --project <root> draft push <article> --account <account-id>
+   ```
 
-12. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
+10. 报告返回的操作 ID、动作、账号、草稿 media ID 和构建哈希。不得声称文章已经发布；用户必须在微信公众号后台审核并手动发布。
 
 ## 源文件约定
 
@@ -95,9 +81,7 @@ fafa --json --project <root> draft push <article> --account <account-id> --dry-r
 - 每篇源文稿都是普通笔记 `<name>.md`；在 front matter 声明非空 `title` 后才是可投递文章，不要创建同名 sidecar 或其它文章结构。
 - 把标题、作者、摘要、封面、评论设置、原文链接和单篇主题写入该 Markdown 的 front matter。文章元信息必须与账号无关，不得写入 `account`、`accountId` 或 `accounts`。
 - 账号只在 `draft push --account <account-id>` 时选择；同一篇文章投递到不同账号时必须复用同一份正文和文章元信息。
-- 项目默认主题由 `theme set` 写入 `fafa.config.yaml`。自定义主题必须是项目内 CSS 文件；让 FaFa 负责级联、变量解析、全内联和微信兼容校验，不要把临时 class 或 `<style>` 手工写入 Markdown。
-- 代码高亮主题由 `code-theme set` 写入项目默认值，文章可用 `codeTheme` 覆盖。带语言标识的代码围栏交给 Shiki；不要手写高亮 HTML 或 token 样式。
-- 图片图注由 `image-caption set` 写入项目默认值，文章可用 `imageCaption` 覆盖。使用 Markdown 的 alt、title 或文件名作为来源；不要在正文中手写模拟图注的 HTML。
+- 文章主题、代码高亮主题与图片图注全部通过 `fafa --json options` 查询可选值，并直接写入 `fafa.config.yaml` 的 `defaults.*`（项目默认）或文章 front matter 的 `theme` / `codeTheme` / `imageCaption`（单篇覆盖）。自定义主题必须是项目内 CSS 文件；不要在 Markdown 正文中手写 `<style>`、临时 class、高亮 HTML 或模拟图注 HTML。
 - 使用 ` ```mermaid ` 围栏描述图表。FaFa 会离线生成静态图片并走正常素材管线；不要在正文中加入 Mermaid 脚本、远程渲染服务或内嵌 SVG。
 - 使用 `$...$` 书写行内 LaTeX 公式，使用独占一段的 `$$...$$` 书写块级公式。FaFa 会用受限 MathJax 组件离线生成静态图片并走正常素材管线；不要在正文中加入 MathJax 脚本、外部公式服务、`\require` 或手工生成的公式 HTML/SVG。
 - 图片使用项目内相对路径或 HTTPS 来源。不得在 Markdown 中将其替换为临时微信 URL。

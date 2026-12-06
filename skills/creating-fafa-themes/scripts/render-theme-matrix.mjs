@@ -104,14 +104,14 @@ async function runFafa(fafa, arguments_, command) {
   }
 }
 
-function presetIds(themeList) {
-  const presets = themeList?.data?.presets;
-  if (!Array.isArray(presets) || presets.length === 0) fail("theme list 未返回内置主题");
+function presetIds(optionsResponse) {
+  const presets = optionsResponse?.data?.themes;
+  if (!Array.isArray(presets) || presets.length === 0) fail("fafa options 未返回内置主题");
   const ids = presets.map((preset) => preset?.id);
   if (ids.some((id) => typeof id !== "string" || !presetPattern.test(id))) {
-    fail("theme list 返回了无效的主题 ID");
+    fail("fafa options 返回了无效的主题 ID");
   }
-  if (new Set(ids).size !== ids.length) fail("theme list 返回了重复的主题 ID");
+  if (new Set(ids).size !== ids.length) fail("fafa options 返回了重复的主题 ID");
   return ids;
 }
 
@@ -187,8 +187,8 @@ export async function main(argv = process.argv.slice(2)) {
   await mkdir(resolve(options.out, "projects"), { recursive: true });
   await mkdir(resolve(options.out, "screenshots"), { recursive: true });
 
-  const themeList = await runFafa(options.fafa, ["theme", "list"], "theme list");
-  const themes = presetIds(themeList);
+  const optionsResponse = await runFafa(options.fafa, ["options"], "options");
+  const themes = presetIds(optionsResponse);
   const prepared = [];
   for (const theme of themes) {
     prepared.push({ theme, ...(await prepareThemeProject(options.out, options.fafa, theme)) });

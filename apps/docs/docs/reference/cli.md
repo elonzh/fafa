@@ -22,9 +22,7 @@
 | `fafa export <article> [options]`                                                                                                 | 导出 HTML、PDF 或 PNG                   |
 | `fafa browser status [--browser-path <path>]`                                                                                     | 检查导出浏览器                          |
 | `fafa browser install`                                                                                                            | 显式安装受管理的导出浏览器              |
-| `fafa theme list\|set`                                                                                                            | 查看或设置 CSS 主题                     |
-| `fafa code-theme list\|set`                                                                                                       | 查看或设置 Shiki 主题                   |
-| `fafa image-caption list\|set`                                                                                                    | 查看或设置 `imageCaption`               |
+| `fafa options`                                                                                                                    | 输出全部主题、代码高亮、图注与配置选项  |
 | `fafa draft push <article> --account <id> [--dry-run]`                                                                            | 预检或投递草稿                          |
 | `fafa operations [--limit <number>]`                                                                                              | 查看本地操作记录                        |
 | `fafa account add\|list\|remove\|probe`                                                                                           | 管理账号并无副作用探测接口              |

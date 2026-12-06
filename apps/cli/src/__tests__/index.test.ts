@@ -79,20 +79,39 @@ describe("fafa CLI", () => {
     ).toEqual(["articles/nested/a.md", "notes/b.md"]);
   });
 
-  it("lists preset themes and sets a project preset", async () => {
-    const { root } = await projectFixture();
-    const list = capture();
-    const listCode = await runCli([process.execPath, "fafa", "--json", "theme", "list"], list.io);
-    const set = capture();
-    const setCode = await runCli(
-      [process.execPath, "fafa", "--project", root, "--json", "theme", "set", "--preset", "official"],
-      set.io,
-    );
+  it("lists all built-in themes, code themes, image caption modes, and config fields via `fafa options`", async () => {
+    const jsonRun = capture();
+    expect(await runCli([process.execPath, "fafa", "--json", "options"], jsonRun.io)).toBe(0);
 
-    expect(listCode).toBe(0);
-    const listed = JSON.parse(list.stdout.join(""));
-    expect(listed).toMatchObject({ ok: true, command: "theme.list" });
-    expect(listed.data.presets.map(({ id }: { id: string }) => id)).toEqual([
+    const listed = JSON.parse(jsonRun.stdout.join(""));
+    expect(listed).toMatchObject({
+      ok: true,
+      command: "options",
+      data: {
+        codeThemes: expect.arrayContaining([expect.objectContaining({ id: "github-light" })]),
+        imageCaptions: expect.arrayContaining([expect.objectContaining({ id: "title-first" })]),
+        export: {
+          formats: ["html", "pdf", "png"],
+          appearances: ["day", "night"],
+        },
+        fields: {
+          projectConfig: {
+            file: "fafa.config.yaml",
+            keys: {
+              theme: "defaults.theme",
+              codeTheme: "defaults.codeTheme",
+              imageCaption: "defaults.imageCaption",
+              author: "defaults.author",
+            },
+          },
+          frontmatter: {
+            keys: expect.arrayContaining(["title", "theme", "codeTheme", "imageCaption"]),
+            forbidden: ["account", "accountId", "accounts"],
+          },
+        },
+      },
+    });
+    expect(listed.data.themes.map(({ id }: { id: string }) => id)).toEqual([
       "default",
       "minimal",
       "warm",
@@ -101,26 +120,26 @@ describe("fafa CLI", () => {
       "green",
       "official",
     ]);
-    expect(setCode).toBe(0);
-    expect(JSON.parse(set.stdout.join(""))).toMatchObject({
-      ok: true,
-      command: "theme.set",
-      data: { reference: "official", source: "preset" },
-    });
-    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("theme: official");
+
+    const plainRun = capture();
+    expect(await runCli([process.execPath, "fafa", "--language", "zh-CN", "options"], plainRun.io)).toBe(0);
+    const plainText = plainRun.stdout.join("");
+    expect(plainText).toContain("official");
+    expect(plainText).toContain("github-light");
+    expect(plainText).toContain("title-first");
+    expect(plainText).toContain("fafa.config.yaml");
   });
 
-  it("sets and renders a project-local CSS theme file", async () => {
+  it("renders a project-local CSS theme file configured directly in fafa.config.yaml", async () => {
     const { root } = await projectFixture();
     await mkdir(join(root, "themes"));
     await writeFile(
       join(root, "themes", "brand.css"),
       ".fafa-heading-1 { color: #7c3aed; border-bottom: 3px solid #7c3aed; }\n",
     );
-    const set = capture();
-    const setCode = await runCli(
-      [process.execPath, "fafa", "--project", root, "--json", "theme", "set", "--file", "themes/brand.css"],
-      set.io,
+    await writeFile(
+      join(root, "fafa.config.yaml"),
+      "version: 1\ncontentDirs:\n  - content\ndefaults:\n  theme: themes/brand.css\n  codeTheme: nord\n  imageCaption: alt-only\n",
     );
     const render = capture();
     const output = join(root, "preview.html");
@@ -129,93 +148,31 @@ describe("fafa CLI", () => {
       render.io,
     );
 
-    expect(setCode).toBe(0);
-    expect(JSON.parse(set.stdout.join(""))).toMatchObject({
-      ok: true,
-      command: "theme.set",
-      data: { reference: "themes/brand.css", source: "file" },
-    });
     expect(renderCode).toBe(0);
     expect(await readFile(output, "utf8")).toContain("border-bottom: 3px solid #7c3aed");
     expect(await readFile(output, "utf8")).not.toContain("fafa-heading-1");
   });
 
-  it("lists and sets the project default Shiki code theme", async () => {
-    const { root } = await projectFixture();
-    const list = capture();
-    const listCode = await runCli([process.execPath, "fafa", "--json", "code-theme", "list"], list.io);
-    const set = capture();
-    const setCode = await runCli(
-      [process.execPath, "fafa", "--project", root, "--json", "code-theme", "set", "--preset", "nord"],
-      set.io,
-    );
-
-    expect(listCode).toBe(0);
-    expect(JSON.parse(list.stdout.join(""))).toMatchObject({
-      ok: true,
-      command: "code-theme.list",
-      data: { presets: expect.arrayContaining([expect.objectContaining({ id: "github-light" })]) },
-    });
-    expect(setCode).toBe(0);
-    expect(JSON.parse(set.stdout.join(""))).toMatchObject({
-      ok: true,
-      command: "code-theme.set",
-      data: { reference: "nord", name: "Nord" },
-    });
-    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("codeTheme: nord");
-  });
-
-  it("lists and sets the project default image caption mode", async () => {
-    const { root } = await projectFixture();
-    const list = capture();
-    const listCode = await runCli([process.execPath, "fafa", "--json", "image-caption", "list"], list.io);
-    const set = capture();
-    const setCode = await runCli(
-      [process.execPath, "fafa", "--project", root, "--json", "image-caption", "set", "--mode", "alt-only"],
-      set.io,
-    );
-
-    expect(listCode).toBe(0);
-    expect(JSON.parse(list.stdout.join(""))).toMatchObject({
-      ok: true,
-      command: "image-caption.list",
-      data: {
-        modes: expect.arrayContaining([expect.objectContaining({ id: "title-first" })]),
-      },
-    });
-    expect(setCode).toBe(0);
-    expect(JSON.parse(set.stdout.join(""))).toMatchObject({
-      ok: true,
-      command: "image-caption.set",
-      data: { reference: "alt-only" },
-    });
-    expect(await readFile(join(root, "fafa.config.yaml"), "utf8")).toContain("imageCaption: alt-only");
-  });
-
-  it("localizes human output and stable list metadata in English and Chinese", async () => {
+  it("localizes human output and stable options metadata in English and Chinese", async () => {
     const english = capture();
     expect(
-      await runCli(
-        [process.execPath, "fafa", "--language", "en", "--json", "image-caption", "list"],
-        english.io,
-      ),
+      await runCli([process.execPath, "fafa", "--language", "en", "--json", "options"], english.io),
     ).toBe(0);
     expect(JSON.parse(english.stdout.join(""))).toMatchObject({
       data: {
-        modes: expect.arrayContaining([expect.objectContaining({ id: "filename", name: "Filename" })]),
+        imageCaptions: expect.arrayContaining([
+          expect.objectContaining({ id: "filename", name: "Filename" }),
+        ]),
       },
     });
 
     const chinese = capture();
     expect(
-      await runCli(
-        [process.execPath, "fafa", "--language", "zh-CN", "--json", "image-caption", "list"],
-        chinese.io,
-      ),
+      await runCli([process.execPath, "fafa", "--language", "zh-CN", "--json", "options"], chinese.io),
     ).toBe(0);
     expect(JSON.parse(chinese.stdout.join(""))).toMatchObject({
       data: {
-        modes: expect.arrayContaining([expect.objectContaining({ id: "filename", name: "文件名" })]),
+        imageCaptions: expect.arrayContaining([expect.objectContaining({ id: "filename", name: "文件名" })]),
       },
     });
 
@@ -223,6 +180,9 @@ describe("fafa CLI", () => {
     expect(await runCli([process.execPath, "fafa", "--language", "zh-CN", "--help"], help.io)).toBe(0);
     expect(help.stdout.join("")).toContain("FaFa 本地优先内容渲染与平台草稿投递工具");
     expect(help.stdout.join("")).toContain("创建 FaFa 项目");
+    expect(help.stdout.join("")).toContain("options");
+    expect(help.stdout.join("")).not.toContain("code-theme");
+    expect(help.stdout.join("")).not.toContain("image-caption");
   });
 
   it.each([
@@ -251,19 +211,16 @@ describe("fafa CLI", () => {
     });
   });
 
-  it("requires exactly one theme source when setting a theme", async () => {
-    const { root } = await projectFixture();
-    const command = capture();
-    const code = await runCli(
-      [process.execPath, "fafa", "--project", root, "--json", "theme", "set"],
-      command.io,
-    );
-
-    expect(code).toBe(2);
-    expect(JSON.parse(command.stdout.join(""))).toMatchObject({
-      ok: false,
-      error: { code: "CONFIG_INVALID", exitCode: 2 },
-    });
+  it("does not expose separate theme/code-theme/image-caption setter commands", async () => {
+    for (const removed of ["theme", "code-theme", "image-caption"]) {
+      const command = capture();
+      const code = await runCli([process.execPath, "fafa", "--json", removed], command.io);
+      expect(code).toBe(2);
+      expect(JSON.parse(command.stdout.join(""))).toMatchObject({
+        ok: false,
+        error: { code: "CLI_USAGE", exitCode: 2 },
+      });
+    }
   });
 
   it("checks and renders an article with stable JSON output", async () => {

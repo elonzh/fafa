@@ -7,8 +7,8 @@ import { registerBrowserCommands } from "./commands/browser.js";
 import { registerDraftCommands } from "./commands/draft.js";
 import { registerExportCommand } from "./commands/export.js";
 import { registerOperationsCommand } from "./commands/operations.js";
+import { registerOptionsCommand } from "./commands/options.js";
 import { registerProjectCommands } from "./commands/project.js";
-import { registerStyleCommands } from "./commands/style.js";
 import { registerWorkbenchCommands } from "./commands/workbench.js";
 import { type CliCommandDependencies, createCliContext } from "./context.js";
 import { createCliTranslator } from "./i18n.js";
@@ -38,7 +38,7 @@ export function createCli(
 
   const context = createCliContext(program, io, initialLocale);
   registerProjectCommands(program, context);
-  registerStyleCommands(program, context);
+  registerOptionsCommand(program, context);
   registerArticleCommands(program, context);
   registerExportCommand(program, context, dependencies);
   registerBrowserCommands(program, context, dependencies);
