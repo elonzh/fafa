@@ -161,19 +161,12 @@ export function ArticleSidebar({
           onClick={onOpenLibraries}
           aria-label={t("nav.manageLibraries")}
           title={activeLibrary?.root ?? t("nav.manageLibraries")}
-          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-2 text-left transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover/60 focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 text-left transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover/60 focus-visible:outline-2 focus-visible:outline-ring"
         >
           <span className="flex min-w-0 items-center gap-2">
             <FolderOpen className="size-4 shrink-0 text-brand" aria-hidden="true" />
-            <span className="min-w-0">
-              <span className="block truncate text-[13px] font-medium text-foreground">
-                {activeLibrary ? activeLibrary.name : t("nav.selectLibrary")}
-              </span>
-              {activeLibrary ? (
-                <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                  {snapshot ? t("article.count", { count: snapshot.articles.length }) : activeLibrary.id}
-                </span>
-              ) : null}
+            <span className="truncate text-[13px] font-medium text-foreground">
+              {activeLibrary ? activeLibrary.name : t("nav.selectLibrary")}
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-1.5">

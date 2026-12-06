@@ -289,7 +289,7 @@ A disciplined monochrome neutral architecture shared across Light and Dark modes
 ### Hierarchy
 
 - **Headline / Dialog Title** (`headline` — 600, 16px, 1.375 line-height, -0.015em): Unlock card title and primary modal titles.
-- **Wordmark** (`wordmark` — 600, 15px, 1.0 line-height, -0.02em): `BrandLockup` in the rail and unlock headers.
+- **Wordmark** (`wordmark` — 600, 15px, 1.0 line-height, -0.02em): `BrandLockup` in the rail header.
 - **Specimen Title** (`specimen-title` — 600, 14px, 1.4 line-height, -0.015em): Single `<h1>` inside the flush specimen ruler bar crowning the WeChat article sheet.
 - **Navigation Item** (`nav` — 400 resting / 500 active, 13px, 1.4 line-height): Sidebar article rows, inspector section titles, and underline tabs.
 - **Compact Controls & Labels** (`label` — 500 labels / 400 values, 12px, 1.33 line-height): Inspector `h-8` selects/inputs, buttons, field labels, and alerts.
@@ -305,11 +305,10 @@ A disciplined monochrome neutral architecture shared across Light and Dark modes
 
 Built on a `4px` base spacing grid inside a viewport-locked desktop application shell (`lg:h-dvh lg:overflow-hidden`):
 
-- **Left Navigation Rail (`264px` default, `220px–480px` drag-resizable on `lg+`, off-canvas `<dialog>` drawer on `<1024px`):** Full-height `--surface-subtle` rail with `1px` right hairline containing the `48px` `BrandLockup` header, active library switcher tile + article search input, independently scrolling directory tree, and bottom utility deck (`ThemeSegmentedToggle` + Accounts / History / Language buttons). Dragging the right hairline seam illuminates a `2px` cobalt guide and persists width in `localStorage`; double-clicking resets to `264px`.
+- **Left Navigation Rail (`264px` default, `220px–480px` drag-resizable on `lg+`, off-canvas `<dialog>` drawer on `<1024px`):** Full-height `--surface-subtle` rail with `1px` right hairline containing the `48px` `BrandLockup` header, single-line `36px` active library switcher + article search input, independently scrolling directory tree, and bottom utility deck (`ThemeSegmentedToggle` + Accounts / History / Language buttons). Dragging the right hairline seam illuminates a `2px` cobalt guide and persists width in `localStorage`; double-clicking resets to `264px`.
 - **Top Workspace Bar (`48px`, `shrink-0`, `border-b`):** Left side carries mobile drawer trigger (`<lg`), quiet `12px` breadcrumb (`Library / relative/path.md` on `sm+`, library name on `<sm`), and icon-only Refresh trigger. Right side carries desktop/mobile width segmented control (`sm+`), Day/Night outer canvas switch, primary solid-ink `Copy HTML` button, and Inspector toggle button.
 - **Center Proofing Stage (`flex-1 min-w-0 overflow-y-auto`):** Switches smoothly between Day and Night proofing mats, centering the `760px` desktop or `390px` mobile specimen container (`transition-[max-width] duration-200`).
-- **Right Inspector (`320px` inline on `xl+`, right-docked `<dialog>` slide-over drawer on `<1280px`):** `--card` surface divided into `UnderlineTabs` (`Style` | `Deliver`) with hairline-separated sections (`divide-y divide-border`) and compact `h-8 text-xs` controls.
-- **Standalone Unlock Gate:** Minimal `48px` top bar + centered `384px` (`max-w-sm`) `12px`-radius unlock card with copyable `fafa ui` command block and show/hide token field.
+- **Right Inspector (`320px` inline on `xl+`, right-docked `<dialog>` slide-over drawer on `<1280px`):** `--card` surface divided into `UnderlineTabs` (`Style` | `Deliver`) with hairline-separated sections (`divide-y divide-border`), always-visible Library Defaults under Style, and compact `h-8 text-xs` controls.
 
 ## Elevation & Depth
 

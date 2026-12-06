@@ -22,5 +22,5 @@ Shiki 使用 Oniguruma/WASM；若升级依赖后出现 `Invalid flags`，确认�
 
 ## 本地 Web 工作台与打包问题
 
-- 使用 `fafa service status` 与 `fafa service logs` 排查后台常驻服务状态与日志；如果浏览器提示需要本机授权，在终端执行一次 `fafa ui` 即可通过一次性票据种下持久化会话 Cookie。
+- 使用 `fafa service status` 与 `fafa service logs` 排查后台常驻服务状态与日志；服务运行后，本机任意浏览器均可直接打开 `http://127.0.0.1:47890`（或通过 `fafa ui --no-open` 仅打印直达链接）。
 - 单包 `@elonzh/fafa`（含内置 Web 工作台静态产物）使用 `task cli:verify` 离线验证。

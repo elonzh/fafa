@@ -16,7 +16,7 @@
 ## 架构与实现
 
 - FaFa 收敛为单一软件发行包 `@elonzh/fafa`（CLI + 内置本机常驻 Web 工作台）及配套 Agent Skills；不得重新引入 Electron、桌面应用、VS Code 扩展或 Orca 插件。CLI、本地 Web 工作台和 Agent Skills 必须复用 `packages/application` 及其下层领域能力，不得复制渲染、校验、素材或草稿规则。
-- 本地 Web 服务必须严格仅监听 `127.0.0.1`（默认高端口 `47890`，支持 `--port` 覆盖），校验 `Host` 与写请求 `Origin`/`Sec-Fetch-Site` 防 DNS Rebinding 与 CSRF，并使用 `0600` 本机密钥签发 `HttpOnly; SameSite=Strict` 会话 Cookie；任何读取接口不得返回账号 `appSecret` 明文。
+- 本地 Web 服务必须严格仅监听 `127.0.0.1`（默认高端口 `47890`，支持 `--port` 覆盖），禁止输出跨站 CORS 头，校验 `Host` 与请求 `Origin`/`Sec-Fetch-Site`（及写请求自定义头）防 DNS Rebinding 与跨站 CSRF，本机任意浏览器直连 `http://127.0.0.1:47890` 免额外解锁授权；任何读取接口不得返回账号 `appSecret` 明文。
 - 本地 Web 工作台现阶段不重造 Markdown 正文编辑器，重点保证基于 `fs.watch` 与 `.gitignore` 过滤的文件监听和 SSE 预览实时同步，使外部编辑器或 AI Agent 保存内容后预览自动热刷新并保持滚动位置。
 - 图片图注策略必须在共享渲染层实现，项目默认值写入 `defaults.imageCaption`，单篇覆盖写入文章 `imageCaption` front matter；入口不得自行拼接图注 HTML。
 - 内置文章主题 CSS 以 `packages/renderer-wechat/themes` 为唯一权威来源，并由共享渲染层注册；新增主题必须覆盖共享渲染和入口选择测试，并在 `task cli:verify` 中显式检查对应 CSS 已打包。

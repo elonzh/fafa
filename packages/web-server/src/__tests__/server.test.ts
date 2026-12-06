@@ -61,17 +61,6 @@ function createFakeWechatClient(): WechatDraftClient {
   };
 }
 
-async function exchangeCookie(server: RunningWebWorkbenchServer): Promise<string> {
-  const launchUrl = server.issueLaunchUrl();
-  const res = await fetch(launchUrl, { redirect: "manual" });
-  expect(res.status).toBe(302);
-  const rawCookie = res.headers.get("set-cookie");
-  expect(rawCookie).toContain("fafa_session=");
-  expect(rawCookie).toContain("HttpOnly");
-  expect(rawCookie).toContain("SameSite=Strict");
-  return rawCookie!.split(";")[0]!;
-}
-
 async function rawRequestWithCustomHost(
   port: number,
   path: string,
@@ -114,7 +103,7 @@ describe("web workbench server", () => {
     ).rejects.toThrow("loopback");
   });
 
-  it("enforces host allowlist, session auth, single-use tickets, and CSRF protection", async () => {
+  it("enforces loopback host allowlist, same-site checks, and CSRF protection without local unlock friction", async () => {
     const home = await mkdtemp(join(tmpdir(), "fafa-web-home-"));
     const server = await startWebWorkbenchServer({
       home,
@@ -137,24 +126,26 @@ describe("web workbench server", () => {
     const badHost = await rawRequestWithCustomHost(server.port, "/api/health", "evil.example.com");
     expect(badHost.status).toBe(403);
 
-    // Unauthenticated API access is rejected
-    const unauth = await fetch(`${server.url}/api/bootstrap`);
-    expect(unauth.status).toBe(401);
+    // Local direct API access works without an unlock/cookie barrier
+    const bootstrapRes = await fetch(`${server.url}/api/bootstrap`);
+    expect(bootstrapRes.status).toBe(200);
 
-    // Ticket is single-use
-    const ticket = server.issueTicket();
-    const firstExchange = await fetch(`${server.url}/auth/exchange?ticket=${ticket}`, { redirect: "manual" });
-    expect(firstExchange.status).toBe(302);
-    const cookie = firstExchange.headers.get("set-cookie")!.split(";")[0]!;
-    const replayExchange = await fetch(`${server.url}/auth/exchange?ticket=${ticket}`, {
-      redirect: "manual",
+    // Cross-site GET API access is rejected
+    const crossSiteRead = await fetch(`${server.url}/api/bootstrap`, {
+      headers: { "sec-fetch-site": "cross-site" },
     });
-    expect(replayExchange.status).toBe(401);
+    expect(crossSiteRead.status).toBe(403);
+
+    // Foreign Origin GET API access is rejected
+    const foreignOriginRead = await fetch(`${server.url}/api/bootstrap`, {
+      headers: { origin: "https://evil.example" },
+    });
+    expect(foreignOriginRead.status).toBe(403);
 
     // Write request without CSRF header is rejected
     const noCsrf = await fetch(`${server.url}/api/libraries`, {
       method: "POST",
-      headers: { cookie, "content-type": "application/json" },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ root: home }),
     });
     expect(noCsrf.status).toBe(403);
@@ -163,7 +154,6 @@ describe("web workbench server", () => {
     const foreignOrigin = await fetch(`${server.url}/api/libraries`, {
       method: "POST",
       headers: {
-        cookie,
         origin: "https://evil.example",
         [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
         "content-type": "application/json",
@@ -195,17 +185,13 @@ describe("web workbench server", () => {
       },
     });
     activeServers.push(server);
-    const cookie = await exchangeCookie(server);
     const writeHeaders = {
-      cookie,
       "content-type": "application/json",
       [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
     };
 
     // Browse local directories
-    const browseRes = await fetch(`${server.url}/api/fs/browse?path=${encodeURIComponent(libA)}`, {
-      headers: { cookie },
-    });
+    const browseRes = await fetch(`${server.url}/api/fs/browse?path=${encodeURIComponent(libA)}`);
     expect(browseRes.status).toBe(200);
     const browseJson = (await browseRes.json()) as { ok: boolean; data: { hasConfig: boolean } };
     expect(browseJson.data.hasConfig).toBe(true);
@@ -231,18 +217,18 @@ describe("web workbench server", () => {
     expect(idA).not.toBe(idB);
 
     // Strict isolation: A only sees A's articles, B only sees B's articles
-    const snapA = (await (
-      await fetch(`${server.url}/api/libraries/${idA}/articles`, { headers: { cookie } })
-    ).json()) as { data: { articles: { name: string; path: string }[] } };
-    const snapB = (await (
-      await fetch(`${server.url}/api/libraries/${idB}/articles`, { headers: { cookie } })
-    ).json()) as { data: { articles: { name: string; path: string }[] } };
+    const snapA = (await (await fetch(`${server.url}/api/libraries/${idA}/articles`)).json()) as {
+      data: { articles: { name: string; path: string }[] };
+    };
+    const snapB = (await (await fetch(`${server.url}/api/libraries/${idB}/articles`)).json()) as {
+      data: { articles: { name: string; path: string }[] };
+    };
     expect(snapA.data.articles.map((a) => a.name)).toEqual(["项目甲文章"]);
     expect(snapB.data.articles.map((a) => a.name)).toEqual(["项目乙文章"]);
 
     // Preview build + warm cache hit
     const preview1 = (await (
-      await fetch(`${server.url}/api/libraries/${idA}/preview?path=hello.md`, { headers: { cookie } })
+      await fetch(`${server.url}/api/libraries/${idA}/preview?path=hello.md`)
     ).json()) as {
       data: {
         cached: boolean;
@@ -259,7 +245,7 @@ describe("web workbench server", () => {
     expect(preview1.data.overrides).toEqual({});
 
     const preview2 = (await (
-      await fetch(`${server.url}/api/libraries/${idA}/preview?path=hello.md`, { headers: { cookie } })
+      await fetch(`${server.url}/api/libraries/${idA}/preview?path=hello.md`)
     ).json()) as { data: { cached: boolean } };
     expect(preview2.data.cached).toBe(true);
 
@@ -358,9 +344,9 @@ describe("web workbench server", () => {
     expect(pushed.data.action).toBe("created");
 
     // Browser status / install recovery endpoints
-    const bStatus = (await (
-      await fetch(`${server.url}/api/browser/status`, { headers: { cookie } })
-    ).json()) as { data: { available: boolean } };
+    const bStatus = (await (await fetch(`${server.url}/api/browser/status`)).json()) as {
+      data: { available: boolean };
+    };
     expect(bStatus.data.available).toBe(false);
 
     const bInstall = (await (
@@ -375,9 +361,7 @@ describe("web workbench server", () => {
     const libRoot = await createSampleLibrary("fafa-web-watch-lib-", "实时监听测试", "初始内容");
     const server = await startWebWorkbenchServer({ home, port: 0 });
     activeServers.push(server);
-    const cookie = await exchangeCookie(server);
     const writeHeaders = {
-      cookie,
       "content-type": "application/json",
       [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
     };
@@ -393,14 +377,13 @@ describe("web workbench server", () => {
 
     // Prime preview cache
     const before = (await (
-      await fetch(`${server.url}/api/libraries/${libId}/preview?path=hello.md`, { headers: { cookie } })
+      await fetch(`${server.url}/api/libraries/${libId}/preview?path=hello.md`)
     ).json()) as { data: { previewHtml: string } };
     expect(before.data.previewHtml).toContain("初始内容");
 
     // Open SSE stream
     const controller = new AbortController();
     const sseRes = await fetch(`${server.url}/api/events?libraryId=${encodeURIComponent(libId)}`, {
-      headers: { cookie },
       signal: controller.signal,
     });
     expect(sseRes.status).toBe(200);
@@ -452,7 +435,7 @@ describe("web workbench server", () => {
     expect(receivedEvents.some((ev) => ev.type === "article.updated")).toBe(true);
 
     const after = (await (
-      await fetch(`${server.url}/api/libraries/${libId}/preview?path=hello.md`, { headers: { cookie } })
+      await fetch(`${server.url}/api/libraries/${libId}/preview?path=hello.md`)
     ).json()) as { data: { previewHtml: string; cached: boolean } };
     expect(after.data.cached).toBe(false);
     expect(after.data.previewHtml).toContain("外部编辑器更新后的正文！");

@@ -1,10 +1,7 @@
 export const DEFAULT_WEB_HOST = "127.0.0.1";
 export const DEFAULT_WEB_PORT = 47890;
-export const SESSION_COOKIE_NAME = "fafa_session";
 export const CSRF_HEADER_NAME = "x-fafa-requested-with";
 export const CSRF_HEADER_VALUE = "web";
-export const DAEMON_SECRET_FILENAME = "daemon.secret";
 export const DAEMON_STATE_FILENAME = "daemon.json";
-export const TICKET_TTL_MS = 60_000;
 export const WATCH_DEBOUNCE_MS = 150;
 export const PREVIEW_CACHE_LIMIT = 20;

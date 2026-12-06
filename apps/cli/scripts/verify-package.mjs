@@ -285,19 +285,20 @@ try {
     assert(indexHtml.includes('<div id="root"></div>'), "Web 工作台首页必须包含已构建的前端挂载点");
     assert(indexHtml.includes("manifest.webmanifest"), "Web 工作台首页必须声明 PWA manifest");
 
-    const unauthRes = await fetch(`${baseUrl}/api/bootstrap`);
-    assert(unauthRes.status === 401, "未鉴权访问 /api/bootstrap 必须返回 401");
+    const crossOriginRes = await fetch(`${baseUrl}/api/bootstrap`, {
+      headers: { origin: "https://evil.example" },
+    });
+    assert(crossOriginRes.status === 403, "跨站 Origin 访问 /api/bootstrap 必须返回 403");
 
-    const exchangeRes = await fetch(launchUrl, { redirect: "manual" });
-    assert(exchangeRes.status === 302, "一次性授权票据兑换必须返回 302");
-    const cookie = exchangeRes.headers.get("set-cookie")?.split(";")[0];
-    assert(cookie && cookie.startsWith("fafa_session="), "授权后必须种下 fafa_session Cookie");
+    assert(
+      launchUrl === `${baseUrl}/libraries/${encodeURIComponent(libraryId)}`,
+      "launchUrl 必须为可直接复用的本地内容库地址",
+    );
 
     const previewRes = await fetch(
       `${baseUrl}/api/libraries/${encodeURIComponent(libraryId)}/preview?path=content/hello-fafa.md`,
-      { headers: { cookie } },
     );
-    assert(previewRes.status === 200, "授权后请求文章预览必须返回 200");
+    assert(previewRes.status === 200, "本地直连请求文章预览必须返回 200");
     const previewJson = await previewRes.json();
     assert(
       previewJson.ok === true && typeof previewJson.data?.previewHtml === "string",

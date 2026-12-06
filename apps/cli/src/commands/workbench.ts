@@ -6,12 +6,9 @@ import { promisify } from "node:util";
 import { CONFIG_FILENAME, registerLibrary } from "@fafa/config";
 import { FaFaError } from "@fafa/domain";
 import {
-  CSRF_HEADER_NAME,
-  CSRF_HEADER_VALUE,
   DEFAULT_WEB_PORT,
   getUserServiceStatus,
   installUserService,
-  loadOrCreateDaemonSecret,
   probeRunningDaemon,
   readServiceLogs,
   restartUserService,
@@ -84,25 +81,6 @@ function parsePortOption(raw: string | undefined, errorMessage: string): number 
   return parsed;
 }
 
-async function requestDaemonTicket(daemonUrl: string, home: string): Promise<string | null> {
-  try {
-    const secret = await loadOrCreateDaemonSecret(home);
-    const response = await fetch(`${daemonUrl}/api/auth/ticket`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${secret}`,
-        [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-      },
-      signal: AbortSignal.timeout(2000),
-    });
-    if (!response.ok) return null;
-    const payload = (await response.json()) as { ok?: boolean; data?: { ticket?: string } };
-    return payload.ok && typeof payload.data?.ticket === "string" ? payload.data.ticket : null;
-  } catch {
-    return null;
-  }
-}
-
 async function resolveOptionalLibraryId(
   directory: string | undefined,
   projectFlag: string | undefined,
@@ -159,10 +137,7 @@ export function registerWorkbenchCommands(
         if (!options.foreground) {
           const running = await probeRunningDaemon(home);
           if (running.running && running.url && running.state) {
-            const ticket = await requestDaemonTicket(running.url, home);
-            const launchUrl = ticket
-              ? `${running.url}/auth/exchange?ticket=${encodeURIComponent(ticket)}&next=${encodeURIComponent(libraryRoute)}`
-              : `${running.url}${libraryRoute}`;
+            const launchUrl = `${running.url}${libraryRoute}`;
             if (shouldOpen) {
               await openBrowser(launchUrl);
             }

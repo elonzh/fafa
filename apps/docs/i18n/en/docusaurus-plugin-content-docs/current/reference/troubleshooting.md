@@ -18,5 +18,5 @@ Run `fafa account probe <id>` to test the token, permissions and IP allowlist wi
 
 ## Local Web Workbench & packaging
 
-- Use `fafa service status` and `fafa service logs` to inspect the background daemon. If a new browser asks to unlock, run `fafa ui` once to authorize via a single-use launch ticket.
+- Use `fafa service status` and `fafa service logs` to inspect the background daemon. Once running, open `http://127.0.0.1:47890` directly in any local browser (or run `fafa ui --no-open` to print the direct URL).
 - Use `task cli:verify` to build and offline-verify the `@elonzh/fafa` npm package including the bundled Web Workbench assets.

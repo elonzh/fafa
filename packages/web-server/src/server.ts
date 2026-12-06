@@ -34,12 +34,7 @@ import {
   inspectBrowserForWeb,
   installBrowserForWeb,
 } from "./runtime.js";
-import {
-  AuthManager,
-  isValidHostHeader,
-  isValidWriteSecurityHeaders,
-  loadOrCreateDaemonSecret,
-} from "./security.js";
+import { isValidHostHeader, isValidSameSiteHeaders, isValidWriteSecurityHeaders } from "./security.js";
 import type { WebBrowserStatusPayload, WebPresetsPayload, WebProbeAccountPayload } from "./types.js";
 
 export interface WebWorkbenchServerOptions {
@@ -57,7 +52,6 @@ export interface RunningWebWorkbenchServer {
   port: number;
   url: string;
   home: string;
-  issueTicket: () => string;
   issueLaunchUrl: (libraryId?: string) => string;
   close: () => Promise<void>;
 }
@@ -194,15 +188,6 @@ function formatBrowserStatus(status: {
   };
 }
 
-function sanitizeRedirectPath(raw: string | null): string {
-  if (!raw) return "/";
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
-    return "/";
-  }
-  return trimmed;
-}
-
 async function fileExists(path: string): Promise<boolean> {
   try {
     await access(path);
@@ -251,8 +236,6 @@ export async function startWebWorkbenchServer(
   const dependencies = options.dependencies ?? {};
   const webDistDir = options.webDistDir ? resolve(options.webDistDir) : undefined;
 
-  const secret = await loadOrCreateDaemonSecret(home);
-  const auth = new AuthManager(secret);
   const runtimes = new Map<string, LibraryRuntime>();
   const activeSseResponses = new Set<ServerResponse>();
 
@@ -340,90 +323,21 @@ export async function startWebWorkbenchServer(
       return;
     }
 
-    // Ticket exchange -> sets HttpOnly SameSite=Strict session cookie and redirects
-    if (method === "GET" && pathname === "/auth/exchange") {
-      const ticket = url.searchParams.get("ticket") ?? "";
-      if (!auth.consumeTicket(ticket)) {
-        sendJson(response, 401, {
-          ok: false,
-          error: { code: "UNAUTHORIZED", message: "Launch ticket is invalid or expired" },
-        });
-        return;
-      }
-      const next = sanitizeRedirectPath(url.searchParams.get("next"));
-      response.writeHead(302, {
-        location: next,
-        "set-cookie": auth.buildSessionCookieHeader(),
-        "cache-control": "no-store",
-      });
-      response.end();
-      return;
-    }
-
-    // Auth status check for frontend unlock screen
-    if (method === "GET" && pathname === "/api/auth/status") {
-      sendJson(response, 200, {
-        ok: true,
-        data: {
-          authenticated: auth.isAuthenticatedRequest(request),
-          version: appVersion,
-          host,
-          port: boundPort,
-        },
-      });
-      return;
-    }
-
-    // Local manual unlock using local secret (from `fafa service status` or daemon.secret)
-    if (method === "POST" && pathname === "/api/auth/unlock") {
-      if (!isValidWriteSecurityHeaders(request, boundPort)) {
-        sendJson(response, 403, {
-          ok: false,
-          error: { code: "FORBIDDEN_ORIGIN", message: "Cross-origin or missing CSRF header rejected" },
-        });
-        return;
-      }
-      const body = await readJsonBody(request);
-      const token = typeof body.token === "string" ? body.token : "";
-      if (!auth.verifyLocalSecret(token)) {
-        sendJson(response, 401, {
-          ok: false,
-          error: { code: "UNAUTHORIZED", message: "Invalid local unlock token" },
-        });
-        return;
-      }
-      sendJson(
-        response,
-        200,
-        { ok: true, data: { authenticated: true } },
-        { "set-cookie": auth.buildSessionCookieHeader() },
-      );
-      return;
-    }
-
-    // All other /api/* endpoints require authentication + CSRF checks for write methods
+    // All /api/* endpoints enforce same-origin/Sec-Fetch-Site and CSRF headers on write methods
     if (pathname.startsWith("/api/")) {
-      if (isWriteMethod(method) && !isValidWriteSecurityHeaders(request, boundPort)) {
+      if (isWriteMethod(method)) {
+        if (!isValidWriteSecurityHeaders(request, boundPort)) {
+          sendJson(response, 403, {
+            ok: false,
+            error: { code: "FORBIDDEN_ORIGIN", message: "Cross-origin or missing CSRF header rejected" },
+          });
+          return;
+        }
+      } else if (!isValidSameSiteHeaders(request, boundPort)) {
         sendJson(response, 403, {
           ok: false,
-          error: { code: "FORBIDDEN_ORIGIN", message: "Cross-origin or missing CSRF header rejected" },
+          error: { code: "FORBIDDEN_ORIGIN", message: "Cross-origin API request rejected" },
         });
-        return;
-      }
-      if (!auth.isAuthenticatedRequest(request)) {
-        sendJson(response, 401, {
-          ok: false,
-          error: {
-            code: "UNAUTHORIZED",
-            message: "Authentication required. Launch via `fafa ui` or unlock with the local token.",
-          },
-        });
-        return;
-      }
-
-      // Issue a fresh launch ticket (for already-authenticated CLI / local calls)
-      if (method === "POST" && pathname === "/api/auth/ticket") {
-        sendJson(response, 200, { ok: true, data: { ticket: auth.issueTicket() } });
         return;
       }
 
@@ -874,11 +788,9 @@ export async function startWebWorkbenchServer(
     port: boundPort,
     url,
     home,
-    issueTicket: () => auth.issueTicket(),
     issueLaunchUrl: (libraryId?: string) => {
-      const ticket = auth.issueTicket();
       const next = libraryId ? `/libraries/${encodeURIComponent(libraryId)}` : "/";
-      return `${url}/auth/exchange?ticket=${encodeURIComponent(ticket)}&next=${encodeURIComponent(next)}`;
+      return `${url}${next}`;
     },
     close: async () => {
       for (const sse of activeSseResponses) {

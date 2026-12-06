@@ -24,14 +24,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { ApiError, api, subscribeLibraryEvents } from "@/api";
+import { api, subscribeLibraryEvents } from "@/api";
 import { AccountsModal } from "@/components/AccountsModal";
 import { ArticleSidebar } from "@/components/ArticleSidebar";
 import { InspectorDrawer, type InspectorTab } from "@/components/InspectorDrawer";
 import { LibraryModal } from "@/components/LibraryModal";
 import { OperationsModal } from "@/components/OperationsModal";
 import { PreviewStage } from "@/components/PreviewStage";
-import { UnlockScreen } from "@/components/UnlockScreen";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { createWebTranslator, loadSavedLocale, saveLocale } from "@/i18n";
@@ -208,34 +207,11 @@ export function App() {
     [handleSidebarResizeReset],
   );
 
-  // 1. Auth status query
-  const authQuery = useQuery({
-    queryKey: ["auth", "status"],
-    queryFn: () => api.authStatus(),
-    retry: false,
-  });
-
-  const isAuthenticated = authQuery.data?.authenticated === true;
-
-  // 2. Bootstrap query
+  // 1. Bootstrap query
   const bootstrapQuery = useQuery({
     queryKey: ["bootstrap", locale],
     queryFn: () => api.bootstrap(locale),
-    enabled: isAuthenticated,
-    retry: (count, err) => {
-      if (err instanceof ApiError && err.status === 401) return false;
-      return count < 1;
-    },
   });
-
-  useEffect(() => {
-    if (bootstrapQuery.error instanceof ApiError && bootstrapQuery.error.status === 401) {
-      queryClient.setQueryData(["auth", "status"], (prev: Record<string, unknown> | undefined) => ({
-        ...prev,
-        authenticated: false,
-      }));
-    }
-  }, [bootstrapQuery.error, queryClient]);
 
   const bootstrap = bootstrapQuery.data ?? null;
 
@@ -278,11 +254,11 @@ export function App() {
     activeLibraryId && activeLibraryMeta?.exists && activeLibraryMeta?.hasConfig,
   );
 
-  // 3. Active library snapshot query
+  // 2. Active library snapshot query
   const snapshotQuery = useQuery({
     queryKey: ["library", activeLibraryId, "snapshot"],
     queryFn: () => api.getLibraryArticles(activeLibraryId as string),
-    enabled: isAuthenticated && isLibraryUsable,
+    enabled: isLibraryUsable,
   });
 
   const snapshot = snapshotQuery.data ?? null;
@@ -314,11 +290,11 @@ export function App() {
     }
   }, [activeLibraryId, snapshot, selectedArticlePath, routeArticlePath, routeTab, navigate]);
 
-  // 4. Preview query (keepPreviousData prevents flicker on SSE live reload)
+  // 3. Preview query (keepPreviousData prevents flicker on SSE live reload)
   const previewQuery = useQuery({
     queryKey: ["library", activeLibraryId, "preview", selectedArticlePath, locale],
     queryFn: () => api.getPreview(activeLibraryId as string, selectedArticlePath as string, locale, false),
-    enabled: isAuthenticated && isLibraryUsable && Boolean(selectedArticlePath),
+    enabled: isLibraryUsable && Boolean(selectedArticlePath),
     placeholderData: keepPreviousData,
   });
 
@@ -329,9 +305,9 @@ export function App() {
         ? (previewQuery.data ?? null)
         : null;
 
-  // 5. Subscribe to library SSE file watcher
+  // 4. Subscribe to library SSE file watcher
   useEffect(() => {
-    if (!isAuthenticated || !isLibraryUsable || !activeLibraryId) {
+    if (!isLibraryUsable || !activeLibraryId) {
       return;
     }
 
@@ -389,7 +365,7 @@ export function App() {
     return () => {
       unsubscribe();
     };
-  }, [activeLibraryId, isAuthenticated, isLibraryUsable, navigate, queryClient]);
+  }, [activeLibraryId, isLibraryUsable, navigate, queryClient]);
 
   function handleSelectLibrary(libraryId: string) {
     if (libraryId === activeLibraryId) return;
@@ -497,27 +473,12 @@ export function App() {
   );
 
   // Boot loading state
-  if (authQuery.isPending) {
+  if (bootstrapQuery.isPending) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background text-foreground">
         <Loader2 className="size-5 animate-spin text-brand" aria-hidden="true" />
         <span className="text-xs text-muted-foreground">{t("common.loading")}</span>
       </div>
-    );
-  }
-
-  // Auth locked state
-  if (!isAuthenticated) {
-    return (
-      <UnlockScreen
-        t={t}
-        localeLabel={localeLabel}
-        onToggleLocale={toggleLocale}
-        onUnlocked={() => {
-          void queryClient.invalidateQueries({ queryKey: ["auth", "status"] });
-          void queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
-        }}
-      />
     );
   }
 

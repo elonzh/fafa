@@ -1,8 +1,6 @@
 import type { SupportedLocale } from "@fafa/i18n";
 import {
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Download,
   Palette,
   RotateCcw,
@@ -98,7 +96,6 @@ export function InspectorDrawer({
     accounts.defaultAccount ?? accounts.items[0]?.id ?? "",
   );
   const [draftPlan, setDraftPlan] = useState<DraftPlanData | null>(null);
-  const [defaultsOpen, setDefaultsOpen] = useState(false);
 
   useEffect(() => {
     setCheckResult(null);
@@ -463,76 +460,60 @@ export function InspectorDrawer({
               </section>
             ) : null}
 
-            {/* Library defaults disclosure */}
-            <section className="p-4">
-              <button
-                type="button"
-                aria-expanded={defaultsOpen}
-                onClick={() => setDefaultsOpen((prev) => !prev)}
-                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[13px] font-semibold text-foreground transition-colors hover:text-brand-foreground focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                  <span>{t("library.defaults")}</span>
-                </span>
-                {defaultsOpen ? (
-                  <ChevronDown className="size-3.5 text-muted-foreground" />
-                ) : (
-                  <ChevronRight className="size-3.5 text-muted-foreground" />
-                )}
-              </button>
+            {/* Library defaults (always visible) */}
+            <section className="space-y-3.5 p-4">
+              <h2 className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
+                <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                <span>{t("library.defaults")}</span>
+              </h2>
 
-              {defaultsOpen ? (
-                <div className="mt-4 space-y-3.5 animate-panel-reveal">
-                  <Field label={t("library.defaultTheme")} htmlFor="default-theme-select">
-                    <Select
-                      id="default-theme-select"
-                      value={snapshot.project.theme}
-                      disabled={busy}
-                      onChange={(e) => void handleProjectDefault({ theme: e.target.value })}
-                      className="h-8 text-xs"
-                    >
-                      {presets.themes.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
+              <Field label={t("library.defaultTheme")} htmlFor="default-theme-select">
+                <Select
+                  id="default-theme-select"
+                  value={snapshot.project.theme}
+                  disabled={busy}
+                  onChange={(e) => void handleProjectDefault({ theme: e.target.value })}
+                  className="h-8 text-xs"
+                >
+                  {presets.themes.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
 
-                  <Field label={t("library.defaultCodeTheme")} htmlFor="default-code-theme-select">
-                    <Select
-                      id="default-code-theme-select"
-                      value={snapshot.project.codeTheme}
-                      disabled={busy}
-                      onChange={(e) => void handleProjectDefault({ codeTheme: e.target.value })}
-                      className="h-8 text-xs"
-                    >
-                      {presets.codeThemes.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
+              <Field label={t("library.defaultCodeTheme")} htmlFor="default-code-theme-select">
+                <Select
+                  id="default-code-theme-select"
+                  value={snapshot.project.codeTheme}
+                  disabled={busy}
+                  onChange={(e) => void handleProjectDefault({ codeTheme: e.target.value })}
+                  className="h-8 text-xs"
+                >
+                  {presets.codeThemes.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
 
-                  <Field label={t("library.defaultImageCaption")} htmlFor="default-caption-select">
-                    <Select
-                      id="default-caption-select"
-                      value={snapshot.project.imageCaption}
-                      disabled={busy}
-                      onChange={(e) => void handleProjectDefault({ imageCaption: e.target.value })}
-                      className="h-8 text-xs"
-                    >
-                      {presets.imageCaptions.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                </div>
-              ) : null}
+              <Field label={t("library.defaultImageCaption")} htmlFor="default-caption-select">
+                <Select
+                  id="default-caption-select"
+                  value={snapshot.project.imageCaption}
+                  disabled={busy}
+                  onChange={(e) => void handleProjectDefault({ imageCaption: e.target.value })}
+                  className="h-8 text-xs"
+                >
+                  {presets.imageCaptions.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             </section>
           </>
         ) : preview ? (

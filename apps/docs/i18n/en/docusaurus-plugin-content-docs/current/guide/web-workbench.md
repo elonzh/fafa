@@ -59,7 +59,7 @@ The **Export Document** section reuses the shared application build, inherits th
 
 - Manage WeChat accounts in `<FAFA_HOME>/config.json` from the **Accounts** modal; read APIs never return plaintext `appSecret`.
 - Delivery is strictly two-step: **Preflight Draft** (side-effect free, showing action, upload/reuse counts, and build hash) → **Confirm Push to Drafts**. FaFa never publishes directly.
-- The local server binds strictly to `127.0.0.1`, enforces `Host` and same-origin/CSRF checks on write requests, and uses a single-use launch ticket from `fafa ui` to set a persistent `HttpOnly; SameSite=Strict` session cookie so bookmarks and PWA icons open directly afterwards.
+- The local server binds strictly to `127.0.0.1`, emits no cross-origin CORS headers, and enforces `Host`, `Origin`/`Sec-Fetch-Site`, and custom CSRF header checks on writes; any local browser or PWA bookmark can open `http://127.0.0.1:47890` directly without unlock friction.
 
 ## Standalone PWA & Orca Workflow
 

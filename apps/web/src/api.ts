@@ -65,19 +65,6 @@ async function requestJson<T>(path: string, options: { method?: string; body?: u
 }
 
 export const api = {
-  authStatus() {
-    return requestJson<{ authenticated: boolean; version: string; host: string; port: number }>(
-      "/api/auth/status",
-    );
-  },
-
-  unlock(token: string) {
-    return requestJson<{ authenticated: boolean }>("/api/auth/unlock", {
-      method: "POST",
-      body: { token },
-    });
-  },
-
   bootstrap(locale: SupportedLocale) {
     return requestJson<BootstrapData>(`/api/bootstrap?locale=${encodeURIComponent(locale)}`);
   },

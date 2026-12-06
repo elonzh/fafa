@@ -35,7 +35,7 @@ function captureIo() {
 }
 
 describe("CLI workbench and service commands", () => {
-  it("reuses a running local daemon on `fafa ui [dir]` and opens an authorized library URL", async () => {
+  it("reuses a running local daemon on `fafa ui [dir]` and opens a reusable library URL", async () => {
     const home = await realpath(await mkdtemp(join(tmpdir(), "fafa-cli-ui-home-")));
     const projectRoot = await realpath(await mkdtemp(join(tmpdir(), "fafa-cli-ui-proj-")));
     await createProject(projectRoot);
@@ -69,15 +69,13 @@ describe("CLI workbench and service commands", () => {
     expect(parsed.data.url).toBe(server.url);
     expect(parsed.data.port).toBe(server.port);
     expect(parsed.data.libraryId).toBeTruthy();
-    expect(parsed.data.launchUrl).toContain("/auth/exchange?ticket=");
+    expect(parsed.data.launchUrl).toBe(
+      `${server.url}/libraries/${encodeURIComponent(parsed.data.libraryId)}`,
+    );
     expect(openedUrls).toEqual([parsed.data.launchUrl]);
 
-    // Verify the issued ticket actually authenticates!
-    const exchangeRes = await fetch(parsed.data.launchUrl, { redirect: "manual" });
-    expect(exchangeRes.status).toBe(302);
-    expect(exchangeRes.headers.get("location")).toBe(
-      `/libraries/${encodeURIComponent(parsed.data.libraryId)}`,
-    );
+    const pageRes = await fetch(parsed.data.launchUrl);
+    expect(pageRes.status).toBe(200);
   });
 
   it("reports service status in JSON and rejects invalid --port values", async () => {

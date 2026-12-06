@@ -59,7 +59,7 @@ fafa ui --foreground
 
 - 顶栏「公众号账号」管理 `<FAFA_HOME>/config.json` 中的公众号凭据，所有读取接口均不回传 `appSecret` 明文。
 - 投递严格分两步：**预检草稿**（无副作用，返回新建/更新动作、素材上传与复用数量、构建哈希）→ **明确确认写入草稿箱**。FaFa 绝不执行正式发布。
-- Web 服务严格仅绑定 `127.0.0.1`，校验 `Host` 与写请求同源/CSRF 头；首次通过 `fafa ui` 一次性票据授权后种下 `HttpOnly; SameSite=Strict` 持久化 Cookie，后续直接点浏览器书签或 PWA 图标即可进入。
+- Web 服务严格仅绑定 `127.0.0.1`，不输出跨站 CORS 头，并对 API 强制校验 `Host`、`Origin`/`Sec-Fetch-Site` 及写请求自定义防 CSRF 头；本机任意浏览器或 PWA 书签均可直接访问 `http://127.0.0.1:47890`，无需额外解锁授权。
 
 ## 安装为桌面窗口（PWA）与 Orca 协作
 

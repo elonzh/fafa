@@ -14,7 +14,7 @@ Binding sibling visual world of `lgtmnet`: monochrome cool-paper Light (`#fafafa
 
 ### STORY
 
-1. Writer opens `http://127.0.0.1:47890` (or unlocks once via `fafa ui`), picks an isolated local content library, and filters/selects a Markdown article in the left rail.
+1. Writer opens `http://127.0.0.1:47890` directly in any local browser (or runs `fafa ui [dir]`), picks an isolated local content library, and filters/selects a Markdown article in the left rail.
 2. Center proofing stage renders the exact WeChat layout (`760px` desktop or `390px` mobile) on a calm Day or Night outer diagnostic mat while holding the article sheet strictly `#ffffff` with unaltered theme colors and media; saving in Obsidian/VS Code/Orca refreshes the proof live without losing scroll position.
 3. Right inspector splits Style (front-matter overrides + collapsible library defaults) and Deliver (offline check, two-step preflighted WeChat Draft Box push, and HTML/PDF/PNG export with missing-browser install recovery).
 

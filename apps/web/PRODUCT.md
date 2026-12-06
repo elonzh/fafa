@@ -22,7 +22,7 @@ Unlike browser-only WeChat Markdown editors that trap content in cloud storage o
 
 - Bundled as a self-contained static SPA (`apps/web/dist`) embedded inside `@elonzh/fafa` (`web/`) and served exclusively on `127.0.0.1` (default port `47890`) by `packages/web-server`.
 - Must work 100% offline with zero external CDN requests (self-hosted fonts, bundled SVG icons, local assets).
-- Protected by local daemon secret (`0600`) + `HttpOnly; SameSite=Strict` session cookie + `Host`/`Origin`/`Sec-Fetch-Site` checks; new browsers unlock via `fafa ui` one-click ticket or token paste.
+- Protected by strict `127.0.0.1` loopback binding, zero cross-origin CORS headers, `Host` allowlist, `Origin`/`Sec-Fetch-Site` same-site checks, and custom CSRF headers on write requests; any local browser can open `http://127.0.0.1:47890` directly without unlock friction.
 - Bilingual `zh-CN` (default) and `en` interface powered by `@fafa/i18n`, without ever writing UI language or transient preview display state into front matter or `fafa.config.yaml`.
 - Multi-library registry lives in `<FaFaHome>/libraries.json`; per-library runtime data stays in `.fafa/` (gitignored).
 
