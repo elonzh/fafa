@@ -1,9 +1,10 @@
-import { mkdtemp, realpath } from "node:fs/promises";
+import { mkdtemp, readFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProject } from "@fafa/config";
 import { type RunningWebWorkbenchServer, startWebWorkbenchServer } from "@fafa/web-server";
 import { afterEach, describe, expect, it } from "vitest";
+import { resolveWebDistDir } from "../commands/workbench";
 import { runCli } from "../index";
 
 const runningServers: RunningWebWorkbenchServer[] = [];
@@ -102,5 +103,14 @@ describe("CLI workbench and service commands", () => {
     );
     expect(badCode).toBe(2);
     expect(badPortCap.readStdout()).toContain("CONFIG_INVALID");
+  });
+
+  it("resolves built apps/web/dist assets instead of raw Vite source index.html", async () => {
+    const resolved = await resolveWebDistDir();
+    expect(resolved).toBeTruthy();
+    expect(resolved?.replaceAll("\\", "/")).toMatch(/\/apps\/web\/dist$/);
+    const html = await readFile(join(resolved!, "index.html"), "utf8");
+    expect(html).not.toContain("/src/main.tsx");
+    expect(html).toContain("/assets/");
   });
 });

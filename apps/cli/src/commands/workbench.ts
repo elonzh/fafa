@@ -36,6 +36,10 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
+async function isBuiltWebDistDir(candidate: string): Promise<boolean> {
+  return (await fileExists(join(candidate, "index.html"))) && (await fileExists(join(candidate, "assets")));
+}
+
 export async function resolveWebDistDir(explicit?: string): Promise<string | undefined> {
   if (explicit) {
     const resolved = resolve(explicit);
@@ -44,12 +48,11 @@ export async function resolveWebDistDir(explicit?: string): Promise<string | und
   const moduleDir = dirname(fileURLToPath(import.meta.url));
   const candidates = [
     resolve(moduleDir, "../web"),
-    resolve(moduleDir, "../../web"),
     resolve(moduleDir, "../../web/dist"),
     resolve(moduleDir, "../../../web/dist"),
   ];
   for (const candidate of candidates) {
-    if (await fileExists(join(candidate, "index.html"))) {
+    if (await isBuiltWebDistDir(candidate)) {
       return candidate;
     }
   }
