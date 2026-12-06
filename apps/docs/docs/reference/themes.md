@@ -16,9 +16,11 @@ fafa --project . theme set --file themes/brand.css
 
 ### 创建与视觉验证
 
-源码开发时可安装 `creating-fafa-themes` Codex Skill：
+安装 `creating-fafa-themes` Agent Skill（生产用户用 `npx skills`，源码开发用 `task` 符号链接）：
 
 ```sh
+npx skills add elonzh/fafa --skill creating-fafa-themes --global
+# 或在克隆源码仓库后执行：
 task dev:install:skill
 ```
 

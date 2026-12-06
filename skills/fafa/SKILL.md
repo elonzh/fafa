@@ -82,7 +82,7 @@ fafa --json --project <root> draft push <article> --account <account-id> --dry-r
 
 ## 源文件约定
 
-- `contentDirs` 可配置多个项目内内容目录，每个目录递归发现 Markdown；字段缺失时默认使用 `fafa.config.yaml` 所在目录。根目录 `.gitignore` 只过滤自动发现、桌面内容树和本地变化刷新，不阻止显式指定的文章或素材。
+- `contentDirs` 可配置多个项目内内容目录，每个目录递归发现 Markdown；字段缺失时默认使用 `fafa.config.yaml` 所在目录。根目录 `.gitignore` 只过滤自动发现、本地 Web 工作台内容树和本地变化刷新，不阻止显式指定的文章或素材。
 - 每篇源文稿都是普通笔记 `<name>.md`；在 front matter 声明非空 `title` 后才是可投递文章，不要创建同名 sidecar 或其它文章结构。
 - 把标题、作者、摘要、封面、评论设置、原文链接和单篇主题写入该 Markdown 的 front matter。文章元信息必须与账号无关，不得写入 `account`、`accountId` 或 `accounts`。
 - 账号只在 `draft push --account <account-id>` 时选择；同一篇文章投递到不同账号时必须复用同一份正文和文章元信息。

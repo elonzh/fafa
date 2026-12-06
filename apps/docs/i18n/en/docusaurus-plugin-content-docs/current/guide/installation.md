@@ -32,7 +32,7 @@ task dev:install:cli
 fafa --version
 ```
 
-`task dev:install:cli` builds the CLI and links `apps/cli/dist/bin.js` to `~/.local/bin/fafa`. Add `~/.local/bin` to `PATH`; remove the link with `task dev:uninstall:cli`. You can also use `pnpm fafa` inside the repository without installing the link.
+`task dev:install:cli` builds the CLI and the bundled Web Workbench static assets, then links `apps/cli/dist/bin.js` to `~/.local/bin/fafa`. Add `~/.local/bin` to `PATH`; remove the link with `task dev:uninstall:cli`. You can also use `pnpm fafa` inside the repository without installing the link.
 
 ## Agent Skills
 

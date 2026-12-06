@@ -14,3 +14,5 @@ FaFa supports whole-note, heading, block and image embeds:
 Embedded notes and images participate in the build hash, so a dependency change invalidates an older preflight. Ordinary internal links degrade to readable text instead of leaking `obsidian://` or vault-relative URLs.
 
 Articles need `title` front matter; ordinary notes without it are not discovered as articles. `.gitignore` can hide templates or private folders, while explicit project-local selection remains possible. Paths may never escape the project.
+
+The bundled `examples/obsidian-vault` covers ordinary notes, shared blocks, and image embeds for offline testing.

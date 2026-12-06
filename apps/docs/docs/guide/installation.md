@@ -32,7 +32,7 @@ task dev:install:cli
 fafa --version
 ```
 
-`task dev:install:cli` 构建 CLI 并把 `apps/cli/dist/bin.js` 链接到 `~/.local/bin/fafa`。确保 `~/.local/bin` 已加入 `PATH`；卸载使用 `task dev:uninstall:cli`。不安装链接时，也可以在仓库中使用 `pnpm fafa`。
+`task dev:install:cli` 会构建 CLI 与内置 Web 工作台静态产物，并把 `apps/cli/dist/bin.js` 链接到 `~/.local/bin/fafa`。确保 `~/.local/bin` 已加入 `PATH`；卸载使用 `task dev:uninstall:cli`。不安装链接时，也可以在仓库中使用 `pnpm fafa`。
 
 ## Agent Skills
 

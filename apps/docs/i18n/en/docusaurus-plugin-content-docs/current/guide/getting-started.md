@@ -27,7 +27,7 @@ fafa --project . check article.md
 fafa --project . render article.md
 ```
 
-`check` is fully offline. `render` writes a self-contained preview to `.fafa/previews/` by default. Shiki, Mermaid, LaTeX, image captions and CSS themes run in the shared build layer, so every interface produces the same content.
+`check` is fully offline. `render` writes a self-contained preview to `.fafa/previews/` by default. You can also run `fafa ui .` to open the local persistent Web Workbench for live preview that hot-reloads whenever you save in an external editor. Shiki, Mermaid, LaTeX, image captions and CSS themes run in the shared build layer, so the CLI and local Web Workbench produce the exact same output.
 
 ## Send a draft
 
@@ -39,3 +39,5 @@ fafa --project . draft push article.md --account main --dry-run
 ```
 
 Review the article, account, upload count and action. Removing `--dry-run` still requires explicit confirmation. `draft push` creates or updates a draft; FaFa has no command for final WeChat publication.
+
+Next, read [Local Persistent Web Workbench](./web-workbench), [Content directories](./content-library), [Markdown and rich content](./markdown), or [Project configuration](../reference/configuration).

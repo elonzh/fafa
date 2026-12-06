@@ -4,7 +4,7 @@
 
 - 内置主题的权威 CSS 位于 `packages/renderer-wechat/themes/<id>.css`；`base.css` 提供共同结构与安全默认值。
 - 项目主题必须位于项目目录内，通过 `defaults.theme` 或文章 `theme` front matter 引用。
-- CLI、本地 Web 工作台和 Codex Skill 必须复用共享渲染层，不得分别拼接样式、图注、代码高亮、Mermaid 或 LaTeX HTML。
+- CLI、本地 Web 工作台和 Agent Skills 必须复用共享渲染层，不得分别拼接样式、图注、代码高亮、Mermaid 或 LaTeX HTML。
 - Markdown、front matter 和本地素材是内容权威来源。不得为了修复主题而添加空段落、原始 HTML、临时 class 或改写正文结构。
 
 ## 稳定选择器

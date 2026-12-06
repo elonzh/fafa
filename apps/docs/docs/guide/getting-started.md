@@ -40,4 +40,4 @@ fafa --project . draft push article.md --account main --dry-run
 
 确认预检中的文章、账号、上传数量和动作后，移除 `--dry-run`。真实 `draft push` 仍会要求明确确认；FaFa 只创建或更新草稿，不提供公众号正式发布命令。
 
-下一步可阅读[内容目录](./content-library)、[Markdown 能力](./markdown)或[项目配置](../reference/configuration)。
+下一步可阅读[本地常驻 Web 工作台](./web-workbench)、[内容目录](./content-library)、[Markdown 能力](./markdown)或[项目配置](../reference/configuration)。
