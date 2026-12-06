@@ -15,7 +15,15 @@ import {
   Smartphone,
   Sun,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ApiError, api, subscribeLibraryEvents } from "@/api";
 import { AccountsModal } from "@/components/AccountsModal";
 import { ArticleSidebar } from "@/components/ArticleSidebar";
@@ -27,6 +35,12 @@ import { UnlockScreen } from "@/components/UnlockScreen";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { createWebTranslator, loadSavedLocale, saveLocale } from "@/i18n";
+import {
+  SIDEBAR_DEFAULT_WIDTH,
+  clampSidebarWidth,
+  loadSavedSidebarWidth,
+  saveSidebarWidth,
+} from "@/lib/sidebar-width";
 import { cn } from "@/lib/utils";
 import type { BootstrapData, ExportAppearance, LibrarySnapshot, PreviewData, PreviewDevice } from "@/types";
 
@@ -71,6 +85,10 @@ export function App() {
   const [syncStatus, setSyncStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
   const [lastSyncedTime, setLastSyncedTime] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
+    loadSavedSidebarWidth(typeof window !== "undefined" ? window.innerWidth : undefined),
+  );
+  const [resizingSidebar, setResizingSidebar] = useState(false);
   const [desktopInspectorOpen, setDesktopInspectorOpen] = useState(true);
   const [drawerInspectorOpen, setDrawerInspectorOpen] = useState(false);
   const [copiedFlash, setCopiedFlash] = useState(false);
@@ -84,6 +102,9 @@ export function App() {
   localeRef.current = locale;
   const selectedArticleRef = useRef<string | null>(routeArticlePath);
   selectedArticleRef.current = routeArticlePath;
+  const sidebarWidthRef = useRef(sidebarWidth);
+  sidebarWidthRef.current = sidebarWidth;
+  const resizeDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   const showToast = useCallback((tone: "success" | "danger" | "neutral", text: string) => {
     setToast({ tone, text });
@@ -110,6 +131,82 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileNavOpen, drawerInspectorOpen]);
+
+  useEffect(() => {
+    const onResize = () => {
+      setSidebarWidth((prev) => clampSidebarWidth(prev, window.innerWidth));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    if (!resizingSidebar) return;
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+    };
+  }, [resizingSidebar]);
+
+  const handleSidebarResizeStart = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    resizeDragRef.current = {
+      startX: event.clientX,
+      startWidth: sidebarWidthRef.current,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setResizingSidebar(true);
+  }, []);
+
+  const handleSidebarResizeMove = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!resizeDragRef.current) return;
+    const nextWidth = clampSidebarWidth(
+      resizeDragRef.current.startWidth + (event.clientX - resizeDragRef.current.startX),
+      window.innerWidth,
+    );
+    setSidebarWidth(nextWidth);
+  }, []);
+
+  const handleSidebarResizeEnd = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!resizeDragRef.current) return;
+    resizeDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setResizingSidebar(false);
+    saveSidebarWidth(sidebarWidthRef.current);
+  }, []);
+
+  const handleSidebarResizeReset = useCallback(() => {
+    setSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
+    saveSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
+  }, []);
+
+  const handleSidebarResizeKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+      const step = event.shiftKey ? 40 : 16;
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        const next = clampSidebarWidth(sidebarWidthRef.current - step, window.innerWidth);
+        setSidebarWidth(next);
+        saveSidebarWidth(next);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        const next = clampSidebarWidth(sidebarWidthRef.current + step, window.innerWidth);
+        setSidebarWidth(next);
+        saveSidebarWidth(next);
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        handleSidebarResizeReset();
+      }
+    },
+    [handleSidebarResizeReset],
+  );
 
   // 1. Auth status query
   const authQuery = useQuery({
@@ -479,9 +576,34 @@ export function App() {
 
   return (
     <div className="flex min-h-dvh bg-background text-foreground lg:h-dvh lg:overflow-hidden">
-      {/* Desktop Left Navigation Rail */}
-      <aside className="hidden h-full w-[264px] shrink-0 border-r border-border lg:block">
+      {/* Desktop Left Navigation Rail (resizable) */}
+      <aside
+        style={{ width: `${sidebarWidth}px` }}
+        className="relative hidden h-full shrink-0 border-r border-border lg:block"
+      >
         {sidebarNode}
+        <button
+          type="button"
+          aria-label={t("nav.resizeSidebar")}
+          title={t("nav.resizeSidebarHint")}
+          onPointerDown={handleSidebarResizeStart}
+          onPointerMove={handleSidebarResizeMove}
+          onPointerUp={handleSidebarResizeEnd}
+          onPointerCancel={handleSidebarResizeEnd}
+          onDoubleClick={handleSidebarResizeReset}
+          onKeyDown={handleSidebarResizeKeyDown}
+          className="group absolute inset-y-0 -right-[4px] z-30 w-[9px] cursor-col-resize bg-transparent p-0 focus-visible:outline-none"
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 transition-colors duration-150",
+              resizingSidebar
+                ? "bg-brand"
+                : "bg-transparent group-hover:bg-brand/70 group-focus-visible:bg-brand",
+            )}
+          />
+        </button>
       </aside>
 
       {/* Mobile Navigation Drawer (<1024px) */}
@@ -505,7 +627,12 @@ export function App() {
       ) : null}
 
       {/* Center + Right Workspace */}
-      <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-hidden">
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-hidden",
+          resizingSidebar && "pointer-events-none",
+        )}
+      >
         {/* Top 48px Header */}
         <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/95 px-3 sm:px-4 lg:static">
           {/* Left: mobile menu, quiet breadcrumb, sync status, refresh */}
