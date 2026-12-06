@@ -105,6 +105,7 @@ export function validateAutomationDocuments({ ci, docs, release }) {
     errors,
     JSON.stringify(releaseJobs.cli ?? {}).includes("task cli:verify") &&
       record(publishNpmJob.permissions)["id-token"] === "write" &&
+      publishNpmText.includes("./cli-npm-package/elonzh-fafa-${VERSION}.tgz") &&
       publishNpmText.includes("npm publish") &&
       publishNpmText.includes("--provenance") &&
       publishNpmText.includes("--access public"),

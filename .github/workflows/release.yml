@@ -153,7 +153,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          tarball="cli-npm-package/elonzh-fafa-${VERSION}.tgz"
+          tarball="./cli-npm-package/elonzh-fafa-${VERSION}.tgz"
           if npm view "@elonzh/fafa@${VERSION}" version >/dev/null 2>&1; then
             echo "@elonzh/fafa@${VERSION} is already published on npm; skipping publish."
             exit 0
