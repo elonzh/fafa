@@ -232,7 +232,7 @@ export async function startWebWorkbenchServer(
     );
   }
   const requestedPort = options.port ?? DEFAULT_WEB_PORT;
-  const appVersion = options.appVersion ?? "0.2.0";
+  const appVersion = options.appVersion ?? "0.2.1";
   const dependencies = options.dependencies ?? {};
   const webDistDir = options.webDistDir ? resolve(options.webDistDir) : undefined;
 
