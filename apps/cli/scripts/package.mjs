@@ -46,9 +46,10 @@ npx ${CLI_NPM_PACKAGE_NAME} --version
 # 一键安装开机自启常驻服务（默认监听 http://127.0.0.1:47890）
 fafa service install
 
-# 打开本地 Web 工作台（默认直连 http://127.0.0.1:47890，可传项目目录自动登记并跳转）
+# 打开本地 Web 工作台（默认直连 http://127.0.0.1:47890，支持指定目录、--article 直达文章或 --print-url 输出链接）
 fafa ui
-fafa ui ./my-content
+fafa ui ./my-content --article content/hello.md
+fafa ui ./my-content --article content/hello.md --print-url
 \`\`\`
 
 ## 常用命令行 / Quick Start

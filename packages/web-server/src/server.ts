@@ -47,12 +47,35 @@ export interface WebWorkbenchServerOptions {
   dependencies?: WebServerDependencies;
 }
 
+export type WorkbenchInspectorTab = "style" | "deliver";
+
+export interface WorkbenchUrlTarget {
+  libraryId?: string;
+  articlePath?: string;
+  tab?: WorkbenchInspectorTab;
+}
+
+export function buildWorkbenchUrl(baseUrl: string, target: WorkbenchUrlTarget = {}): string {
+  const normalizedBase = baseUrl.replace(/\/+$/, "");
+  if (!target.libraryId) {
+    return `${normalizedBase}/`;
+  }
+  const url = new URL(`/libraries/${encodeURIComponent(target.libraryId)}`, `${normalizedBase}/`);
+  if (target.articlePath) {
+    url.searchParams.set("article", target.articlePath);
+  }
+  if (target.tab === "deliver") {
+    url.searchParams.set("tab", "deliver");
+  }
+  return url.toString();
+}
+
 export interface RunningWebWorkbenchServer {
   host: string;
   port: number;
   url: string;
   home: string;
-  issueLaunchUrl: (libraryId?: string) => string;
+  issueLaunchUrl: (target?: string | WorkbenchUrlTarget) => string;
   close: () => Promise<void>;
 }
 
@@ -788,9 +811,11 @@ export async function startWebWorkbenchServer(
     port: boundPort,
     url,
     home,
-    issueLaunchUrl: (libraryId?: string) => {
-      const next = libraryId ? `/libraries/${encodeURIComponent(libraryId)}` : "/";
-      return `${url}${next}`;
+    issueLaunchUrl: (target?: string | WorkbenchUrlTarget) => {
+      if (typeof target === "string") {
+        return buildWorkbenchUrl(url, { libraryId: target });
+      }
+      return buildWorkbenchUrl(url, target);
     },
     close: async () => {
       for (const sse of activeSseResponses) {

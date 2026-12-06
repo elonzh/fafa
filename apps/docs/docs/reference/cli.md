@@ -11,23 +11,23 @@
 
 常用命令：
 
-| 命令                                                                      | 作用                       |
-| ------------------------------------------------------------------------- | -------------------------- |
-| `fafa ui [directory] [--port <port>] [--foreground] [--init] [--no-open]` | 打开或启动本地 Web 工作台  |
-| `fafa service install\|uninstall\|status\|start\|stop\|restart\|logs`     | 管理开机自启后台常驻服务   |
-| `fafa init [directory]`                                                   | 初始化项目                 |
-| `fafa articles`                                                           | 列出递归发现的文章         |
-| `fafa check <article>`                                                    | 离线校验                   |
-| `fafa render <article> [--out <path>]`                                    | 生成离线预览               |
-| `fafa export <article> [options]`                                         | 导出 HTML、PDF 或 PNG      |
-| `fafa browser status [--browser-path <path>]`                             | 检查导出浏览器             |
-| `fafa browser install`                                                    | 显式安装受管理的导出浏览器 |
-| `fafa theme list\|set`                                                    | 查看或设置 CSS 主题        |
-| `fafa code-theme list\|set`                                               | 查看或设置 Shiki 主题      |
-| `fafa image-caption list\|set`                                            | 查看或设置 `imageCaption`  |
-| `fafa draft push <article> --account <id> [--dry-run]`                    | 预检或投递草稿             |
-| `fafa operations [--limit <number>]`                                      | 查看本地操作记录           |
-| `fafa account add\|list\|remove\|probe`                                   | 管理账号并无副作用探测接口 |
+| 命令                                                                                                                              | 作用                                    |
+| --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `fafa ui [directory] [--article <path>] [--tab style\|deliver] [--print-url] [--port <port>] [--foreground] [--init] [--no-open]` | 打开、启动或输出本地 Web 工作台直达链接 |
+| `fafa service install\|uninstall\|status\|start\|stop\|restart\|logs`                                                             | 管理开机自启后台常驻服务                |
+| `fafa init [directory]`                                                                                                           | 初始化项目                              |
+| `fafa articles`                                                                                                                   | 列出递归发现的文章                      |
+| `fafa check <article>`                                                                                                            | 离线校验                                |
+| `fafa render <article> [--out <path>]`                                                                                            | 生成离线预览                            |
+| `fafa export <article> [options]`                                                                                                 | 导出 HTML、PDF 或 PNG                   |
+| `fafa browser status [--browser-path <path>]`                                                                                     | 检查导出浏览器                          |
+| `fafa browser install`                                                                                                            | 显式安装受管理的导出浏览器              |
+| `fafa theme list\|set`                                                                                                            | 查看或设置 CSS 主题                     |
+| `fafa code-theme list\|set`                                                                                                       | 查看或设置 Shiki 主题                   |
+| `fafa image-caption list\|set`                                                                                                    | 查看或设置 `imageCaption`               |
+| `fafa draft push <article> --account <id> [--dry-run]`                                                                            | 预检或投递草稿                          |
+| `fafa operations [--limit <number>]`                                                                                              | 查看本地操作记录                        |
+| `fafa account add\|list\|remove\|probe`                                                                                           | 管理账号并无副作用探测接口              |
 
 从标准输入校验、渲染或导出时必须将文章参数设为 `-` 并提供 `--source-path`，让 Obsidian 嵌入和相对素材具有明确的现有笔记身份。`draft push --dry-run` 不调用远端写接口；真实投递需要明确确认并只写入草稿箱。
 

@@ -58,9 +58,10 @@ npx @elonzh/fafa --version
 # 一次安装开机自启后台服务（默认 http://127.0.0.1:47890）
 fafa service install
 
-# 打开本地 Web 工作台（可传项目目录自动登记并直达；未初始化可加 --init）
+# 打开本地 Web 工作台（可传项目目录或 --article 直达具体文章；加 --print-url 仅输出链接）
 fafa ui
-fafa ui ./my-content
+fafa ui ./my-content --article content/hello.md
+fafa ui ./my-content --article content/hello.md --print-url
 ```
 
 - **三栏工作台**：左侧可拖拽调宽的内容库切换与文章目录树（底部集成账号与操作记录入口）；居中校样台支持 `桌面 760px` / `手机 390px`、`日间` / `夜间` 外层诊断画布、实时同步状态与一键「复制正文」；右侧检查器按「排版 / 投递」分栏管理单篇样式覆盖、内容库默认配置、离线校验、两步草稿箱投递与 HTML/PDF/PNG 导出。
@@ -149,22 +150,22 @@ defaults:
 
 所有命令均支持全局参数 `--project <path>`、`--home <path>`、`--language <zh-CN|en>` 与 `--json`（stdout 输出稳定 JSON 协议，诊断写 stderr）。
 
-| 命令                                                                        | 作用                           | 远端/副作用           |
-| --------------------------------------------------------------------------- | ------------------------------ | --------------------- |
-| `fafa ui [directory] [--port <n>] [--foreground] [--init] [--no-open]`      | 启动或直达本机 Web 工作台      | 本机回环服务          |
-| `fafa service install\|uninstall\|status\|start\|stop\|restart\|logs`       | 管理开机自启后台常驻服务       | 用户级后台服务        |
-| `fafa init [directory]`                                                     | 初始化项目配置                 | 只写本地文件          |
-| `fafa articles`                                                             | 递归列出源文稿                 | 完全离线              |
-| `fafa check <article>`                                                      | 离线校验并构建                 | 完全离线              |
-| `fafa render <article> [--out <path>]`                                      | 输出离线 HTML 预览             | 完全离线              |
-| `fafa export <article> [--format html\|pdf\|png] [--appearance day\|night]` | 导出独立 HTML、PDF 或 PNG      | 完全离线              |
-| `fafa browser status\|install`                                              | 检查或显式安装受控导出浏览器   | `install` 下载运行时  |
-| `fafa theme list\|set`                                                      | 查看或设置 CSS 主题            | 写项目配置            |
-| `fafa code-theme list\|set`                                                 | 查看或设置 Shiki 代码主题      | 写项目配置            |
-| `fafa image-caption list\|set`                                              | 查看或设置图片图注策略         | 写项目配置            |
-| `fafa draft push <article> --account <id> [--dry-run]`                      | 预检或创建/原位更新草稿        | 非 dry-run 写微信草稿 |
-| `fafa operations [--limit <n>]`                                             | 查看本地操作记录               | 离线只读              |
-| `fafa account add\|list\|remove\|probe`                                     | 管理账号凭据与无副作用权限探测 | `probe` 调用微信      |
+| 命令                                                                                                                           | 作用                           | 远端/副作用           |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ | --------------------- |
+| `fafa ui [directory] [--article <path>] [--tab style\|deliver] [--print-url] [--port <n>] [--foreground] [--init] [--no-open]` | 启动或输出工作台直达链接       | 本机回环服务          |
+| `fafa service install\|uninstall\|status\|start\|stop\|restart\|logs`                                                          | 管理开机自启后台常驻服务       | 用户级后台服务        |
+| `fafa init [directory]`                                                                                                        | 初始化项目配置                 | 只写本地文件          |
+| `fafa articles`                                                                                                                | 递归列出源文稿                 | 完全离线              |
+| `fafa check <article>`                                                                                                         | 离线校验并构建                 | 完全离线              |
+| `fafa render <article> [--out <path>]`                                                                                         | 输出离线 HTML 预览             | 完全离线              |
+| `fafa export <article> [--format html\|pdf\|png] [--appearance day\|night]`                                                    | 导出独立 HTML、PDF 或 PNG      | 完全离线              |
+| `fafa browser status\|install`                                                                                                 | 检查或显式安装受控导出浏览器   | `install` 下载运行时  |
+| `fafa theme list\|set`                                                                                                         | 查看或设置 CSS 主题            | 写项目配置            |
+| `fafa code-theme list\|set`                                                                                                    | 查看或设置 Shiki 代码主题      | 写项目配置            |
+| `fafa image-caption list\|set`                                                                                                 | 查看或设置图片图注策略         | 写项目配置            |
+| `fafa draft push <article> --account <id> [--dry-run]`                                                                         | 预检或创建/原位更新草稿        | 非 dry-run 写微信草稿 |
+| `fafa operations [--limit <n>]`                                                                                                | 查看本地操作记录               | 离线只读              |
+| `fafa account add\|list\|remove\|probe`                                                                                        | 管理账号凭据与无副作用权限探测 | `probe` 调用微信      |
 
 从 stdin 校验、渲染或导出时，使用 `-` 作为文章路径并配合 `--source-path` 指定内容库中已有源文稿。稳定退出码：`0` 成功、`2` 用法/配置错误、`3` 内容校验/素材/构建过期、`4` 账号/凭据缺失、`5` 微信接口或投递失败、`1` 未分类内部错误。完整命令参数见 [CLI 参考](https://elonzh.github.io/fafa/reference/cli)。
 

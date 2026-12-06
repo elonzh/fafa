@@ -41,14 +41,19 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题、Shiki 代码主�
    ```
 
 7. 修复源文件诊断并重复运行 `check`，直至命令成功退出。把 stdout 中的 JSON 作为协议结果，把 stderr 作为面向人的诊断信息。
-8. 在用户要求预览时或投递草稿前生成本地 HTML 预览，或直接打开本地常驻 Web 工作台（支持保存后自动热刷新）：
+8. 在用户要求预览时或投递草稿前生成本地 HTML 预览，或获取本地常驻 Web 工作台的内容库/文章直达链接（支持保存后自动热刷新）：
 
    ```sh
    fafa --json --project <root> render <article>
-   fafa --json ui <root>
+   # 获取内容库或指定文章直达链接（--print-url 不阻塞前台，也不弹出系统浏览器）
+   fafa --json ui <root> --print-url
+   fafa --json ui <root> --article <article> --print-url
+   fafa --json ui <root> --article <article> --tab deliver --print-url
    ```
 
-   在 Orca 中写作时，可将 `fafa ui <root>` 返回的本地链接直接在 Orca 主区内嵌浏览器标签页中打开，实现外部编辑保存与实时微信排版同步。
+   读取返回 JSON 中的 `data.running` 与 `data.launchUrl`：
+   - 若 `data.running` 为 `false`：先确认本地常驻服务可用（`data.serviceInstalled` 为 `true` 时执行 `fafa --json service start`；未安装时可引导或按需执行 `fafa --json service install`，或后台启动 `fafa ui --foreground --no-open`），再重新运行 `--print-url` 确认 `data.running === true`。
+   - 若 `data.running` 为 `true`：优先使用宿主环境的内嵌浏览器打开 `data.launchUrl`（例如在 Orca 环境中执行 `orca tab create --url "<launchUrl>" --focus` 打开工作区内新浏览器标签页），使外部编辑保存与实时微信排版同步；若无宿主内嵌浏览器，直接将 `data.launchUrl` 提供给用户，或在终端省略 `--print-url` 用系统默认浏览器打开。
 
 9. 当用户要求导出 HTML、PDF 或 PNG 时，先确认第 6 步的 `check` 已通过，再使用共享构建结果导出：
 

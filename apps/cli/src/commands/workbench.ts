@@ -3,10 +3,19 @@ import { access } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { CONFIG_FILENAME, registerLibrary } from "@fafa/config";
+import {
+  CONFIG_FILENAME,
+  findProjectRoot,
+  loadProject,
+  registerLibrary,
+  resolveArticleSource,
+} from "@fafa/config";
 import { FaFaError } from "@fafa/domain";
 import {
+  DEFAULT_WEB_HOST,
   DEFAULT_WEB_PORT,
+  type WorkbenchInspectorTab,
+  buildWorkbenchUrl,
   getUserServiceStatus,
   installUserService,
   probeRunningDaemon,
@@ -81,24 +90,60 @@ function parsePortOption(raw: string | undefined, errorMessage: string): number 
   return parsed;
 }
 
-async function resolveOptionalLibraryId(
-  directory: string | undefined,
-  projectFlag: string | undefined,
-  initialize: boolean,
-  home: string,
-): Promise<string | undefined> {
-  const candidate = directory ?? projectFlag;
-  if (!candidate) return undefined;
-  const target = resolve(candidate);
-  const hasConfig = await fileExists(join(target, CONFIG_FILENAME));
-  if (!hasConfig && !initialize) {
+function parseTabOption(
+  raw: string | undefined,
+  formatError: (tab: string) => string,
+): WorkbenchInspectorTab | undefined {
+  if (raw === undefined) return undefined;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "style" || normalized === "deliver") {
+    return normalized;
+  }
+  throw new FaFaError("CONFIG_INVALID", formatError(raw));
+}
+
+async function resolveUiTarget(input: {
+  directory?: string | undefined;
+  projectFlag?: string | undefined;
+  article?: string | undefined;
+  initialize: boolean;
+  home: string;
+}): Promise<{ libraryId?: string; articlePath?: string }> {
+  const articleInput = input.article?.trim();
+  const explicitProject = input.directory ?? input.projectFlag;
+  let targetRoot: string | undefined;
+
+  if (explicitProject) {
+    targetRoot = resolve(explicitProject);
+  } else if (articleInput) {
+    const articleAbsolute = resolve(articleInput);
+    targetRoot = await findProjectRoot(dirname(articleAbsolute));
+  }
+
+  if (!targetRoot) {
+    return {};
+  }
+
+  const hasConfig = await fileExists(join(targetRoot, CONFIG_FILENAME));
+  if (!hasConfig && !input.initialize) {
     throw new FaFaError(
       "PROJECT_NOT_FOUND",
-      `No ${CONFIG_FILENAME} found in ${target}. Pass --init or initialize inside the Web Workbench.`,
+      `No ${CONFIG_FILENAME} found in ${targetRoot}. Pass --init or initialize inside the Web Workbench.`,
     );
   }
-  const registered = await registerLibrary({ root: target, initialize }, home);
-  return registered.library.id;
+
+  const registered = await registerLibrary({ root: targetRoot, initialize: input.initialize }, input.home);
+  let articlePath: string | undefined;
+  if (articleInput) {
+    const project = await loadProject(registered.library.root);
+    const source = await resolveArticleSource(project, articleInput);
+    articlePath = source.inputPath;
+  }
+
+  return {
+    libraryId: registered.library.id,
+    ...(articlePath ? { articlePath } : {}),
+  };
 }
 
 export function registerWorkbenchCommands(
@@ -114,30 +159,61 @@ export function registerWorkbenchCommands(
     .alias("serve")
     .description(t("ui.description"))
     .option("--port <number>", t("ui.port"))
+    .option("--article <path>", t("ui.article"))
+    .option("--tab <tab>", t("ui.tab"))
+    .option("--print-url", t("ui.printUrl"))
     .option("--no-open", t("ui.noOpen"))
     .option("--foreground", t("ui.foreground"))
     .option("--init", t("ui.init"))
     .action(
       async (
         directory: string | undefined,
-        options: { port?: string; open?: boolean; foreground?: boolean; init?: boolean },
+        options: {
+          port?: string;
+          article?: string;
+          tab?: string;
+          printUrl?: boolean;
+          open?: boolean;
+          foreground?: boolean;
+          init?: boolean;
+        },
       ) => {
         const currentT = context.translate();
         const home = context.home();
         const port = parsePortOption(options.port, currentT("ui.portError"));
-        const shouldOpen = options.open !== false;
-        const libraryId = await resolveOptionalLibraryId(
+        const tab = parseTabOption(options.tab, (value) => currentT("ui.tabError", { tab: value }));
+        const printUrl = Boolean(options.printUrl);
+        if (printUrl && options.foreground) {
+          throw new FaFaError("CONFIG_INVALID", currentT("ui.printUrlForegroundError"));
+        }
+
+        const target = await resolveUiTarget({
           directory,
-          context.globals().project,
-          Boolean(options.init),
+          projectFlag: context.globals().project,
+          article: options.article,
+          initialize: Boolean(options.init),
           home,
-        );
-        const libraryRoute = libraryId ? `/libraries/${encodeURIComponent(libraryId)}` : "/";
+        });
+        if (tab && !target.libraryId) {
+          throw new FaFaError("CONFIG_INVALID", currentT("ui.tabRequiresProject"));
+        }
+
+        const urlTarget = {
+          ...(target.libraryId ? { libraryId: target.libraryId } : {}),
+          ...(target.articlePath ? { articlePath: target.articlePath } : {}),
+          ...(tab ? { tab } : {}),
+        };
+        const targetFields = {
+          ...(target.libraryId ? { libraryId: target.libraryId } : {}),
+          ...(target.articlePath ? { articlePath: target.articlePath } : {}),
+          ...(tab ? { tab } : {}),
+        };
+        const shouldOpen = !printUrl && options.open !== false;
 
         if (!options.foreground) {
           const running = await probeRunningDaemon(home);
           if (running.running && running.url && running.state) {
-            const launchUrl = `${running.url}${libraryRoute}`;
+            const launchUrl = buildWorkbenchUrl(running.url, urlTarget);
             if (shouldOpen) {
               await openBrowser(launchUrl);
             }
@@ -147,14 +223,42 @@ export function registerWorkbenchCommands(
               "ui",
               {
                 mode: "reused",
+                running: true,
                 url: running.url,
                 launchUrl,
                 port: running.state.port,
                 pid: running.state.pid,
-                ...(libraryId ? { libraryId } : {}),
+                ...targetFields,
               },
-              currentT("ui.reused", { url: launchUrl }),
+              printUrl ? launchUrl : currentT("ui.reused", { url: launchUrl }),
             );
+            return;
+          }
+
+          if (printUrl) {
+            const serviceStatus = await getUserServiceStatus({ home, port });
+            const resolvedPort = options.port !== undefined ? port : serviceStatus.port;
+            const baseUrl =
+              options.port !== undefined ? `http://${DEFAULT_WEB_HOST}:${resolvedPort}` : serviceStatus.url;
+            const launchUrl = buildWorkbenchUrl(baseUrl, urlTarget);
+            success(
+              context.io,
+              context.json(),
+              "ui",
+              {
+                mode: "stopped",
+                running: false,
+                serviceInstalled: serviceStatus.installed,
+                url: baseUrl,
+                launchUrl,
+                port: resolvedPort,
+                ...targetFields,
+              },
+              launchUrl,
+            );
+            if (!context.json()) {
+              context.io.stderr(line(currentT("ui.stoppedNotice")));
+            }
             return;
           }
         }
@@ -168,18 +272,19 @@ export function registerWorkbenchCommands(
           writeDaemonState: true,
         });
 
-        const launchUrl = server.issueLaunchUrl(libraryId);
+        const launchUrl = server.issueLaunchUrl(urlTarget);
         success(
           context.io,
           context.json(),
           "ui",
           {
             mode: "foreground",
+            running: true,
             url: server.url,
             launchUrl,
             port: server.port,
             pid: process.pid,
-            ...(libraryId ? { libraryId } : {}),
+            ...targetFields,
           },
           currentT("ui.started", { url: server.url }),
         );

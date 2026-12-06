@@ -290,6 +290,9 @@ describe("documentation site", () => {
     expect(skill).toContain("--appearance night");
     expect(skill).toContain("day|night");
     expect(skill).toContain("fafa --json ui");
+    expect(skill).toContain("--article <article>");
+    expect(skill).toContain("--print-url");
+    expect(skill).toContain("orca tab create");
   });
 
   it("documents npm CLI production install, Agent Skills installation, and npm OIDC release", async () => {

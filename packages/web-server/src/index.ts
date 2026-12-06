@@ -33,6 +33,9 @@ export {
 export {
   type RunningWebWorkbenchServer,
   type WebWorkbenchServerOptions,
+  type WorkbenchInspectorTab,
+  type WorkbenchUrlTarget,
+  buildWorkbenchUrl,
   startWebWorkbenchServer,
 } from "./server.js";
 export {
