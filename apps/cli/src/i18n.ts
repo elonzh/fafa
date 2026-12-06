@@ -98,7 +98,7 @@ const englishMessages = {
   "ui.tab": "initial inspector tab: style or deliver",
   "ui.tabError": "Unsupported --tab value: {tab}. Use style or deliver.",
   "ui.tabRequiresProject": "--tab requires a project directory or --article",
-  "ui.printUrl": "print the target workbench URL and exit without opening a browser or blocking",
+  "ui.printUrl": "ensure the local workbench is running, print the direct URL, and exit immediately",
   "ui.printUrlForegroundError": "--print-url cannot be combined with --foreground",
   "ui.noOpen": "do not open a browser automatically",
   "ui.foreground": "run the web server in the foreground instead of reusing a running daemon",
@@ -106,8 +106,8 @@ const englishMessages = {
   "ui.reused": "Opened running FaFa Web Workbench: {url}",
   "ui.started": "FaFa Web Workbench listening on {url}",
   "ui.launchHint": "Open in browser: {url}",
-  "ui.stoppedNotice":
-    "FaFa Web Workbench daemon is not running yet. Run `fafa service start`, `fafa service install`, or `fafa ui --foreground` before opening this URL.",
+  "ui.startDaemonFailed":
+    "Unable to start the background FaFa Web Workbench server. Run `fafa ui --foreground` to inspect startup errors.",
   "service.description": "manage the background auto-start FaFa Web Workbench service",
   "service.install.description": "install and start the user-level background service",
   "service.install.success": "Installed FaFa background service ({url})",
@@ -223,7 +223,7 @@ const chineseMessages = {
   "ui.tab": "右侧检查器初始页签：style 或 deliver",
   "ui.tabError": "不支持的 --tab 值：{tab}，请使用 style 或 deliver",
   "ui.tabRequiresProject": "使用 --tab 时必须指定内容库目录或 --article",
-  "ui.printUrl": "仅输出目标工作台链接并立即退出，不自动打开浏览器也不阻塞前台",
+  "ui.printUrl": "自动确保本地工作台已在后台运行，仅输出可立即访问的直达链接并退出",
   "ui.printUrlForegroundError": "--print-url 不能与 --foreground 同时使用",
   "ui.noOpen": "启动后不自动打开浏览器",
   "ui.foreground": "在前台运行本地 Web 服务，不复用已运行的常驻服务",
@@ -231,8 +231,7 @@ const chineseMessages = {
   "ui.reused": "已复用运行中的发发 Web 工作台：{url}",
   "ui.started": "发发 Web 工作台已监听：{url}",
   "ui.launchHint": "工作台直达链接：{url}",
-  "ui.stoppedNotice":
-    "发发本地 Web 工作台常驻服务当前未运行；打开该链接前请先执行 `fafa service start`、`fafa service install` 或 `fafa ui --foreground`。",
+  "ui.startDaemonFailed": "无法在后台启动发发本地 Web 工作台，请运行 `fafa ui --foreground` 查看具体错误。",
   "service.description": "管理用户级开机自启的发发 Web 工作台常驻服务",
   "service.install.description": "安装并启动开机自启的本地常驻服务",
   "service.install.success": "已安装并启动发发后台常驻服务（{url}）",

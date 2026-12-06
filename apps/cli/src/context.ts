@@ -27,6 +27,10 @@ export interface CliCommandDependencies {
     options?: Parameters<typeof installExportBrowser>[1],
   ) => ReturnType<typeof installExportBrowser>;
   openBrowser?: (url: string) => Promise<void>;
+  startDetachedDaemon?: (options: {
+    home: string;
+    port: number;
+  }) => Promise<{ running: boolean; url?: string; port?: number; pid?: number }>;
   serviceRunner?: (
     command: string,
     args: string[],

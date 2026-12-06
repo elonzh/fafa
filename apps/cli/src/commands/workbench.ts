@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,13 +6,13 @@ import { promisify } from "node:util";
 import {
   CONFIG_FILENAME,
   findProjectRoot,
+  getFaFaHome,
   loadProject,
   registerLibrary,
   resolveArticleSource,
 } from "@fafa/config";
 import { FaFaError } from "@fafa/domain";
 import {
-  DEFAULT_WEB_HOST,
   DEFAULT_WEB_PORT,
   type WorkbenchInspectorTab,
   buildWorkbenchUrl,
@@ -63,6 +63,77 @@ export async function resolveWebDistDir(explicit?: string): Promise<string | und
     }
   }
   return undefined;
+}
+
+async function resolveCliEntryScript(): Promise<string | undefined> {
+  const argvEntry = process.argv[1];
+  if (argvEntry && /\.(?:[cm]?js|ts)$/i.test(argvEntry) && (await fileExists(argvEntry))) {
+    return resolve(argvEntry);
+  }
+  const moduleDir = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    resolve(moduleDir, "bin.js"),
+    resolve(moduleDir, "../../dist/bin.js"),
+    resolve(moduleDir, "../bin.ts"),
+  ];
+  for (const candidate of candidates) {
+    if (await fileExists(candidate)) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
+async function defaultStartDetachedDaemon(options: {
+  home: string;
+  port: number;
+}): Promise<{ running: boolean; url?: string; port?: number; pid?: number }> {
+  const entryScript = await resolveCliEntryScript();
+  if (!entryScript) {
+    return { running: false };
+  }
+  const runtimeArgs = entryScript.endsWith(".ts") ? [...process.execArgv] : [];
+  const child = spawn(
+    process.execPath,
+    [
+      ...runtimeArgs,
+      entryScript,
+      "ui",
+      "--foreground",
+      "--no-open",
+      "--port",
+      String(options.port),
+      "--home",
+      options.home,
+    ],
+    {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env: process.env,
+    },
+  );
+  let exited = false;
+  child.once("exit", () => {
+    exited = true;
+  });
+  child.unref();
+
+  const deadline = Date.now() + 8_000;
+  while (Date.now() < deadline) {
+    const probed = await probeRunningDaemon(options.home);
+    if (probed.running && probed.url && probed.state) {
+      return {
+        running: true,
+        url: probed.url,
+        port: probed.state.port,
+        pid: probed.state.pid,
+      };
+    }
+    if (exited) break;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+  }
+  return { running: false };
 }
 
 async function defaultOpenBrowser(url: string): Promise<void> {
@@ -236,29 +307,71 @@ export function registerWorkbenchCommands(
           }
 
           if (printUrl) {
-            const serviceStatus = await getUserServiceStatus({ home, port });
-            const resolvedPort = options.port !== undefined ? port : serviceStatus.port;
-            const baseUrl =
-              options.port !== undefined ? `http://${DEFAULT_WEB_HOST}:${resolvedPort}` : serviceStatus.url;
-            const launchUrl = buildWorkbenchUrl(baseUrl, urlTarget);
+            let started:
+              | { mode: "started-service" | "started-background"; url: string; port: number; pid: number }
+              | undefined;
+
+            const isDefaultHome = resolve(home) === resolve(getFaFaHome());
+            if (isDefaultHome && options.port === undefined && !dependencies.startDetachedDaemon) {
+              const serviceStatus = await getUserServiceStatus({ home });
+              if (serviceStatus.installed) {
+                try {
+                  const startedStatus = await startUserService({
+                    home,
+                    ...(dependencies.serviceRunner ? { runner: dependencies.serviceRunner } : {}),
+                  });
+                  if (startedStatus.running && startedStatus.pid !== null) {
+                    started = {
+                      mode: "started-service",
+                      url: startedStatus.url,
+                      port: startedStatus.port,
+                      pid: startedStatus.pid,
+                    };
+                  }
+                } catch {
+                  // Fall back to starting a detached background daemon below.
+                }
+              }
+            }
+
+            if (!started) {
+              const startDetached = dependencies.startDetachedDaemon ?? defaultStartDetachedDaemon;
+              const detached = await startDetached({ home, port });
+              if (
+                detached.running &&
+                detached.url &&
+                detached.port !== undefined &&
+                detached.pid !== undefined
+              ) {
+                started = {
+                  mode: "started-background",
+                  url: detached.url,
+                  port: detached.port,
+                  pid: detached.pid,
+                };
+              }
+            }
+
+            if (!started) {
+              throw new Error(currentT("ui.startDaemonFailed"));
+            }
+
+            const launchUrl = buildWorkbenchUrl(started.url, urlTarget);
             success(
               context.io,
               context.json(),
               "ui",
               {
-                mode: "stopped",
-                running: false,
-                serviceInstalled: serviceStatus.installed,
-                url: baseUrl,
+                mode: started.mode,
+                running: true,
+                url: started.url,
                 launchUrl,
-                port: resolvedPort,
+                port: started.port,
+                pid: started.pid,
                 ...targetFields,
               },
               launchUrl,
             );
-            if (!context.json()) {
-              context.io.stderr(line(currentT("ui.stoppedNotice")));
-            }
             return;
           }
         }

@@ -198,9 +198,9 @@ describe("CLI workbench and service commands", () => {
     );
   });
 
-  it("returns non-blocking stopped status for --print-url when no daemon is running", async () => {
-    const home = await realpath(await mkdtemp(join(tmpdir(), "fafa-cli-ui-stopped-home-")));
-    const projectRoot = await realpath(await mkdtemp(join(tmpdir(), "fafa-cli-ui-stopped-proj-")));
+  it("auto-starts a background daemon for --print-url and prints a live URL without blocking", async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), "fafa-cli-ui-auto-home-")));
+    const projectRoot = await realpath(await mkdtemp(join(tmpdir(), "fafa-cli-ui-auto-proj-")));
     await createProject(projectRoot);
     await createSampleArticle(projectRoot, "content/draft.md");
 
@@ -226,6 +226,21 @@ describe("CLI workbench and service commands", () => {
         openBrowser: async (url) => {
           openedUrls.push(url);
         },
+        startDetachedDaemon: async ({ home: targetHome, port }) => {
+          const started = await startWebWorkbenchServer({
+            home: targetHome,
+            port: 0,
+            writeDaemonState: true,
+          });
+          runningServers.push(started);
+          expect(port).toBe(48999);
+          return {
+            running: true,
+            url: started.url,
+            port: started.port,
+            pid: process.pid,
+          };
+        },
       },
     );
 
@@ -239,19 +254,67 @@ describe("CLI workbench and service commands", () => {
         url: string;
         launchUrl: string;
         port: number;
+        pid: number;
         libraryId: string;
         articlePath: string;
       };
     };
     expect(parsed.ok).toBe(true);
-    expect(parsed.data.mode).toBe("stopped");
-    expect(parsed.data.running).toBe(false);
-    expect(parsed.data.port).toBe(48999);
-    expect(parsed.data.url).toBe("http://127.0.0.1:48999");
+    expect(parsed.data.mode).toBe("started-background");
+    expect(parsed.data.running).toBe(true);
     expect(parsed.data.articlePath).toBe("content/draft.md");
     expect(parsed.data.launchUrl).toBe(
-      `http://127.0.0.1:48999/libraries/${encodeURIComponent(parsed.data.libraryId)}?article=content%2Fdraft.md`,
+      `${parsed.data.url}/libraries/${encodeURIComponent(parsed.data.libraryId)}?article=content%2Fdraft.md`,
     );
+
+    const pageRes = await fetch(parsed.data.launchUrl);
+    expect(pageRes.status).toBe(200);
+  });
+
+  it("prints only the raw URL in plain mode and fails cleanly when background daemon fails to start", async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), "fafa-cli-ui-fail-home-")));
+    const projectRoot = await realpath(await mkdtemp(join(tmpdir(), "fafa-cli-ui-fail-proj-")));
+    await createProject(projectRoot);
+    await createSampleArticle(projectRoot, "content/draft.md");
+
+    const failCap = captureIo();
+    const failExit = await runCli(
+      ["node", "fafa", "--json", "--home", home, "ui", projectRoot, "--print-url"],
+      failCap.io,
+      {
+        startDetachedDaemon: async () => ({ running: false }),
+      },
+    );
+    expect(failExit).toBe(1);
+    expect(failCap.readStdout()).toContain("INTERNAL_ERROR");
+
+    const plainCap = captureIo();
+    const plainExit = await runCli(
+      ["node", "fafa", "--home", home, "ui", projectRoot, "--article", "content/draft.md", "--print-url"],
+      plainCap.io,
+      {
+        startDetachedDaemon: async ({ home: targetHome }) => {
+          const started = await startWebWorkbenchServer({
+            home: targetHome,
+            port: 0,
+            writeDaemonState: true,
+          });
+          runningServers.push(started);
+          return {
+            running: true,
+            url: started.url,
+            port: started.port,
+            pid: process.pid,
+          };
+        },
+      },
+    );
+    expect(plainExit).toBe(0);
+    expect(plainCap.readStderr()).toBe("");
+    const printedUrl = plainCap.readStdout().trim();
+    expect(printedUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/libraries\/.+\?article=content%2Fdraft\.md$/);
+    const res = await fetch(printedUrl);
+    expect(res.status).toBe(200);
   });
 
   it("rejects conflicting or invalid ui options", async () => {

@@ -34,7 +34,7 @@ fafa ui --foreground
 ## Multi-Library Isolation
 
 - Click **Libraries** at the top of the left sidebar to browse local folders, add any folder containing `fafa.config.yaml`, or initialize a new library in place. The article tree supports search filtering and drag-to-resize sidebar width (double-click the border to reset).
-- Or run `fafa ui .` (add `--init` for uninitialized folders) from any project directory to reuse the running daemon and jump directly to that library; pass `--article <path>` (and optionally `--tab deliver`) to deep-link to a specific article or delivery tab, or add `--print-url` to print the URL without blocking or opening the system browser (ideal for scripts and AI agents).
+- Or run `fafa ui .` (add `--init` for uninitialized folders) from any project directory to reuse the running daemon and jump directly to that library; pass `--article <path>` (and optionally `--tab deliver`) to deep-link to a specific article or delivery tab, or add `--print-url` to automatically ensure the background workbench is running and print a single ready-to-open URL to stdout for scripts and AI agents.
 - The library registry lives in `<FAFA_HOME>/libraries.json` and never pollutes project Git repositories. Each library runs with an isolated runtime, cache, file watcher, and `/libraries/<id>` route. Removing a library only unregisters it without deleting disk files.
 
 ## External Editor Watching & Live Preview Sync
@@ -65,4 +65,4 @@ The **Export** section under the right inspector's **Deliver** tab reuses the sh
 ## Standalone PWA & Orca Workflow
 
 - **Standalone PWA**: click **Install App** in Chrome/Edge or **Add to Dock** in Safari to launch FaFa Workbench like a native window.
-- **With Orca**: edit Markdown or collaborate with agents in Orca's main area, run `fafa ui . --article <article> --print-url` to get the direct article URL, and open it in an Orca embedded browser tab with `orca tab create --url "<url>" --focus` (or navigate to `http://127.0.0.1:47890`) for side-by-side live WeChat preview.
+- **With Orca**: edit Markdown or collaborate with agents in Orca's main area and run `orca tab create --url "$(fafa ui . --article <article> --print-url)" --focus` to open that exact article in an Orca embedded browser tab in one line for side-by-side live WeChat preview.
