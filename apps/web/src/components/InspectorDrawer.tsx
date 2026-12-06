@@ -540,11 +540,11 @@ export function InspectorDrawer({
               {diagnostics.length === 0 ? (
                 <p className="text-xs text-muted-foreground">{t("inspector.noDiagnostics")}</p>
               ) : (
-                <ul className="divide-y divide-border rounded-[10px] border border-border bg-surface-subtle/40">
+                <ul className="divide-y divide-border border-t border-border pt-1">
                   {diagnostics.map((item) => (
                     <li
                       key={`${item.code}-${item.line ?? 0}-${item.severity}-${item.message}`}
-                      className="space-y-1 px-3 py-2 text-xs leading-relaxed"
+                      className="space-y-1 py-2 text-xs leading-relaxed"
                     >
                       <div className="flex items-center gap-1.5">
                         <Badge

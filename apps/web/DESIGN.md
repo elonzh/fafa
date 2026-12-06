@@ -362,7 +362,7 @@ The workbench's signature proofing surface unifying calibration telemetry and We
 ### Dialogs & Ledgers
 
 - **Modal Shells:** Native `<dialog open aria-modal="true">` with accessible backdrop `<button>` dismissal, Escape handling, `panel-reveal` (`180ms cubic-bezier(0.16, 1, 0.3, 1)`), and hairline header/footer seams.
-- **Unified Ledgers:** Registered libraries, local subdirectories, WeChat accounts, and operation history render inside single `10px`-radius bordered containers split by `1px` dividers (`divide-y divide-border`), with destructive/removal actions guarded by `ConfirmDialog`.
+- **Flush Dialog Content (Zero Nested Boxes):** Registered libraries, local subdirectories, WeChat accounts, account edit forms, empty states, and operation history render directly inside the Dialog surface separated by edge-to-edge `1px` dividers (`divide-y divide-border`), with form submit/cancel actions placed in the Dialog's own footer rather than nested bordered cards or inner footers. Destructive/removal actions are guarded by `ConfirmDialog`.
 
 ## Do's and Don'ts
 

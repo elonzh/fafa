@@ -97,87 +97,86 @@ export function LibraryModal({
         title={t("library.modalTitle")}
         closeLabel={t("common.close")}
         size="lg"
+        bodyClassName="p-0 divide-y divide-border"
         onClose={onClose}
       >
-        <div className="space-y-6">
-          {/* Registered libraries ledger */}
-          <section className="space-y-2.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <h3 className="text-[13px] font-semibold text-foreground">{t("library.registered")}</h3>
-              <span className="text-[11px] text-muted-foreground">{t("library.removeNote")}</span>
+        {/* Registered libraries */}
+        <section>
+          <div className="flex items-baseline justify-between gap-2 px-5 pt-4 pb-2.5">
+            <h3 className="text-[13px] font-semibold text-foreground">{t("library.registered")}</h3>
+            <span className="text-[11px] text-muted-foreground">{t("library.removeNote")}</span>
+          </div>
+
+          {libraries.length === 0 ? (
+            <div className="px-5 py-6 text-center text-xs text-muted-foreground">
+              {t("library.noneRegistered")}
             </div>
-
-            {libraries.length === 0 ? (
-              <div className="rounded-[10px] border border-dashed border-border-strong bg-surface-subtle/40 px-4 py-5 text-center text-xs text-muted-foreground">
-                {t("library.noneRegistered")}
-              </div>
-            ) : (
-              <ul className="divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-card">
-                {libraries.map((lib) => {
-                  const isActive = lib.id === activeLibraryId;
-                  return (
-                    <li
-                      key={lib.id}
-                      className={cn(
-                        "flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors",
-                        isActive ? "bg-brand-subtle/50" : "hover:bg-surface-subtle/60",
-                      )}
+          ) : (
+            <ul className="divide-y divide-border border-t border-border">
+              {libraries.map((lib) => {
+                const isActive = lib.id === activeLibraryId;
+                return (
+                  <li
+                    key={lib.id}
+                    className={cn(
+                      "flex items-center justify-between gap-3 px-5 py-2.5 transition-colors",
+                      isActive ? "bg-brand-subtle/50" : "hover:bg-surface-subtle/60",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectLibrary(lib.id);
+                        onClose();
+                      }}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-ring"
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectLibrary(lib.id);
-                          onClose();
-                        }}
-                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-ring"
+                      <span
+                        className={cn(
+                          "flex size-7 shrink-0 items-center justify-center rounded-md border",
+                          isActive
+                            ? "border-brand/30 bg-card text-brand"
+                            : "border-border bg-surface-subtle text-muted-foreground",
+                        )}
                       >
-                        <span
-                          className={cn(
-                            "flex size-7 shrink-0 items-center justify-center rounded-md border",
-                            isActive
-                              ? "border-brand/30 bg-card text-brand"
-                              : "border-border bg-surface-subtle text-muted-foreground",
-                          )}
-                        >
-                          {isActive ? <Check className="size-3.5" /> : <Folder className="size-3.5" />}
+                        {isActive ? <Check className="size-3.5" /> : <Folder className="size-3.5" />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate text-[13px] font-medium text-foreground">{lib.name}</span>
+                          {isActive ? <Badge variant="accent">{t("library.activeBadge")}</Badge> : null}
+                          {lib.hasConfig ? (
+                            <Badge variant="success">{t("library.hasConfigBadge")}</Badge>
+                          ) : null}
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5">
-                            <span className="truncate text-[13px] font-medium text-foreground">
-                              {lib.name}
-                            </span>
-                            {isActive ? <Badge variant="accent">{t("library.activeBadge")}</Badge> : null}
-                            {lib.hasConfig ? (
-                              <Badge variant="success">{t("library.hasConfigBadge")}</Badge>
-                            ) : null}
-                          </span>
-                          <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                            {lib.root}
-                          </span>
+                        <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                          {lib.root}
                         </span>
-                      </button>
+                      </span>
+                    </button>
 
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        disabled={busy}
-                        aria-label={`${t("library.remove")} ${lib.name}`}
-                        title={t("library.remove")}
-                        onClick={() => setPendingRemove(lib)}
-                        className="text-muted-foreground hover:text-destructive"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={busy}
+                      aria-label={`${t("library.remove")} ${lib.name}`}
+                      title={t("library.remove")}
+                      onClick={() => setPendingRemove(lib)}
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
 
-          {/* Local directory browser */}
-          <section className="space-y-2.5">
+        {/* Local directory browser */}
+        <section>
+          <div className="space-y-2.5 px-5 pt-4 pb-3">
             <h3 className="text-[13px] font-semibold text-foreground">{t("library.browseTitle")}</h3>
 
             <form
@@ -223,63 +222,57 @@ export function LibraryModal({
             </form>
 
             {error ? <Alert variant="destructive">{error}</Alert> : null}
+          </div>
 
-            <div className="overflow-hidden rounded-[10px] border border-border bg-card">
-              {browse ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-subtle/60 px-3.5 py-2.5">
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <code className="truncate font-mono text-xs text-foreground">{browse.currentPath}</code>
-                    {browse.hasConfig ? <Badge variant="success">{t("library.hasConfigBadge")}</Badge> : null}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="xs"
-                    disabled={busy}
-                    onClick={() => void handleAddCurrent(!browse.hasConfig)}
-                  >
-                    <FolderPlus className="size-3" />
-                    <span>{browse.hasConfig ? t("library.addCurrent") : t("library.initAndAdd")}</span>
-                  </Button>
-                </div>
-              ) : null}
-
-              <div className="max-h-60 divide-y divide-border overflow-y-auto" aria-busy={loading}>
-                {loading ? (
-                  <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
-                    <Loader2 className="size-3.5 animate-spin" />
-                    <span>{t("common.loading")}</span>
-                  </div>
-                ) : browse && browse.entries.length > 0 ? (
-                  browse.entries.map((entry) => (
-                    <button
-                      key={entry.path}
-                      type="button"
-                      onClick={() => void loadDirectory(entry.path)}
-                      className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-surface-subtle/70 focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        {entry.hasConfig ? (
-                          <FolderCheck className="size-3.5 shrink-0 text-status-ok-fg" />
-                        ) : (
-                          <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-                        )}
-                        <span className="truncate">{entry.name}</span>
-                      </span>
-                      {entry.hasConfig ? (
-                        <Badge variant="success">{t("library.hasConfigBadge")}</Badge>
-                      ) : null}
-                    </button>
-                  ))
-                ) : (
-                  <div className="py-8 text-center text-xs text-muted-foreground">
-                    {t("library.emptyDir")}
-                  </div>
-                )}
+          {browse ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border bg-surface-subtle/60 px-5 py-2.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <code className="truncate font-mono text-xs text-foreground">{browse.currentPath}</code>
+                {browse.hasConfig ? <Badge variant="success">{t("library.hasConfigBadge")}</Badge> : null}
               </div>
+              <Button
+                type="button"
+                variant="default"
+                size="xs"
+                disabled={busy}
+                onClick={() => void handleAddCurrent(!browse.hasConfig)}
+              >
+                <FolderPlus className="size-3" />
+                <span>{browse.hasConfig ? t("library.addCurrent") : t("library.initAndAdd")}</span>
+              </Button>
             </div>
-          </section>
-        </div>
+          ) : null}
+
+          <div className="max-h-60 divide-y divide-border overflow-y-auto" aria-busy={loading}>
+            {loading ? (
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" />
+                <span>{t("common.loading")}</span>
+              </div>
+            ) : browse && browse.entries.length > 0 ? (
+              browse.entries.map((entry) => (
+                <button
+                  key={entry.path}
+                  type="button"
+                  onClick={() => void loadDirectory(entry.path)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 px-5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-surface-subtle/70 focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    {entry.hasConfig ? (
+                      <FolderCheck className="size-3.5 shrink-0 text-status-ok-fg" />
+                    ) : (
+                      <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+                    )}
+                    <span className="truncate">{entry.name}</span>
+                  </span>
+                  {entry.hasConfig ? <Badge variant="success">{t("library.hasConfigBadge")}</Badge> : null}
+                </button>
+              ))
+            ) : (
+              <div className="py-8 text-center text-xs text-muted-foreground">{t("library.emptyDir")}</div>
+            )}
+          </div>
+        </section>
       </Dialog>
 
       <ConfirmDialog
