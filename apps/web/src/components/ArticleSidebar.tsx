@@ -30,6 +30,7 @@ interface ArticleSidebarProps {
   accountCount: number;
   localeLabel: string;
   onSelectArticle: (articlePath: string) => void;
+  onPrefetchArticle?: (articlePath: string) => void;
   onOpenLibraries: () => void;
   onOpenAccounts: () => void;
   onOpenOperations: () => void;
@@ -46,6 +47,7 @@ export function ArticleSidebar({
   accountCount,
   localeLabel,
   onSelectArticle,
+  onPrefetchArticle,
   onOpenLibraries,
   onOpenAccounts,
   onOpenOperations,
@@ -112,6 +114,8 @@ export function ArticleSidebar({
           type="button"
           aria-current={active ? "page" : undefined}
           title={node.article.path}
+          onMouseEnter={() => onPrefetchArticle?.(node.article.path)}
+          onFocus={() => onPrefetchArticle?.(node.article.path)}
           onClick={() => {
             onSelectArticle(node.article.path);
             onCloseMobile?.();

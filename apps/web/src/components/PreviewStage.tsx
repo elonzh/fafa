@@ -1,7 +1,6 @@
 import { AlertCircle, FileText, Loader2, Moon, RefreshCw } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusDot, type StatusDotTone } from "@/components/ui/status-dot";
@@ -12,6 +11,7 @@ import type { ExportAppearance, PreviewData, PreviewDevice } from "@/types";
 interface PreviewStageProps {
   t: WebTranslator;
   preview: PreviewData | null;
+  targetArticlePath: string | null;
   loading: boolean;
   device: PreviewDevice;
   appearance: ExportAppearance;
@@ -50,6 +50,7 @@ function syncFrameStyles(doc: Document, device: PreviewDevice): void {
 export function PreviewStage({
   t,
   preview,
+  targetArticlePath,
   loading,
   device,
   appearance,
@@ -60,31 +61,48 @@ export function PreviewStage({
 }: PreviewStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const lastArticleRef = useRef<string | null>(null);
   const savedScrollTopRef = useRef<number>(0);
+  const [frameRevealed, setFrameRevealed] = useState(true);
 
-  // Capture scroll position immediately before srcdoc updates for the same article
+  const isSwitchingArticle = Boolean(
+    targetArticlePath && preview && preview.articlePath !== targetArticlePath,
+  );
+
+  // Capture scroll position before srcDoc updates; fade smoothly only when switching articles
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage || !preview) return;
     if (lastArticleRef.current === preview.articlePath) {
       savedScrollTopRef.current = stage.scrollTop;
     } else {
+      const hadPreviousArticle = lastArticleRef.current !== null;
       savedScrollTopRef.current = 0;
-      stage.scrollTop = 0;
       lastArticleRef.current = preview.articlePath;
+      if (hadPreviousArticle) {
+        setFrameRevealed(false);
+      }
     }
   }, [preview]);
 
-  // Smoothly re-sync padding & height on desktop/mobile switch without reloading srcdoc
+  useEffect(() => {
+    return () => {
+      resizeObserverRef.current?.disconnect();
+    };
+  }, []);
+
+  // Smoothly re-sync padding & height on desktop/mobile switch without reloading srcDoc
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame?.contentDocument) return;
     syncFrameStyles(frame.contentDocument, device);
     const frameId = requestAnimationFrame(() => {
-      const h = frame.contentDocument?.documentElement?.scrollHeight ?? 0;
-      if (h > 0) {
-        frame.style.height = `${Math.max(h + 16, 480)}px`;
+      const doc = frame.contentDocument;
+      if (!doc) return;
+      const height = Math.max(doc.body?.scrollHeight ?? 0, doc.documentElement?.scrollHeight ?? 0);
+      if (height > 0) {
+        frame.style.height = `${Math.max(height + 16, 480)}px`;
       }
     });
     return () => cancelAnimationFrame(frameId);
@@ -93,28 +111,52 @@ export function PreviewStage({
   function handleFrameLoad() {
     const frame = frameRef.current;
     const stage = stageRef.current;
-    if (!frame?.contentDocument) return;
-    syncFrameStyles(frame.contentDocument, device);
-    const updateHeight = () => {
-      const doc = frame.contentDocument;
-      if (!doc) return;
-      const height = Math.max(doc.body?.scrollHeight ?? 0, doc.documentElement?.scrollHeight ?? 0);
+    const doc = frame?.contentDocument;
+    if (!frame || !doc) return;
+
+    syncFrameStyles(doc, device);
+
+    const measure = () => {
+      const currentDoc = frame.contentDocument;
+      if (!currentDoc) return;
+      const height = Math.max(
+        currentDoc.body?.scrollHeight ?? 0,
+        currentDoc.documentElement?.scrollHeight ?? 0,
+      );
       if (height > 0) {
         frame.style.height = `${Math.max(height + 16, 480)}px`;
       }
-      if (stage && savedScrollTopRef.current > 0) {
-        stage.scrollTop = savedScrollTopRef.current;
-      }
     };
-    updateHeight();
-    setTimeout(updateHeight, 90);
+
+    measure();
+
+    if (stage) {
+      stage.scrollTop = savedScrollTopRef.current > 0 ? savedScrollTopRef.current : 0;
+    }
+
+    resizeObserverRef.current?.disconnect();
+    if (typeof ResizeObserver !== "undefined" && doc.body) {
+      const observer = new ResizeObserver(() => measure());
+      observer.observe(doc.body);
+      resizeObserverRef.current = observer;
+    }
+
+    requestAnimationFrame(() => {
+      measure();
+      setFrameRevealed(true);
+    });
   }
 
   const isNightMat = appearance === "night";
   const widthLabel = device === "mobile" ? t("preview.mobileWidth") : t("preview.desktopWidth");
 
-  const syncTone: StatusDotTone =
-    syncStatus === "connected" ? "ok" : syncStatus === "connecting" ? "loading" : "err";
+  const syncTone: StatusDotTone = loading
+    ? "loading"
+    : syncStatus === "connected"
+      ? "ok"
+      : syncStatus === "connecting"
+        ? "loading"
+        : "err";
   const syncLabel =
     lastSyncedTime && syncStatus === "connected"
       ? t("sync.syncedAt", { time: lastSyncedTime })
@@ -126,6 +168,8 @@ export function PreviewStage({
 
   const pillClass = isNightMat ? "proof-pill-night" : "proof-pill";
   const pillMutedClass = isNightMat ? "proof-pill-night-muted" : "proof-pill-muted";
+  const showProgressBar = loading || isSwitchingArticle;
+  const frameOpacityClass = !frameRevealed ? "opacity-0" : isSwitchingArticle ? "opacity-60" : "opacity-100";
 
   return (
     <div
@@ -180,7 +224,7 @@ export function PreviewStage({
           </div>
         ) : (
           <div className={cn("proof-frame flex flex-col", isNightMat && "proof-frame-night")}>
-            {/* Unified flush specimen ruler header */}
+            {/* Unified flush specimen ruler header (zero height jitter during loading) */}
             <div className={cn("proof-ruler relative px-4 py-2.5", isNightMat && "proof-ruler-night")}>
               <div className="flex items-center justify-between gap-3">
                 <h1
@@ -246,17 +290,17 @@ export function PreviewStage({
                     <span>{t("preview.nightBadge")}</span>
                   </span>
                 ) : null}
-                {loading ? <Badge variant="accent">{t("sync.reloading")}</Badge> : null}
               </div>
 
-              {loading ? (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-brand/15"
-                >
-                  <div className="h-full w-1/3 bg-brand animate-sync-shimmer" />
-                </div>
-              ) : null}
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-brand/15 transition-opacity duration-150",
+                  showProgressBar ? "opacity-100" : "opacity-0",
+                )}
+              >
+                {showProgressBar ? <div className="h-full w-1/3 bg-brand animate-sync-shimmer" /> : null}
+              </div>
             </div>
 
             {/* Immutable light WeChat article sheet */}
@@ -268,7 +312,10 @@ export function PreviewStage({
                 sandbox="allow-same-origin"
                 srcDoc={preview.previewHtml}
                 onLoad={handleFrameLoad}
-                className="block min-h-[480px] w-full border-0 bg-white"
+                className={cn(
+                  "block min-h-[480px] w-full border-0 bg-white transition-opacity duration-150 ease-out",
+                  frameOpacityClass,
+                )}
               />
             </div>
           </div>

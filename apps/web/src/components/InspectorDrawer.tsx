@@ -324,22 +324,17 @@ export function InspectorDrawer({
                     label={t("inspector.theme")}
                     htmlFor="inspector-theme-select"
                     action={
-                      <>
-                        <Badge variant={preview.overrides.theme ? "accent" : "secondary"}>
-                          {preview.overrides.theme ? t("inspector.overridden") : t("inspector.inherited")}
-                        </Badge>
-                        {preview.overrides.theme ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleArticleOption("theme", null)}
-                            className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-brand-foreground hover:underline disabled:opacity-45"
-                          >
-                            <RotateCcw className="size-3" />
-                            <span>{t("inspector.resetDefault")}</span>
-                          </button>
-                        ) : null}
-                      </>
+                      preview.overrides.theme ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleArticleOption("theme", null)}
+                          className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-45"
+                        >
+                          <RotateCcw className="size-3" />
+                          <span>{t("inspector.resetDefault")}</span>
+                        </button>
+                      ) : undefined
                     }
                   >
                     <Select
@@ -385,22 +380,17 @@ export function InspectorDrawer({
                   label={t("inspector.codeTheme")}
                   htmlFor="inspector-code-theme-select"
                   action={
-                    <>
-                      <Badge variant={preview.overrides.codeTheme ? "accent" : "secondary"}>
-                        {preview.overrides.codeTheme ? t("inspector.overridden") : t("inspector.inherited")}
-                      </Badge>
-                      {preview.overrides.codeTheme ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleArticleOption("codeTheme", null)}
-                          className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-brand-foreground hover:underline disabled:opacity-45"
-                        >
-                          <RotateCcw className="size-3" />
-                          <span>{t("inspector.resetDefault")}</span>
-                        </button>
-                      ) : null}
-                    </>
+                    preview.overrides.codeTheme ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleArticleOption("codeTheme", null)}
+                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-45"
+                      >
+                        <RotateCcw className="size-3" />
+                        <span>{t("inspector.resetDefault")}</span>
+                      </button>
+                    ) : undefined
                   }
                 >
                   <Select
@@ -423,24 +413,17 @@ export function InspectorDrawer({
                   label={t("inspector.imageCaption")}
                   htmlFor="inspector-caption-select"
                   action={
-                    <>
-                      <Badge variant={preview.overrides.imageCaption ? "accent" : "secondary"}>
-                        {preview.overrides.imageCaption
-                          ? t("inspector.overridden")
-                          : t("inspector.inherited")}
-                      </Badge>
-                      {preview.overrides.imageCaption ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleArticleOption("imageCaption", null)}
-                          className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-brand-foreground hover:underline disabled:opacity-45"
-                        >
-                          <RotateCcw className="size-3" />
-                          <span>{t("inspector.resetDefault")}</span>
-                        </button>
-                      ) : null}
-                    </>
+                    preview.overrides.imageCaption ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleArticleOption("imageCaption", null)}
+                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-45"
+                      >
+                        <RotateCcw className="size-3" />
+                        <span>{t("inspector.resetDefault")}</span>
+                      </button>
+                    ) : undefined
                   }
                 >
                   <Select

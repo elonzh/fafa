@@ -290,13 +290,26 @@ export function App() {
     }
   }, [activeLibraryId, snapshot, selectedArticlePath, routeArticlePath, routeTab, navigate]);
 
-  // 3. Preview query (keepPreviousData prevents flicker on SSE live reload)
+  // 3. Preview query (keepPreviousData + 30s staleTime prevents flicker and makes revisits instant; SSE invalidates on file save)
   const previewQuery = useQuery({
     queryKey: ["library", activeLibraryId, "preview", selectedArticlePath, locale],
     queryFn: () => api.getPreview(activeLibraryId as string, selectedArticlePath as string, locale, false),
     enabled: isLibraryUsable && Boolean(selectedArticlePath),
+    staleTime: 30_000,
     placeholderData: keepPreviousData,
   });
+
+  const handlePrefetchArticle = useCallback(
+    (articlePath: string) => {
+      if (!activeLibraryId || !isLibraryUsable) return;
+      void queryClient.prefetchQuery({
+        queryKey: ["library", activeLibraryId, "preview", articlePath, locale],
+        queryFn: () => api.getPreview(activeLibraryId, articlePath, locale, false),
+        staleTime: 30_000,
+      });
+    },
+    [activeLibraryId, isLibraryUsable, locale, queryClient],
+  );
 
   const preview: PreviewData | null =
     previewQuery.data && previewQuery.data.articlePath === selectedArticlePath
@@ -503,6 +516,7 @@ export function App() {
       accountCount={bootstrap?.accounts.items.length ?? 0}
       localeLabel={localeLabel}
       onSelectArticle={handleSelectArticle}
+      onPrefetchArticle={handlePrefetchArticle}
       onOpenLibraries={() => setModal("libraries")}
       onOpenAccounts={() => setModal("accounts")}
       onOpenOperations={() => setModal("operations")}
@@ -802,6 +816,7 @@ export function App() {
                 <PreviewStage
                   t={t}
                   preview={preview}
+                  targetArticlePath={selectedArticlePath}
                   loading={previewQuery.isFetching}
                   device={device}
                   appearance={appearance}

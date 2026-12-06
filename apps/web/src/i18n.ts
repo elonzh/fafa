@@ -94,7 +94,7 @@ export const WEB_MESSAGES = {
     "inspector.overridesHint": "写入单篇 front matter，重置即继承默认。",
     "inspector.inherited": "默认",
     "inspector.overridden": "覆盖",
-    "inspector.resetDefault": "重置",
+    "inspector.resetDefault": "恢复默认",
     "inspector.theme": "文章主题",
     "inspector.customThemePlaceholder": "自定义 CSS，如 themes/brand.css",
     "inspector.applyCustomTheme": "应用",
