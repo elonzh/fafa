@@ -1,5 +1,6 @@
-// @ts-expect-error -- MathJax 4.1 does not publish TypeScript declarations.
-import MathJaxLoader from "mathjax";
+import { createRequire } from "node:module";
+import { isAbsolute } from "node:path";
+import { pathToFileURL } from "node:url";
 import sharp from "sharp";
 
 interface MathJaxAdaptor {
@@ -27,7 +28,45 @@ interface MathJaxPackage {
   init(configuration: Record<string, unknown>): Promise<MathJaxApi | undefined>;
 }
 
-const mathJaxPackage = MathJaxLoader as MathJaxPackage;
+const requireFromHere = createRequire(import.meta.url);
+let requireFromMathJax: NodeRequire | undefined;
+
+function getMathJaxRequire(): NodeRequire {
+  requireFromMathJax ??= createRequire(requireFromHere.resolve("mathjax/package.json"));
+  return requireFromMathJax;
+}
+
+function windowsPathToFileUrl(filePath: string): string {
+  const normalized = filePath.replace(/^[/\\]+/, "");
+  return process.platform === "win32"
+    ? pathToFileURL(normalized).href
+    : pathToFileURL(`/${normalized.replaceAll("\\", "/")}`).href;
+}
+
+export function resolveMathJaxModuleUrl(
+  specifier: string,
+  resolveFromMathJax: (request: string) => string = (request) => getMathJaxRequire().resolve(request),
+): string {
+  if (/^(?:file|node|data):/i.test(specifier)) return specifier;
+  if (/^[/\\]?[a-zA-Z]:[/\\]/.test(specifier)) {
+    return windowsPathToFileUrl(specifier);
+  }
+  if (isAbsolute(specifier)) {
+    return pathToFileURL(specifier).href;
+  }
+  try {
+    const resolved = resolveFromMathJax(specifier);
+    return /^[/\\]?[a-zA-Z]:[/\\]/.test(resolved)
+      ? windowsPathToFileUrl(resolved)
+      : pathToFileURL(resolved).href;
+  } catch {
+    return specifier;
+  }
+}
+
+function loadMathJaxModule(specifier: string): Promise<unknown> {
+  return import(resolveMathJaxModuleUrl(specifier));
+}
 
 export interface RenderedLatex {
   bytes: Uint8Array;
@@ -45,13 +84,33 @@ const MAX_RASTER_WIDTH = 4096;
 const MAX_RASTER_HEIGHT = 2048;
 const FORMULA_COLOR = "#24292f";
 
-let mathJaxPromise: ReturnType<typeof mathJaxPackage.init> | undefined;
+let mathJaxPromise: Promise<MathJaxApi | undefined> | undefined;
 let renderQueue = Promise.resolve();
 
-function getMathJax(): ReturnType<typeof mathJaxPackage.init> {
-  mathJaxPromise ??= mathJaxPackage.init({
+async function initMathJax(): Promise<MathJaxApi | undefined> {
+  // MathJax 4.1's CJS bundle leaves Windows drive paths without file:// while invoking ESM import().
+  // Pre-seed globalThis.MathJax.loader.require before importing "mathjax" so both Loader and asyncLoad use file:// URLs.
+  const globalScope = globalThis as { MathJax?: Record<string, unknown> };
+  const existingConfig = globalScope.MathJax ?? {};
+  const existingLoader =
+    existingConfig.loader && typeof existingConfig.loader === "object"
+      ? (existingConfig.loader as Record<string, unknown>)
+      : {};
+  globalScope.MathJax = {
+    ...existingConfig,
+    loader: {
+      ...existingLoader,
+      require: loadMathJaxModule,
+    },
+  };
+
+  // @ts-expect-error -- MathJax 4.1 does not publish TypeScript declarations.
+  const imported = (await import("mathjax")) as { default?: MathJaxPackage } & Partial<MathJaxPackage>;
+  const mathJaxPackage = (imported.default ?? imported) as MathJaxPackage;
+  return mathJaxPackage.init({
     loader: {
       load: ["input/tex-base", "[tex]/ams", "[tex]/newcommand", "output/svg"],
+      require: loadMathJaxModule,
     },
     tex: {
       packages: ["base", "ams", "newcommand"],
@@ -72,6 +131,10 @@ function getMathJax(): ReturnType<typeof mathJaxPackage.init> {
       },
     },
   });
+}
+
+function getMathJax(): Promise<MathJaxApi | undefined> {
+  mathJaxPromise ??= initMathJax();
   return mathJaxPromise;
 }
 

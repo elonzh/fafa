@@ -15,6 +15,7 @@ import {
   resolveWechatTheme,
   validateWechatHtml,
 } from "../index.js";
+import { resolveMathJaxModuleUrl } from "../latex.js";
 
 function article(markdown: string): ParsedArticle {
   return {
@@ -337,6 +338,25 @@ describe("wechat renderer", () => {
         expect.objectContaining({ code: "LATEX_RENDER_FAILED", severity: "error" }),
       );
     }
+  });
+
+  it("converts Windows and POSIX absolute MathJax module paths to file URLs", () => {
+    expect(
+      resolveMathJaxModuleUrl(
+        "D:/a/fafa/fafa/node_modules/.pnpm/mathjax@4.1.3/node_modules/mathjax/input/tex-base.js",
+      ),
+    ).toBe("file:///D:/a/fafa/fafa/node_modules/.pnpm/mathjax@4.1.3/node_modules/mathjax/input/tex-base.js");
+    expect(resolveMathJaxModuleUrl("C:\\Users\\demo user\\tex #1.js")).toBe(
+      "file:///C:/Users/demo%20user/tex%20%231.js",
+    );
+    expect(resolveMathJaxModuleUrl("file:///D:/already/url.js")).toBe("file:///D:/already/url.js");
+    expect(resolveMathJaxModuleUrl("node:worker_threads")).toBe("node:worker_threads");
+    expect(
+      resolveMathJaxModuleUrl(
+        "@mathjax/mathjax-newcm-font/mjs/svg.js",
+        () => "D:\\a\\fafa\\node_modules\\@mathjax\\mathjax-newcm-font\\mjs\\svg.js",
+      ),
+    ).toBe("file:///D:/a/fafa/node_modules/@mathjax/mathjax-newcm-font/mjs/svg.js");
   });
 
   it("adds source line markers only when requested for an interactive preview", async () => {
