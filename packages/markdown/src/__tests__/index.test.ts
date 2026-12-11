@@ -216,4 +216,41 @@ describe("parseArticle", () => {
     expect(codes).toContain("MINIPROGRAM_CARD_INVALID");
     expect(codes).toContain("ASSET_OUTSIDE_PROJECT");
   });
+
+  it("protects fenced code inside blockquotes and resolves reference-style links, images, and titled shared images", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-markdown-fidelity-"));
+    const posts = join(root, "posts");
+    const shared = join(root, "shared");
+    await mkdir(posts, { recursive: true });
+    await mkdir(shared, { recursive: true });
+    await writeFile(join(shared, "diagram.png"), "png");
+    await writeFile(join(shared, "snippet.md"), '![Shared Diagram](./diagram.png "Shared Caption")\n');
+    const sourcePath = join(posts, "post.md");
+    await writeFile(
+      sourcePath,
+      [
+        "---",
+        "title: Fidelity",
+        "---",
+        "",
+        "> ```md",
+        "> ![[does-not-exist-in-quote]]",
+        "> ```",
+        "",
+        "![[snippet]]",
+        "",
+        "See [FaFa Docs][docs] and ![Ref Image][pic].",
+        "",
+        '[docs]: https://elonzh.github.io/fafa/ "Docs"',
+        "[pic]: ../shared/diagram.png",
+        "",
+      ].join("\n"),
+    );
+
+    const parsed = await parseArticle(root, sourcePath);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.assets).toHaveLength(2);
+    expect(parsed.assets[0]).toMatchObject({ title: "Shared Caption" });
+    expect(parsed.assets[1]).toMatchObject({ alt: "Ref Image" });
+  });
 });

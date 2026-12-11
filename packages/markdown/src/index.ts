@@ -11,7 +11,7 @@ import {
   WECHAT_MINIPROGRAM_APPID_PATTERN,
 } from "@fafa/domain";
 import matter from "gray-matter";
-import type { Code, Image, Link, Node, Root } from "mdast";
+import type { Code, Definition, Image, ImageReference, Link, LinkReference, Node, Parent, Root } from "mdast";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
@@ -117,9 +117,46 @@ function protectCode(context: EmbedContext, markdown: string): string {
     context.protectedCode.set(token, value);
     return token;
   };
-  return markdown
-    .replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, protect)
-    .replace(/(`+)([^`\n]*?)\1/g, protect);
+
+  // Line-by-line fence scanner that handles top-level fences as well as fences nested inside blockquotes or lists.
+  const lines = markdown.split(/\r?\n/);
+  const output: string[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index] as string;
+    const openMatch = /^((?:[ \t]*>[ \t]?)*[ \t]*)(`{3,}|~{3,})([^\n]*)$/.exec(line);
+    if (openMatch) {
+      const prefix = openMatch[1] ?? "";
+      const fence = openMatch[2] as string;
+      const fenceChar = fence[0] as string;
+      const fenceLen = fence.length;
+      const info = openMatch[3] ?? "";
+      // Backtick info strings cannot contain backticks per CommonMark.
+      if (fenceChar === "`" && info.includes("`")) {
+        output.push(line.replace(/(`+)([^`\n]*?)\1/g, protect));
+        index += 1;
+        continue;
+      }
+      const quotePrefixCount = (prefix.match(/>/g) ?? []).length;
+      const closePattern = new RegExp(
+        `^(?:[ \\t]*>[ \\t]?){${quotePrefixCount}}[ \\t]*${fenceChar}{${fenceLen},}[ \\t]*$`,
+      );
+      const blockLines = [line];
+      index += 1;
+      while (index < lines.length) {
+        const nextLine = lines[index] as string;
+        blockLines.push(nextLine);
+        index += 1;
+        if (closePattern.test(nextLine)) break;
+      }
+      output.push(protect(blockLines.join("\n")));
+      continue;
+    }
+    output.push(line.replace(/(`+)([^`\n]*?)\1/g, protect));
+    index += 1;
+  }
+
+  return output.join("\n");
 }
 
 function restoreCode(context: EmbedContext, markdown: string): string {
@@ -276,11 +313,14 @@ function relativeMarkdownPath(from: string, target: string): string {
 }
 
 function rewriteRelativeImages(markdown: string, sourceDir: string, articleDir: string): string {
-  return markdown.replace(/(!\[[^\]]*\]\()([^\s)]+)(\))/g, (match, open, rawPath, close) => {
-    if (/^(?:https?:|data:|asset:)/i.test(rawPath)) return match;
-    const target = resolve(sourceDir, decodeURIComponent(rawPath.split(/[?#]/, 1)[0] ?? rawPath));
-    return `${open}${relativeMarkdownPath(articleDir, target)}${close}`;
-  });
+  return markdown.replace(
+    /(!\[[^\]]*\]\()([^\s)]+)((?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\))/g,
+    (match, open, rawPath, close) => {
+      if (/^(?:https?:|data:|asset:)/i.test(rawPath)) return match;
+      const target = resolve(sourceDir, decodeURIComponent(rawPath.split(/[?#]/, 1)[0] ?? rawPath));
+      return `${open}${relativeMarkdownPath(articleDir, target)}${close}`;
+    },
+  );
 }
 
 function rewriteRelativeMiniProgramImages(markdown: string, sourceDir: string, articleDir: string): string {
@@ -353,6 +393,78 @@ async function expandObsidianEmbeds(
     .replace(/[ \t]+\^[a-zA-Z0-9-]+(?=[ \t]*$)/gm, "");
 }
 
+function normalizeReferenceIdentifier(value: string): string {
+  return value.trim().toLowerCase().replaceAll(/\s+/g, " ");
+}
+
+function resolveReferenceDefinitions(tree: Root, sourcePath: string, diagnostics: Diagnostic[]): void {
+  const definitions = new Map<string, Definition>();
+  walk(tree, (node) => {
+    if (node.type === "definition") {
+      const def = node as Definition;
+      const key = normalizeReferenceIdentifier(def.identifier);
+      if (!definitions.has(key)) definitions.set(key, def);
+    }
+  });
+
+  function transformParent(parent: Parent): void {
+    for (let index = 0; index < parent.children.length; index += 1) {
+      const child = parent.children[index] as Node;
+      if (child.type === "imageReference") {
+        const ref = child as ImageReference;
+        const def = definitions.get(normalizeReferenceIdentifier(ref.identifier));
+        if (def) {
+          const imageNode: Image = {
+            type: "image",
+            url: def.url,
+            ...(ref.alt ? { alt: ref.alt } : {}),
+            ...(def.title ? { title: def.title } : {}),
+            ...(ref.position ? { position: ref.position } : {}),
+          };
+          parent.children[index] = imageNode;
+        } else {
+          diagnostics.push({
+            code: "REFERENCE_NOT_FOUND",
+            severity: "warning",
+            message: `Reference definition not found for image: [${ref.label ?? ref.identifier}]`,
+            location: location(ref, sourcePath),
+          });
+        }
+        continue;
+      }
+      if (child.type === "linkReference") {
+        const ref = child as LinkReference;
+        const def = definitions.get(normalizeReferenceIdentifier(ref.identifier));
+        if (def) {
+          const linkNode: Link = {
+            type: "link",
+            url: def.url,
+            ...(def.title ? { title: def.title } : {}),
+            children: ref.children,
+            ...(ref.position ? { position: ref.position } : {}),
+          };
+          parent.children[index] = linkNode;
+          transformParent(linkNode);
+        } else {
+          diagnostics.push({
+            code: "REFERENCE_NOT_FOUND",
+            severity: "warning",
+            message: `Reference definition not found for link: [${ref.label ?? ref.identifier}]`,
+            location: location(ref, sourcePath),
+          });
+          transformParent(ref);
+        }
+        continue;
+      }
+      if ("children" in child && Array.isArray((child as Parent).children)) {
+        transformParent(child as Parent);
+      }
+    }
+  }
+
+  transformParent(tree);
+}
+
 export async function parseArticle(projectRoot: string, source: string): Promise<ParsedArticle> {
   if (extname(source).toLocaleLowerCase() !== ".md") {
     throw new FaFaError("ARTICLE_NOT_FOUND", `Expected a Markdown note path: ${source}`);
@@ -385,6 +497,7 @@ export async function parseArticleContent(
   );
   const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(expanded) as Root;
   const diagnostics: Diagnostic[] = [];
+  resolveReferenceDefinitions(tree, sourcePath, diagnostics);
   const assets: AssetReference[] = [];
   const miniProgramCards = new Map<Code, ParsedMiniProgramCard>();
   const miniProgramLinks = new Map<Link, ParsedMiniProgramLink>();

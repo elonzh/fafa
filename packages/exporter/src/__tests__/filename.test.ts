@@ -28,4 +28,14 @@ describe("export filenames", () => {
   it.each(["", ".", "..", " . "])("falls back for an empty filename stem %j", (input) => {
     expect(safeFilename(input)).toBe("article");
   });
+
+  it("truncates long Unicode stems safely within cross-platform UTF-8 byte limits with a stable hash", () => {
+    const longA = `${"测".repeat(100)}A`;
+    const longB = `${"测".repeat(100)}B`;
+    const fileA = exportFilename(longA, "png", "night");
+    const fileB = exportFilename(longB, "png", "night");
+    expect(Buffer.byteLength(fileA, "utf8")).toBeLessThanOrEqual(200);
+    expect(Buffer.byteLength(fileB, "utf8")).toBeLessThanOrEqual(200);
+    expect(fileA).not.toBe(fileB);
+  });
 });

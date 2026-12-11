@@ -244,7 +244,12 @@ function renderFormula(formula: PreparedLatexFormula, location: string, context:
   const style = formula.display
     ? `${size}; display: inline-block`
     : `${size}; display: inline-block; vertical-align: ${formulaNumber(formula.verticalAlign)}em`;
-  const image = `<img class="fafa-math fafa-math-${formula.display ? "display" : "inline"}"${formula.display ? "" : location} src="${escapeHtml(url)}" alt="${escapeHtml(formula.asset.alt ?? "LaTeX formula")}" style="${escapeHtml(style)}">`;
+  const altText = context.final
+    ? formula.display
+      ? "块级数学公式"
+      : "行内数学公式"
+    : (formula.asset.alt ?? "LaTeX formula");
+  const image = `<img class="fafa-math fafa-math-${formula.display ? "display" : "inline"}"${formula.display ? "" : location} src="${escapeHtml(url)}" alt="${escapeHtml(altText)}" style="${escapeHtml(style)}">`;
   return formula.display ? `<section class="fafa-math-block"${location}>${image}</section>` : image;
 }
 
@@ -346,10 +351,22 @@ function renderNode(node: Nodes, context: RenderContext): string {
     case "list": {
       const ordered = Boolean(node.ordered);
       const tag = ordered ? "ol" : "ul";
-      return `<${tag} class="fafa-list"${location}>${children(node, context)}</${tag}>`;
+      const startAttr =
+        ordered && typeof node.start === "number" && node.start !== 1 ? ` start="${node.start}"` : "";
+      return `<${tag} class="fafa-list"${startAttr}${location}>${children(node, context)}</${tag}>`;
     }
-    case "listItem":
-      return `<li class="fafa-list-item"${location}>${children(node, context)}</li>`;
+    case "listItem": {
+      const body = children(node, context);
+      if (typeof node.checked === "boolean") {
+        const marker = leaf(node.checked ? "☑ " : "☐ ");
+        const firstParagraph = /^<p\b[^>]*>/.exec(body);
+        const withMarker = firstParagraph
+          ? `${firstParagraph[0]}${marker}${body.slice(firstParagraph[0].length)}`
+          : `${marker}${body}`;
+        return `<li class="fafa-list-item fafa-task-item"${location}>${withMarker}</li>`;
+      }
+      return `<li class="fafa-list-item"${location}>${body}</li>`;
+    }
     case "link": {
       const miniProgramLink = context.miniPrograms.links.get(node as Link);
       if (miniProgramLink) {
@@ -377,8 +394,26 @@ function renderNode(node: Nodes, context: RenderContext): string {
       return `<hr class="fafa-divider"${location}>`;
     case "break":
       return "<br>";
-    case "table":
-      return `<table class="fafa-table"${location}><tbody>${children(node, context)}</tbody></table>`;
+    case "table": {
+      const alignments = Array.isArray(node.align) ? node.align : [];
+      const rows = node.children
+        .map((row) => {
+          const rowLocation = sourceLocation(row, context);
+          const cells = row.children
+            .map((cell, columnIndex) => {
+              const align = alignments[columnIndex];
+              const alignStyle =
+                align === "left" || align === "center" || align === "right"
+                  ? ` style="text-align: ${align}"`
+                  : "";
+              return `<td class="fafa-table-cell"${alignStyle}>${children(cell, context)}</td>`;
+            })
+            .join("");
+          return `<tr${rowLocation}>${cells}</tr>`;
+        })
+        .join("");
+      return `<table class="fafa-table"${location}><tbody>${rows}</tbody></table>`;
+    }
     case "tableRow":
       return `<tr${location}>${children(node, context)}</tr>`;
     case "tableCell":
@@ -392,39 +427,70 @@ function renderNode(node: Nodes, context: RenderContext): string {
 
 export function validateWechatHtml(html: string, final = false): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  const forbidden: Array<[RegExp, string, string]> = [
-    [/<style[\s>]/i, "WECHAT_STYLE_TAG", "<style> is not allowed; use inline styles."],
-    [/<script[\s>]/i, "WECHAT_SCRIPT_TAG", "<script> is not allowed."],
-    [/<\/?div[\s>]/i, "WECHAT_DIV_TAG", "<div> is not allowed; use semantic elements."],
-    [/\sclass\s*=/i, "WECHAT_CLASS_ATTRIBUTE", "class attributes are not allowed."],
-    [/\sid\s*=/i, "WECHAT_ID_ATTRIBUTE", "id attributes are not allowed."],
-    [/position\s*:\s*(fixed|absolute|sticky)/i, "WECHAT_POSITION", "Unsupported position style."],
-    [/display\s*:\s*grid/i, "WECHAT_GRID", "CSS grid is not supported."],
-    [/var\s*\(\s*--/i, "WECHAT_CSS_VARIABLE", "CSS variables are not supported."],
-  ];
-  for (const [pattern, code, message] of forbidden) {
-    if (pattern.test(html)) diagnostics.push({ code, severity: "error", message });
+  const seenCodes = new Set<string>();
+  const report = (code: string, message: string): void => {
+    if (seenCodes.has(code)) return;
+    seenCodes.add(code);
+    diagnostics.push({ code, severity: "error", message });
+  };
+
+  let hasLeaf = false;
+  let hasVisualElement = false;
+  const tagPattern = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)([^>]*)>/g;
+  const attrPattern = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+  for (const match of html.matchAll(tagPattern)) {
+    const isClosing = match[1] === "/";
+    const tagName = (match[2] ?? "").toLowerCase();
+    const rawAttrs = match[3] ?? "";
+
+    if (tagName === "style") report("WECHAT_STYLE_TAG", "<style> is not allowed; use inline styles.");
+    if (tagName === "script") report("WECHAT_SCRIPT_TAG", "<script> is not allowed.");
+    if (tagName === "div") report("WECHAT_DIV_TAG", "<div> is not allowed; use semantic elements.");
+
+    if (isClosing) continue;
+    if (tagName === "img" || tagName === "mp-common-miniprogram") {
+      hasVisualElement = true;
+    }
+
+    for (const attrMatch of rawAttrs.matchAll(attrPattern)) {
+      const attrName = (attrMatch[1] ?? "").toLowerCase();
+      const attrValue = attrMatch[2] ?? attrMatch[3] ?? attrMatch[4] ?? "";
+      if (tagName === "span" && attrName === "leaf") {
+        hasLeaf = true;
+      }
+      if (attrName === "class") {
+        report("WECHAT_CLASS_ATTRIBUTE", "class attributes are not allowed.");
+      }
+      if (attrName === "id") {
+        report("WECHAT_ID_ATTRIBUTE", "id attributes are not allowed.");
+      }
+      if (attrName === "style") {
+        if (/position\s*:\s*(fixed|absolute|sticky)/i.test(attrValue)) {
+          report("WECHAT_POSITION", "Unsupported position style.");
+        }
+        if (/display\s*:\s*grid/i.test(attrValue)) {
+          report("WECHAT_GRID", "CSS grid is not supported.");
+        }
+        if (/var\s*\(\s*--/i.test(attrValue)) {
+          report("WECHAT_CSS_VARIABLE", "CSS variables are not supported.");
+        }
+      }
+      if (final && (attrName === "src" || attrName === "href" || attrName === "data-miniprogram-imageurl")) {
+        const trimmedUrl = attrValue.trim();
+        if (/^(?:asset|file):\/\//i.test(trimmedUrl)) {
+          report("WECHAT_UNRESOLVED_ASSET", "Final HTML contains an unresolved local asset.");
+        }
+        if (/^data:/i.test(trimmedUrl)) {
+          report("WECHAT_DATA_URL", "Final HTML contains a preview-only data URL.");
+        }
+      }
+    }
   }
-  if (!/<span\s+leaf="">/i.test(html) && !/<mp-common-miniprogram[\s>]/i.test(html)) {
-    diagnostics.push({
-      code: "WECHAT_LEAF_MISSING",
-      severity: "error",
-      message: 'Rendered text must be wrapped in <span leaf="">.',
-    });
-  }
-  if (final && /(?:asset|file):\/\//i.test(html)) {
-    diagnostics.push({
-      code: "WECHAT_UNRESOLVED_ASSET",
-      severity: "error",
-      message: "Final HTML contains an unresolved local asset.",
-    });
-  }
-  if (final && /(?:src|data-miniprogram-imageurl)="data:/i.test(html)) {
-    diagnostics.push({
-      code: "WECHAT_DATA_URL",
-      severity: "error",
-      message: "Final HTML contains a preview-only data URL.",
-    });
+
+  const strippedText = html.replace(/<[^>]+>/g, "").trim();
+  if (!hasLeaf && (strippedText.length > 0 || !hasVisualElement)) {
+    report("WECHAT_LEAF_MISSING", 'Rendered text must be wrapped in <span leaf="">.');
   }
   return diagnostics;
 }

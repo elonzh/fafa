@@ -117,7 +117,9 @@ const defaultBrowserAdapter: BrowserAdapter = {
   },
 };
 
-function launchOptions(runtime: Extract<BrowserRuntimeStatus, { status: "ready" }>): {
+type ReadyBrowserRuntime = Extract<BrowserRuntimeStatus, { status: "ready" }>;
+
+function launchOptions(runtime: ReadyBrowserRuntime): {
   executablePath?: string;
   channel?: "chrome" | "msedge";
   chromiumSandbox: true;
@@ -186,12 +188,39 @@ export async function exportDocument(
   }
 
   const browserAdapter = dependencies.browser ?? defaultBrowserAdapter;
+  let activeRuntime: ReadyBrowserRuntime = runtime;
   let browser: BrowserInstanceAdapter | undefined;
   let context: BrowserContextAdapter | undefined;
   let exportFailure: unknown;
   let exportResult: ExportDocumentResult | undefined;
   try {
-    browser = await browserAdapter.launch(launchOptions(runtime));
+    try {
+      browser = await browserAdapter.launch(launchOptions(activeRuntime));
+    } catch (launchFailure) {
+      if (activeRuntime.source !== "managed") {
+        throw launchFailure;
+      }
+      // If the managed runtime binary fails to launch, fall back to system Chrome/Edge channels before reporting missing.
+      let fallbackBrowser: BrowserInstanceAdapter | undefined;
+      for (const channel of ["chrome", "msedge"] as const) {
+        try {
+          const candidate: ReadyBrowserRuntime = { status: "ready", source: channel, channel };
+          fallbackBrowser = await browserAdapter.launch(launchOptions(candidate));
+          activeRuntime = candidate;
+          break;
+        } catch {
+          // Try next channel.
+        }
+      }
+      if (!fallbackBrowser) {
+        throw new FaFaError(
+          "BROWSER_NOT_FOUND",
+          "The managed browser runtime failed to start and no system Chrome or Edge browser is available. Reinstall the FaFa browser runtime or configure --browser-path.",
+          { cause: launchFailure instanceof Error ? launchFailure.message : String(launchFailure) },
+        );
+      }
+      browser = fallbackBrowser;
+    }
     context = await browser.newContext(
       options.format === "png"
         ? {
@@ -211,14 +240,14 @@ export async function exportDocument(
       exportResult = result(
         "pdf",
         await page.pdf({ format: "A4", printBackground: true }),
-        runtime.source,
+        activeRuntime.source,
         appearance,
       );
     } else {
       exportResult = result(
         "png",
         await page.screenshot({ type: "png", fullPage: true }),
-        runtime.source,
+        activeRuntime.source,
         appearance,
       );
     }

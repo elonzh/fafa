@@ -649,4 +649,73 @@ describe("wechat renderer", () => {
       ),
     ).toContainEqual(expect.objectContaining({ code: "WECHAT_DATA_URL", severity: "error" }));
   });
+
+  it("preserves GFM list start, task checkbox states, table alignment, CSS tutorial code, pure-image final HTML, non-source final math alt, and Mermaid var() text", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-render-fidelity-"));
+    const theme = await resolveWechatTheme(root, "default");
+    const parsed = await parseArticleContent(
+      root,
+      root,
+      [
+        "---",
+        "title: 保真度测试",
+        "---",
+        "",
+        "3. Third item",
+        "4. Fourth item",
+        "",
+        "- [x] Done task",
+        "- [ ] Pending task",
+        "",
+        "| Left | Center | Right |",
+        "| :--- | :---: | ---: |",
+        "| a | b | c |",
+        "",
+        "```css",
+        ".demo { position: absolute; display: grid; color: var(--fg); }",
+        "```",
+        "",
+        "Inline formula $x^2 + y^2 = z^2$.",
+        "",
+        "```mermaid",
+        "flowchart LR",
+        '  A["CSS var(--text)"] --> B["Done"]',
+        "```",
+        "",
+      ].join("\n"),
+      join(root, "fidelity.md"),
+    );
+    const fidelityMetadata = {
+      title: "保真度测试",
+      comments: { open: false, fansOnly: false },
+      imageCaption: "none" as const,
+    };
+    const preparation = await prepareWechatRichContent(parsed, "github-light");
+    const finalUrls = new Map(
+      preparation.assets.map((asset, index) => [asset.id, `https://mmbiz.qpic.cn/fidelity-${index}`]),
+    );
+
+    const rendered = await renderWechatArticle(parsed, fidelityMetadata, {
+      theme,
+      preparation,
+      assets: preparation.assets,
+      assetUrls: finalUrls,
+      final: true,
+    });
+
+    expect(rendered.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
+    expect(rendered.html).toContain('start="3"');
+    expect(rendered.html).toContain("☑ ");
+    expect(rendered.html).toContain("☐ ");
+    expect(rendered.html).toContain("text-align: center");
+    expect(rendered.html).toContain("text-align: right");
+    expect(rendered.html).not.toContain("x^2 + y^2 = z^2");
+    expect(rendered.html).toContain('alt="行内数学公式"');
+    expect(
+      validateWechatHtml(
+        '<section><p><a data-miniprogram-type="image" href="https://example.com"><img src="https://mmbiz.qpic.cn/a.png" alt="banner"></a></p></section>',
+        true,
+      ),
+    ).toEqual([]);
+  });
 });

@@ -300,9 +300,20 @@ function materializeMermaidSvg(svg: string, colors: DiagramColors): string {
   }
 
   const definitions = new Map<string, string>();
-  for (const match of svg.matchAll(/(--[A-Za-z0-9_-]+)\s*:\s*([^;{}]+);/g)) {
-    if (match[1] && match[2] && !variables.has(match[1])) definitions.set(match[1], match[2].trim());
+  const collectDefinitions = (cssText: string): void => {
+    for (const match of cssText.matchAll(/(--[A-Za-z0-9_-]+)\s*:\s*([^;{}]+);?/g)) {
+      if (match[1] && match[2] && !variables.has(match[1])) {
+        definitions.set(match[1], match[2].trim());
+      }
+    }
+  };
+  for (const match of svg.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+    if (match[1]) collectDefinitions(match[1]);
   }
+  for (const match of svg.matchAll(/\bstyle="([^"]*)"/gi)) {
+    if (match[1]) collectDefinitions(match[1]);
+  }
+
   for (let attempt = 0; definitions.size > 0 && attempt < 100; attempt += 1) {
     let progress = false;
     for (const [name, value] of definitions) {
@@ -320,10 +331,29 @@ function materializeMermaidSvg(svg: string, colors: DiagramColors): string {
     throw new Error(`Unable to resolve Mermaid SVG colors: ${[...definitions.keys()].join(", ")}`);
   }
 
-  const materialized = resolveCssValue(svg, variables).replace(/\s*@import\s+url\([^)]*\);/g, "");
-  if (materialized.includes("var(") || materialized.includes("color-mix(")) {
-    throw new Error("Mermaid SVG still contains unresolved dynamic colors.");
-  }
+  // Only resolve CSS functions inside <style> blocks and SVG tag attributes, leaving diagram text nodes untouched.
+  const materializedStyles = svg.replace(
+    /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi,
+    (_full, open: string, cssBody: string, close: string) => {
+      const resolved = resolveCssValue(cssBody, variables).replace(/\s*@import\s+url\([^)]*\);/g, "");
+      if (resolved.includes("var(") || resolved.includes("color-mix(")) {
+        throw new Error("Mermaid SVG still contains unresolved dynamic colors.");
+      }
+      return `${open}${resolved}${close}`;
+    },
+  );
+  const materialized = materializedStyles.replace(/<[a-zA-Z][^>]*>/g, (tag) =>
+    tag.replace(
+      /\b(style|fill|stroke|color|stop-color|flood-color|lighting-color)="([^"]*)"/gi,
+      (_attrFull, name: string, value: string) => {
+        const resolved = resolveCssValue(value, variables);
+        if (resolved.includes("var(") || resolved.includes("color-mix(")) {
+          throw new Error("Mermaid SVG still contains unresolved dynamic colors.");
+        }
+        return `${name}="${resolved}"`;
+      },
+    ),
+  );
   return materialized.replace(
     /(<svg\b[^>]*>)/,
     `$1\n<rect x="0" y="0" width="100%" height="100%" fill="${colors.bg}" />`,

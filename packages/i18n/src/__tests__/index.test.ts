@@ -10,13 +10,17 @@ describe("i18n", () => {
     expect(localeFromEnvironment({})).toBe("zh-CN");
   });
 
-  it("prefers the explicit FaFa language environment variable", () => {
+  it("prefers the explicit FaFa language environment variable and skips empty values", () => {
     expect(localeFromEnvironment({ FAFA_LANGUAGE: "en", LANG: "zh_CN.UTF-8" })).toBe("en");
     expect(localeFromEnvironment({ LC_ALL: "zh_CN.UTF-8", LANG: "en_US.UTF-8" })).toBe("zh-CN");
+    expect(localeFromEnvironment({ FAFA_LANGUAGE: "  ", LANG: "en_US.UTF-8" })).toBe("en");
+    expect(normalizeLocale("fr-FR", "zh-CN")).toBe("zh-CN");
   });
 
-  it("formats translated messages without dropping unknown placeholders", () => {
-    expect(formatMessage("Hello {name}: {missing}", { name: "FaFa" })).toBe("Hello FaFa: {missing}");
+  it("formats translated messages without dropping unknown placeholders or reading prototype properties", () => {
+    expect(formatMessage("Hello {name}: {missing} {toString}", { name: "FaFa" })).toBe(
+      "Hello FaFa: {missing} {toString}",
+    );
     const t = createTranslator("zh-CN", {
       en: { greeting: "Hello {name}" },
       "zh-CN": { greeting: "你好，{name}" },

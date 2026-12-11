@@ -514,4 +514,55 @@ describe("exportDocument", () => {
     expect(browser.contextClose).toHaveBeenCalledOnce();
     expect(browser.browserClose).toHaveBeenCalledOnce();
   });
+
+  it("falls back to a system browser channel when a managed runtime fails to launch and reports BROWSER_NOT_FOUND if none launch", async () => {
+    const managedRuntime = {
+      status: "ready" as const,
+      source: "managed" as const,
+      executablePath: "/broken/managed-chromium",
+    };
+    const fallbackBrowser = browserFixture();
+    const launchFallback = vi.fn(
+      async (options: { executablePath?: string; channel?: "chrome" | "msedge"; chromiumSandbox: true }) => {
+        if (options.executablePath) throw new Error("shared library missing");
+        if (options.channel === "chrome") return fallbackBrowser.adapter.launch(options);
+        throw new Error("no edge");
+      },
+    );
+
+    const exported = await exportDocument(
+      {
+        format: "pdf",
+        title: "Fallback PDF",
+        articleHtml: "<p>正文</p>",
+        home: "/unused",
+      },
+      {
+        browser: { launch: launchFallback },
+        inspectRuntime: async () => managedRuntime,
+      },
+    );
+    expect(exported.browserSource).toBe("chrome");
+
+    const launchAllFail = vi.fn(async () => {
+      throw new Error("broken runtime");
+    });
+    await expect(
+      exportDocument(
+        {
+          format: "pdf",
+          title: "Broken PDF",
+          articleHtml: "<p>正文</p>",
+          home: "/unused",
+        },
+        {
+          browser: { launch: launchAllFail },
+          inspectRuntime: async () => managedRuntime,
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: "BROWSER_NOT_FOUND",
+      details: { cause: "broken runtime" },
+    });
+  });
 });
