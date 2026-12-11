@@ -1,3 +1,4 @@
+import { EXPORT_APPEARANCES, EXPORT_FORMATS } from "@fafa/exporter";
 import {
   listCodeHighlightThemes,
   listImageCaptionModes,
@@ -6,9 +7,6 @@ import {
 import type { Command } from "commander";
 import type { CliContext } from "../context.js";
 import { line, success } from "../io.js";
-
-const EXPORT_FORMATS = ["html", "pdf", "png"] as const;
-const EXPORT_APPEARANCES = ["day", "night"] as const;
 
 const CONFIG_FIELDS = {
   projectConfig: {

@@ -504,7 +504,7 @@ export async function resolveWechatCredential(
   return { appId: account.appId, appSecret: account.appSecret };
 }
 
-export { articleMetadataSchema, CONFIG_FILENAME, projectConfigSchema, userConfigSchema };
+export { CONFIG_FILENAME };
 export {
   type ArticleStyleField,
   clearArticleFrontmatterField,
@@ -517,8 +517,6 @@ export {
   type LibraryRegistryEntry,
   type LibraryStatusSummary,
   type RegisterLibraryInput,
-  libraryEntrySchema,
-  libraryRegistrySchema,
   listRegisteredLibraries,
   loadLibraryRegistry,
   registerLibrary,

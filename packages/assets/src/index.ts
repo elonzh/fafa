@@ -10,7 +10,6 @@ import sharp from "sharp";
 const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
 const MAX_WECHAT_ARTICLE_IMAGE_BYTES = 1 * 1024 * 1024;
 const MAX_WECHAT_PERMANENT_IMAGE_BYTES = 10 * 1024 * 1024;
-const MAX_WECHAT_IMAGE_BYTES = MAX_WECHAT_PERMANENT_IMAGE_BYTES;
 const ARTICLE_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png"]);
 const PERMANENT_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 
@@ -177,17 +176,8 @@ export async function resolveAsset(
   };
 }
 
-export async function resolveAssets(references: AssetReference[]): Promise<ResolvedAsset[]> {
-  return Promise.all(references.map((reference) => resolveAsset(reference)));
-}
-
 export function dataUrl(asset: ResolvedAsset): string {
   return `data:${asset.mimeType};base64,${Buffer.from(asset.bytes).toString("base64")}`;
 }
 
-export {
-  MAX_DOWNLOAD_BYTES,
-  MAX_WECHAT_ARTICLE_IMAGE_BYTES,
-  MAX_WECHAT_IMAGE_BYTES,
-  MAX_WECHAT_PERMANENT_IMAGE_BYTES,
-};
+export { MAX_DOWNLOAD_BYTES, MAX_WECHAT_ARTICLE_IMAGE_BYTES, MAX_WECHAT_PERMANENT_IMAGE_BYTES };

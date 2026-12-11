@@ -565,7 +565,6 @@ export function wrapWechatPreview(title: string, body: string): string {
 </html>`;
 }
 
-export { RENDERER_VERSION };
 export {
   listCodeHighlightThemes,
   prepareWechatRichContent,

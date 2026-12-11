@@ -30,7 +30,7 @@
       }
     },
     "typographyMeta": {
-      "headline": { "displayName": "Headline", "purpose": "Unlock card and modal dialog titles." },
+      "headline": { "displayName": "Headline", "purpose": "Modal dialog titles." },
       "specimen-title": {
         "displayName": "Specimen Title",
         "purpose": "Single h1 inside the flush specimen ruler bar above the WeChat article sheet."
@@ -90,7 +90,7 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "High-contrast solid-ink CTA for Copy HTML, Preflight, Save, and Unlock.",
+      "description": "High-contrast solid-ink CTA for Copy HTML, Preflight, and Save.",
       "html": "<button type=\"button\" class=\"ds-btn-primary\">复制正文</button>",
       "css": ".ds-btn-primary { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 10px; border-radius:8px; border:none; background:var(--primary, #111111); color:var(--primary-foreground, #ffffff); font-size:12px; font-weight:500; cursor:pointer; transition:opacity 150ms ease; } .ds-btn-primary:hover { opacity:0.9; } .ds-btn-primary:focus-visible { outline:2px solid var(--ring, #2563eb); outline-offset:2px; }"
     },

@@ -288,7 +288,7 @@ A disciplined monochrome neutral architecture shared across Light and Dark modes
 
 ### Hierarchy
 
-- **Headline / Dialog Title** (`headline` — 600, 16px, 1.375 line-height, -0.015em): Unlock card title and primary modal titles.
+- **Headline / Dialog Title** (`headline` — 600, 16px, 1.375 line-height, -0.015em): Primary modal dialog titles.
 - **Wordmark** (`wordmark` — 600, 15px, 1.0 line-height, -0.02em): `BrandLockup` in the rail header.
 - **Specimen Title** (`specimen-title` — 600, 14px, 1.4 line-height, -0.015em): Single `<h1>` inside the flush specimen ruler bar crowning the WeChat article sheet.
 - **Navigation Item** (`nav` — 400 resting / 500 active, 13px, 1.4 line-height): Sidebar article rows, inspector section titles, and underline tabs.
@@ -332,7 +332,7 @@ Controlled architectural rounding scaled by container role:
 - **Micro (`4px`):** Extra-small buttons (`xs`), ruler calibration pills, and tab count chips.
 - **Controls (`8px` — `--radius`):** Buttons, inputs, selects, badges, sidebar navigation rows, and active segmented thumbs.
 - **Panels & Specimen Frame (`10px` — `--radius-lg`):** Unified specimen proofing container, hairline-divided modal ledgers, `EmptyState` dashed boxes, and `Alert` banners.
-- **Dialogs (`12px` — `--radius-xl`):** Native `<dialog>` modal shells and the Unlock card.
+- **Dialogs (`12px` — `--radius-xl`):** Native `<dialog>` modal shells.
 - **Full Pill (`9999px`):** `Switch` track/knob, `StatusDot`, and thin `8px` custom scrollbars.
 - **Brand Silhouette:** `BrandMark` is a `20px` geometric editorial sheet frame (`1.75px` stroke, `currentColor`) with three typesetting lines and a single cobalt registration dot (`--brand`).
 

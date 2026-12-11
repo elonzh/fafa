@@ -208,4 +208,4 @@ export async function removeRegisteredLibrary(
   return updated;
 }
 
-export { LIBRARIES_FILENAME, libraryEntrySchema, libraryRegistrySchema };
+export { LIBRARIES_FILENAME };

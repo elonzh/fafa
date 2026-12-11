@@ -61,7 +61,6 @@ export {
 export type {
   DaemonStateRecord,
   LibraryWatchEvent,
-  WebAccountSummary,
   WebArticleSummary,
   WebBrowserStatusPayload,
   WebCheckPayload,

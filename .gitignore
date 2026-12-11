@@ -13,3 +13,4 @@ out/
 release/
 apps/docs/.docusaurus/
 apps/docs/build/
+apps/web/.impeccable/build/

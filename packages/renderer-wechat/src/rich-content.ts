@@ -43,9 +43,7 @@ export interface PreparedLatexFormula {
   kind: "math";
   asset: ResolvedAsset;
   display: boolean;
-  source: string;
   width: number;
-  height: number;
   verticalAlign: number;
 }
 
@@ -461,9 +459,7 @@ async function renderLatexAsset(
     kind: "math",
     asset,
     display,
-    source: node.value,
     width: rendered.width,
-    height: rendered.height,
     verticalAlign: rendered.verticalAlign,
   };
 }

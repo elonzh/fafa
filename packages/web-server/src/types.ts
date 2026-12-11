@@ -126,15 +126,6 @@ export interface WebDraftPushPayload {
   deliveredAt: string;
 }
 
-export interface WebAccountSummary {
-  id: string;
-  platform: "wechat";
-  name: string;
-  appId: string;
-  test: boolean;
-  credentialConfigured: true;
-}
-
 export interface WebOperationSummary {
   id: string;
   type: string;

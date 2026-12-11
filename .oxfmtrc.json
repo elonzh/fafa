@@ -13,7 +13,6 @@
     "**/release/**",
     "**/out/**",
     "**/.vite/**",
-    "**/.orca/**",
-    "apps/orca/types/**"
+    "**/.orca/**"
   ]
 }

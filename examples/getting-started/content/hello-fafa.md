@@ -34,7 +34,7 @@ imageCaption: title-first
 | Render | 全内联微信 HTML 与本地预览   |
 | Draft  | 素材上传和草稿新增或原位更新 |
 
-```text
+```
 source markdown -> asset pipeline -> wechat renderer -> platform draft
 ```
 

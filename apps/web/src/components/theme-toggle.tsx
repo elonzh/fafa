@@ -41,23 +41,3 @@ export function ThemeSegmentedToggle({ t, className }: { t: WebTranslator; class
     </fieldset>
   );
 }
-
-export function QuickThemeButton({ t, className }: { t: WebTranslator; className?: string }) {
-  const { resolvedTheme, setTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
-
-  return (
-    <button
-      type="button"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      aria-label={t("theme.toggle")}
-      title={isDark ? t("theme.light") : t("theme.dark")}
-      className={cn(
-        "inline-flex size-8 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors duration-150 hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-        className,
-      )}
-    >
-      {isDark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
-    </button>
-  );
-}

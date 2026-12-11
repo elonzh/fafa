@@ -274,11 +274,6 @@ export function registerWorkbenchCommands(
           ...(target.articlePath ? { articlePath: target.articlePath } : {}),
           ...(tab ? { tab } : {}),
         };
-        const targetFields = {
-          ...(target.libraryId ? { libraryId: target.libraryId } : {}),
-          ...(target.articlePath ? { articlePath: target.articlePath } : {}),
-          ...(tab ? { tab } : {}),
-        };
         const shouldOpen = !printUrl && options.open !== false;
 
         if (!options.foreground) {
@@ -299,7 +294,7 @@ export function registerWorkbenchCommands(
                 launchUrl,
                 port: running.state.port,
                 pid: running.state.pid,
-                ...targetFields,
+                ...urlTarget,
               },
               printUrl ? launchUrl : currentT("ui.reused", { url: launchUrl }),
             );
@@ -368,7 +363,7 @@ export function registerWorkbenchCommands(
                 launchUrl,
                 port: started.port,
                 pid: started.pid,
-                ...targetFields,
+                ...urlTarget,
               },
               launchUrl,
             );
@@ -397,7 +392,7 @@ export function registerWorkbenchCommands(
             launchUrl,
             port: server.port,
             pid: process.pid,
-            ...targetFields,
+            ...urlTarget,
           },
           currentT("ui.started", { url: server.url }),
         );

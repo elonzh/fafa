@@ -28,7 +28,7 @@ Unlike browser-only WeChat Markdown editors that trap content in cloud storage o
 
 ## Capabilities and Constraints
 
-- **Stack (aligned with `lgtmnet`)**: React 19, TypeScript, Vite 8, Tailwind CSS 4 (`@tailwindcss/vite`), TanStack Router (`@tanstack/react-router` + `@tanstack/router-plugin`), TanStack Query (`@tanstack/react-query`), self-hosted `@fontsource-variable/geist` & `@fontsource-variable/geist-mono`, `lucide-react`, `@radix-ui/react-slot`, `class-variance-authority`, `clsx`, `tailwind-merge`, `@fafa/i18n`, Vitest. All third-party packages declared strictly in root `pnpm-workspace.yaml` catalog (`catalogMode: strict`).
+- **Stack (aligned with `lgtmnet`)**: React 19, TypeScript, Vite 8, Tailwind CSS 4 (`@tailwindcss/vite`), TanStack Router (`@tanstack/react-router`), TanStack Query (`@tanstack/react-query`), self-hosted `@fontsource-variable/geist` & `@fontsource-variable/geist-mono`, `lucide-react`, `@radix-ui/react-slot`, `class-variance-authority`, `clsx`, `tailwind-merge`, `@fafa/i18n`, Vitest. All third-party packages declared strictly in root `pnpm-workspace.yaml` catalog (`catalogMode: strict`).
 - **No built-in prose editor**: Writing happens in external editors or AI agents; the workbench focuses on fast library switching, searchable directory tree navigation, scroll-preserving live preview sync via SSE, front matter style controls, diagnostics, export, and draft delivery.
 - **Draft-box-only safety boundary**: Never add formal WeChat publishing; real draft delivery always requires a side-effect-free preflight (`POST /api/libraries/:id/draft/plan`) followed by explicit user confirmation matching `expectedBuildHash` (`POST /api/libraries/:id/draft/push`).
 - **Night diagnostic invariance**: Switching Night appearance/theme may darken outer workbench chrome and the outer preview stage matte, but the WeChat article container inside the preview iframe must remain light (`#ffffff`) and must never override article theme colors or invert images, Mermaid, or LaTeX static graphics.
@@ -43,7 +43,7 @@ Unlike browser-only WeChat Markdown editors that trap content in cloud storage o
 
 - Architecture & execution specs in `docs/architecture.md` and `AGENTS.md`.
 - Existing HTTP/SSE API contract in `packages/web-server` and `apps/web/src/api.ts`.
-- Real multi-article WeChat Markdown library at `/Users/elonzh/workspace/memento` plus fixture libraries `examples/getting-started` and `examples/obsidian-vault`.
+- Fixture content libraries `examples/getting-started` and `examples/obsidian-vault`.
 - Existing bilingual copy catalog in `apps/web/src/i18n.ts` and tests in `apps/web/src/__tests__/`.
 - Absences not to fabricate: No cloud sync, team collaboration, analytics dashboards, formal publishing buttons, or prose editor claims.
 

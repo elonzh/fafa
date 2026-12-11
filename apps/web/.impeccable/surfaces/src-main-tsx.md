@@ -20,7 +20,7 @@ Binding sibling visual world of `lgtmnet`: monochrome cool-paper Light (`#fafafa
 
 ### FIRST VIEWPORT
 
-Three-pane viewport-locked desktop shell (`lg:h-dvh lg:overflow-hidden`, `min-h-0 flex-1`): `264px` left rail (`BrandLockup`, library switcher, article search + tree, theme toggle + Accounts/History/Language footer), `48px` top bar (quiet `Library / relative/path.md` breadcrumb + refresh on left; `Desktop/Mobile` width switch, `Day/Night` outer canvas switch, solid-ink `Copy HTML` primary CTA, and Inspector toggle on right), centered Precision WeChat Proofing Mat with flush specimen ruler header (`<h1>` title, width gauge, article theme, code theme, live `fs.watch` sync pulse/timestamp, build hash) above the `#ffffff` WeChat article sheet, and `320px` right inspector (`UnderlineTabs`: Style / Deliver).
+Three-pane viewport-locked desktop shell (`lg:h-dvh lg:overflow-hidden`, `min-h-0 flex-1`): `264px` default (`220px–480px` drag-resizable) left rail (`BrandLockup`, library switcher, article search + tree, theme toggle + Accounts/History/Language footer), `48px` top bar (quiet `Library / relative/path.md` breadcrumb + refresh on left; `Desktop/Mobile` width switch, `Day/Night` outer canvas switch, solid-ink `Copy HTML` primary CTA, and Inspector toggle on right), centered Precision WeChat Proofing Mat with flush specimen ruler header (`<h1>` title, width gauge, article theme, code theme, live `fs.watch` sync pulse/timestamp, build hash) above the `#ffffff` WeChat article sheet, and `320px` right inspector (`UnderlineTabs`: Style / Deliver).
 
 ### FORM
 
