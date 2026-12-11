@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 
 import { execFile } from "node:child_process";
-import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { mkdir, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -115,26 +114,6 @@ function presetIds(optionsResponse) {
   return ids;
 }
 
-function browserLaunchOptions(runtime) {
-  if (runtime?.status !== "ready") {
-    fail("BROWSER_NOT_FOUND：未找到可用浏览器；请显式配置浏览器或安装 FaFa 受管理运行时");
-  }
-  if (runtime.executablePath) {
-    return { executablePath: runtime.executablePath, chromiumSandbox: true, headless: true };
-  }
-  if (runtime.channel === "chrome" || runtime.channel === "msedge") {
-    return { channel: runtime.channel, chromiumSandbox: true, headless: true };
-  }
-  fail("浏览器状态缺少可启动的 executablePath 或 channel");
-}
-
-function loadChromium() {
-  const require = createRequire(pathToFileURL(resolve(repositoryRoot, "packages/exporter/package.json")));
-  const loaded = require("playwright-core");
-  if (!loaded?.chromium) fail("无法加载 playwright-core Chromium");
-  return loaded.chromium;
-}
-
 async function writeReport(out, report) {
   const destination = resolve(out, "theme-review-report.json");
   const temporary = `${destination}.${process.pid}.tmp`;
@@ -166,21 +145,6 @@ async function prepareThemeProject(out, fafa, theme) {
   };
 }
 
-async function captureScreenshot(browser, html, appearance, width, output) {
-  const context = await browser.newContext({
-    viewport: { width, height: 844 },
-    deviceScaleFactor: 2,
-  });
-  try {
-    const page = await context.newPage();
-    await page.route(/^https?:\/\//iu, async (route) => route.abort());
-    await page.setContent(createReviewDocument(html, appearance), { waitUntil: "load" });
-    await page.screenshot({ type: "png", fullPage: true, path: output });
-  } finally {
-    await context.close();
-  }
-}
-
 export async function main(argv = process.argv.slice(2)) {
   const options = parseArguments(argv);
   await inspectOutputDirectory(options.out);
@@ -201,32 +165,58 @@ export async function main(argv = process.argv.slice(2)) {
   ];
   const browserStatus = await runFafa(options.fafa, browserArguments, "browser status");
   const runtime = browserStatus.data;
-  const chromium = loadChromium();
-  const browser = await chromium.launch(browserLaunchOptions(runtime));
+  if (runtime?.status !== "ready") {
+    const incompleteReport = {
+      version: 1,
+      status: "incomplete",
+      browserSource: "missing",
+      themes: prepared.map((review) => ({
+        check: review.check,
+        html: relative(options.out, review.html),
+        render: review.render,
+        theme: review.theme,
+      })),
+      screenshots: [],
+    };
+    await writeReport(options.out, incompleteReport);
+    fail("BROWSER_NOT_FOUND：未找到可用浏览器；请显式配置浏览器或安装 FaFa 受管理运行时");
+  }
+
   const screenshots = [];
-  try {
-    for (const review of prepared) {
-      const previewHtml = await readFile(review.html, "utf8");
-      for (const appearance of appearances) {
-        for (const width of widths) {
-          const filename = screenshotFilename(review.theme, appearance, width);
-          const output = resolve(options.out, "screenshots", filename);
-          await captureScreenshot(browser, previewHtml, appearance, width, output);
-          screenshots.push({
-            appearance,
-            file: relative(options.out, output),
-            theme: review.theme,
-            width,
-          });
-        }
+  for (const review of prepared) {
+    for (const appearance of appearances) {
+      for (const width of widths) {
+        const filename = screenshotFilename(review.theme, appearance, width);
+        const output = resolve(options.out, "screenshots", filename);
+        const exportArguments = [
+          "--project",
+          review.project,
+          "export",
+          "content/theme-validation.md",
+          "--format",
+          "png",
+          "--appearance",
+          appearance,
+          "--width",
+          String(width),
+          "--out",
+          output,
+          ...(options.browserPath ? ["--browser-path", options.browserPath] : []),
+        ];
+        await runFafa(options.fafa, exportArguments, `${review.theme} export ${appearance} ${width}`);
+        screenshots.push({
+          appearance,
+          file: relative(options.out, output),
+          theme: review.theme,
+          width,
+        });
       }
     }
-  } finally {
-    await browser.close();
   }
 
   const report = {
     version: 1,
+    status: "complete",
     browserSource: runtime.source,
     themes: prepared.map((review) => ({
       check: review.check,

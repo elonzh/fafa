@@ -35,6 +35,8 @@ describe("createExportDocument", () => {
     expect(document).toContain('data-fafa-appearance="night"');
     expect(document).toContain("background: #111827");
     expect(document).toContain("background: #fff");
+    expect(document).toContain("padding: 24px");
+    expect(document).toContain("padding: 24px 16px");
     expect(document).toContain("display: flow-root");
     expect(document).toContain("color:#112233");
     expect(document).not.toMatch(/filter\s*:/u);

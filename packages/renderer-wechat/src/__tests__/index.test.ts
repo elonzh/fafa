@@ -709,6 +709,7 @@ describe("wechat renderer", () => {
     expect(rendered.html).toContain("☐ ");
     expect(rendered.html).toContain("text-align: center");
     expect(rendered.html).toContain("text-align: right");
+    expect(rendered.html).toContain("color: #4b5563");
     expect(rendered.html).not.toContain("x^2 + y^2 = z^2");
     expect(rendered.html).toContain('alt="行内数学公式"');
     expect(

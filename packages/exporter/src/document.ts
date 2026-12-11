@@ -25,7 +25,8 @@ export function createExportDocument(options: CreateExportDocumentOptions): stri
   const appearance = options.appearance ?? "day";
   const night = appearance === "night";
   const canvas = night ? "#111827" : "#fff";
-  const bodyPadding = night ? "24px 0" : "0";
+  const bodyPadding = night ? "24px 16px" : "0";
+  const mobileBodyPadding = night ? "16px 12px" : "0";
   const minHeight = night ? "calc(100vh - 48px)" : "100vh";
   return `<!doctype html>
 <html lang="zh-CN" data-fafa-appearance="${appearance}">
@@ -38,7 +39,8 @@ export function createExportDocument(options: CreateExportDocumentOptions): stri
     *, *::before, *::after { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; background: ${canvas}; }
     body { padding: ${bodyPadding}; color: #000; color-scheme: light; }
-    main { display: flow-root; width: 100%; max-width: ${options.width}px; min-height: ${minHeight}; margin: 0 auto; background: #fff; }
+    main { display: flow-root; width: 100%; max-width: ${options.width}px; min-height: ${minHeight}; margin: 0 auto; padding: 24px; background: #fff; }
+    @media (max-width: 480px) { body { padding: ${mobileBodyPadding}; } main { padding: 20px; } }
   </style>
 </head>
 <body>

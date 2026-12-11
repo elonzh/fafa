@@ -222,8 +222,31 @@ function tokenStyle(token: PreparedCodeToken): string {
   return declarations.length ? ` style="${escapeHtml(declarations.join("; "))}"` : "";
 }
 
+function hexLuminance(hexColor: string): number | undefined {
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hexColor.trim());
+  if (!match?.[1]) return undefined;
+  let hex = match[1];
+  if (hex.length === 3) {
+    hex = `${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`;
+  }
+  const channel = (start: number): number => {
+    const srgb = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
+    return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
+}
+
+function codeLanguageLabelColor(background: string): string {
+  const luminance = hexLuminance(background);
+  // Light Shiki backgrounds get a dark high-contrast label (>6.8:1 on white); dark backgrounds get a crisp light label (>8:1).
+  return luminance !== undefined && luminance < 0.35 ? "#c9d1d9" : "#4b5563";
+}
+
 function renderCodeBlock(block: PreparedCodeBlock, location: string): string {
-  const language = block.language ? `<p class="fafa-code-language">${leaf(block.language)}</p>` : "";
+  const labelColor = codeLanguageLabelColor(block.background);
+  const language = block.language
+    ? `<p class="fafa-code-language" style="color: ${labelColor}">${leaf(block.language)}</p>`
+    : "";
   const lines = block.lines.map((line) => {
     const content = line.map(
       (token) => `<span leaf=""${tokenStyle(token)}>${escapeHtml(token.content)}</span>`,
