@@ -84,6 +84,7 @@ description: 使用 FaFa CLI 管理预置或项目 CSS 主题、Shiki 代码主�
 - 文章主题、代码高亮主题与图片图注全部通过 `fafa --json options` 查询可选值，并直接写入 `fafa.config.yaml` 的 `defaults.*`（项目默认）或文章 front matter 的 `theme` / `codeTheme` / `imageCaption`（单篇覆盖）。自定义主题必须是项目内 CSS 文件；不要在 Markdown 正文中手写 `<style>`、临时 class、高亮 HTML 或模拟图注 HTML。
 - 使用 ` ```mermaid ` 围栏描述图表。FaFa 会离线生成静态图片并走正常素材管线；不要在正文中加入 Mermaid 脚本、远程渲染服务或内嵌 SVG。
 - 使用 `$...$` 书写行内 LaTeX 公式，使用独占一段的 `$$...$$` 书写块级公式。FaFa 会用受限 MathJax 组件离线生成静态图片并走正常素材管线；不要在正文中加入 MathJax 脚本、外部公式服务、`\require` 或手工生成的公式 HTML/SVG。
+- 嵌入已关联的微信小程序时，文字/图片跳转使用 `[文本](miniprogram://<alias-or-appId>/<path>)` 或 `[![alt](img)](miniprogram://<alias-or-appId>/<path>)`，小程序卡片使用 ` ```miniprogram ` YAML 围栏块（支持 `ref` 复用 `fafa.config.yaml` 的 `miniprograms` 别名，封面图推荐 5:4 比例并走正文图片上传管线）；不要在 Markdown 中手写原始 `<mp-common-miniprogram>` 或 `<a>` HTML 标签。
 - 图片使用项目内相对路径或 HTTPS 来源。不得在 Markdown 中将其替换为临时微信 URL。
 - 草稿投递时让 FaFa 将正文图片上传到微信图文图片接口，只把封面写入永久素材库；不要为了取得正文 URL 而预先创建永久图片素材。
 - 从 stdin 校验、渲染或导出 Markdown 时，把 `-` 作为文章参数，并用 `--source-path` 指向已有源文稿，使相对素材和文章身份能够确定性解析；stdin 内容必须包含完整 front matter。

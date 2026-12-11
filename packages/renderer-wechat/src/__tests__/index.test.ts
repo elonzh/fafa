@@ -28,6 +28,8 @@ function article(markdown: string): ParsedArticle {
     },
     tree: unified().use(remarkParse).parse(markdown),
     assets: [],
+    miniProgramCards: new Map(),
+    miniProgramLinks: new Map(),
     diagnostics: [],
     sourceLineOffset: 0,
   };
@@ -455,5 +457,176 @@ describe("wechat renderer", () => {
 
     expect(first.buildHash).not.toBe(second.buildHash);
     expect(first.buildHash).not.toBe(themed.buildHash);
+  });
+
+  it("renders miniprogram cards, text links, and image links in both preview and final WeChat modes", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-render-mp-"));
+    const cardPng = await sharp({
+      create: { width: 500, height: 400, channels: 4, background: { r: 7, g: 193, b: 96, alpha: 1 } },
+    })
+      .png()
+      .toBuffer();
+    const bannerPng = await sharp({
+      create: { width: 400, height: 200, channels: 4, background: { r: 37, g: 99, b: 235, alpha: 1 } },
+    })
+      .png()
+      .toBuffer();
+    await writeFile(join(root, "card.png"), cardPng);
+    await writeFile(join(root, "banner.png"), bannerPng);
+
+    const parsed = await parseArticleContent(
+      root,
+      root,
+      [
+        "---",
+        "title: 小程序嵌入",
+        "---",
+        "",
+        "点击 [进入首页](miniprogram://shop?src=article) 查看详情。",
+        "",
+        "[![促销海报](./banner.png)](miniprogram://wx1234567890abcdef/pages/promo)",
+        "",
+        "```miniprogram",
+        "ref: shop",
+        "title: 精选好物卡片",
+        "path: pages/product/detail?id=42",
+        "image: ./card.png",
+        "```",
+        "",
+      ].join("\n"),
+      join(root, "post.md"),
+    );
+
+    const theme = await resolveWechatTheme(root, "default");
+    const miniprograms = {
+      shop: {
+        appId: "wxabcdef1234567890",
+        nickname: "示例商店",
+        path: "pages/index/index",
+        fallbackUrl: "https://example.com/shop",
+        serviceType: 0 as const,
+      },
+    };
+    const resolvedAssets = parsed.assets.map((asset, index) => ({
+      ...asset,
+      hash: `hash-${index}`,
+      mimeType: "image/png",
+      bytes: index === 0 ? new Uint8Array(bannerPng) : new Uint8Array(cardPng),
+      filename: index === 0 ? "banner.png" : "card.png",
+      transformKey: "original",
+    }));
+    const previewUrls = new Map(
+      resolvedAssets.map((asset) => [
+        asset.id,
+        `data:image/png;base64,${Buffer.from(asset.bytes).toString("base64")}`,
+      ]),
+    );
+    const finalUrls = new Map(
+      resolvedAssets.map((asset, index) => [asset.id, `https://mmbiz.qpic.cn/mp-${index}`]),
+    );
+
+    const preview = await renderWechatArticle(parsed, metadata, {
+      theme,
+      assets: resolvedAssets,
+      assetUrls: previewUrls,
+      miniprograms,
+    });
+    expect(preview.diagnostics).toEqual([]);
+    expect(preview.html).not.toContain("<mp-common-miniprogram");
+    expect(preview.html).toContain('data-miniprogram-appid="wxabcdef1234567890"');
+    expect(preview.html).toContain('data-miniprogram-path="pages/index/index?src=article"');
+    expect(preview.html).toContain('data-miniprogram-type="text"');
+    expect(preview.html).toContain('data-miniprogram-type="image"');
+    expect(preview.html).toContain('data-miniprogram-type="card"');
+    expect(preview.html).toContain("精选好物卡片");
+    expect(preview.html).not.toContain("class=");
+
+    const finalRender = await renderWechatArticle(parsed, metadata, {
+      theme,
+      assets: resolvedAssets,
+      assetUrls: finalUrls,
+      final: true,
+      miniprograms,
+    });
+    expect(finalRender.diagnostics).toEqual([]);
+    expect(finalRender.html).toContain("<mp-common-miniprogram");
+    expect(finalRender.html).toContain('data-miniprogram-appid="wxabcdef1234567890"');
+    expect(finalRender.html).toContain('data-miniprogram-path="pages/product/detail?id=42"');
+    expect(finalRender.html).toContain('data-miniprogram-title="精选好物卡片"');
+    expect(finalRender.html).toContain('data-miniprogram-imageurl="https://mmbiz.qpic.cn/mp-1"');
+    expect(finalRender.html).toContain('data-miniprogram-nickname="示例商店"');
+    expect(finalRender.html).toContain('data-miniprogram-servicetype="0"');
+    expect(finalRender.html).toContain('href="https://example.com/shop"');
+    expect(finalRender.html).toContain('data-miniprogram-appid="wx1234567890abcdef"');
+    expect(finalRender.html).not.toContain("class=");
+    expect(finalRender.html).not.toContain("data:image/");
+
+    const updatedConfigRender = await renderWechatArticle(parsed, metadata, {
+      theme,
+      assets: resolvedAssets,
+      assetUrls: previewUrls,
+      miniprograms: {
+        shop: { ...miniprograms.shop, nickname: "改名后的商店" },
+      },
+    });
+    expect(updatedConfigRender.buildHash).not.toBe(preview.buildHash);
+  });
+
+  it("reports missing miniprogram aliases, non-5:4 card image warnings, and final data URLs", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-render-mp-diag-"));
+    const widePng = await sharp({
+      create: { width: 800, height: 400, channels: 4, background: { r: 20, g: 20, b: 20, alpha: 1 } },
+    })
+      .png()
+      .toBuffer();
+    await writeFile(join(root, "wide.png"), widePng);
+
+    const parsed = await parseArticleContent(
+      root,
+      root,
+      [
+        "---",
+        "title: 校验测试",
+        "---",
+        "",
+        "[未知别名](miniprogram://missing/pages/index)",
+        "",
+        "```miniprogram",
+        "appId: wx1234567890abcdef",
+        "title: 宽图卡片",
+        "image: ./wide.png",
+        "```",
+        "",
+      ].join("\n"),
+      join(root, "diag.md"),
+    );
+
+    const theme = await resolveWechatTheme(root, "default");
+    const resolvedAssets = parsed.assets.map((asset) => ({
+      ...asset,
+      hash: "wide-hash",
+      mimeType: "image/png",
+      bytes: new Uint8Array(widePng),
+      filename: "wide.png",
+      transformKey: "original",
+    }));
+    const rendered = await renderWechatArticle(parsed, metadata, {
+      theme,
+      assets: resolvedAssets,
+      assetUrls: new Map(resolvedAssets.map((asset) => [asset.id, "https://mmbiz.qpic.cn/wide"])),
+    });
+
+    expect(rendered.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "MINIPROGRAM_ALIAS_NOT_FOUND", severity: "error" }),
+    );
+    expect(rendered.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "MINIPROGRAM_CARD_IMAGE_ASPECT_RATIO", severity: "warning" }),
+    );
+    expect(
+      validateWechatHtml(
+        '<mp-common-miniprogram data-miniprogram-imageurl="data:image/png;base64,AA=="></mp-common-miniprogram>',
+        true,
+      ),
+    ).toContainEqual(expect.objectContaining({ code: "WECHAT_DATA_URL", severity: "error" }));
   });
 });

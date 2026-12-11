@@ -5,6 +5,8 @@ import { createProject, upsertAccount } from "@fafa/config";
 import type {
   WechatArticleImageUploadResult,
   WechatCapabilityProbe,
+  WechatCredential,
+  WechatDraftArticle,
   WechatDraftClient,
   WechatPermanentImageUploadResult,
 } from "@fafa/wechat-client";
@@ -28,7 +30,9 @@ class FakeWechatClient implements WechatDraftClient {
       url: `https://mmbiz.qpic.cn/cover-${this.uploadPermanentImage.mock.calls.length}`,
     }),
   );
-  readonly createDraft = vi.fn(async (): Promise<string> => "draft-1");
+  readonly createDraft = vi.fn(
+    async (_credential: WechatCredential, _article: WechatDraftArticle): Promise<string> => "draft-1",
+  );
   readonly updateDraft = vi.fn(async (): Promise<void> => undefined);
   readonly probeDraftCapability = vi.fn(
     async (): Promise<WechatCapabilityProbe> => ({
@@ -91,6 +95,91 @@ describe("FaFaService", () => {
     expect(html).not.toContain("fafa-preview-fab");
     expect(html).not.toContain("<script");
     service.close();
+  });
+
+  it("builds, exports, and delivers articles with embedded WeChat Mini Programs", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-application-mp-"));
+    temporaryDirectories.push(root);
+    const home = join(root, ".home");
+    await writeFile(
+      join(root, "fafa.config.yaml"),
+      [
+        "version: 1",
+        "miniprograms:",
+        "  shop:",
+        "    appId: wx1234567890abcdef",
+        "    nickname: 发发小店",
+        "    path: pages/index/index",
+        "    fallbackUrl: https://example.com/shop",
+        "",
+      ].join("\n"),
+    );
+    await writeFile(join(root, "cover.png"), TINY_PNG);
+    await writeFile(join(root, "banner.png"), TINY_PNG);
+    await writeFile(join(root, "card.png"), TINY_PNG);
+    await writeFile(
+      join(root, "post.md"),
+      [
+        "---",
+        "id: mp-post",
+        "title: 小程序推文",
+        "cover: ./cover.png",
+        "---",
+        "",
+        "欢迎访问 [发发小店](miniprogram://shop/pages/home)。",
+        "",
+        "[![海报](./banner.png)](miniprogram://shop/pages/banner)",
+        "",
+        "```miniprogram",
+        "ref: shop",
+        "title: 今日推荐好物",
+        "path: pages/item/detail?id=9",
+        "image: ./card.png",
+        "```",
+        "",
+      ].join("\n"),
+    );
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "测试号",
+        appId: "wx0000000000000001",
+        appSecret: "secret",
+        test: true,
+      },
+      home,
+    );
+
+    const wechat = new FakeWechatClient();
+    const service = await FaFaService.open(root, { wechat, home });
+    try {
+      const built = await service.build("post.md");
+      expect(built.artifact.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
+      expect(built.artifact.html).toContain("今日推荐好物");
+      expect(built.artifact.html).not.toContain("<mp-common-miniprogram");
+
+      const exported = await service.exportArticle("post.md", { format: "html" });
+      const exportedHtml = new TextDecoder().decode(exported.bytes);
+      expect(exportedHtml).toContain("今日推荐好物");
+      expect(exportedHtml).toContain("发发小店");
+
+      const receipt = await service.pushDraft("post.md", "main");
+      expect(receipt.action).toBe("created");
+      expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(1);
+      expect(wechat.uploadArticleImage).toHaveBeenCalledTimes(1); // identical TINY_PNG hash deduplicated across banner/card!
+      const pushed = wechat.createDraft.mock.calls[0]?.[1];
+      expect(pushed?.content).toContain("<mp-common-miniprogram");
+      expect(pushed?.content).toContain('data-miniprogram-appid="wx1234567890abcdef"');
+      expect(pushed?.content).toContain('data-miniprogram-path="pages/item/detail?id=9"');
+      expect(pushed?.content).toContain('data-miniprogram-title="今日推荐好物"');
+      expect(pushed?.content).toContain('data-miniprogram-imageurl="https://mmbiz.qpic.cn/article-1"');
+      expect(pushed?.content).toContain('data-miniprogram-type="text"');
+      expect(pushed?.content).toContain('data-miniprogram-type="image"');
+      expect(pushed?.content).not.toContain("data:image/");
+    } finally {
+      service.close();
+    }
   });
 
   it("rejects export diagnostics with the shared validation error before resolving a browser", async () => {

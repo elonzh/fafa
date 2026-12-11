@@ -518,6 +518,7 @@ export class FaFaService {
         assets,
         assetUrls: previewUrls,
         assetHashes: hashes,
+        miniprograms: this.project.config.miniprograms,
       }),
       renderWechatArticle(parsed, metadata, {
         theme,
@@ -526,6 +527,7 @@ export class FaFaService {
         assetUrls: previewUrls,
         assetHashes: hashes,
         includeSourceLocations: true,
+        miniprograms: this.project.config.miniprograms,
       }),
     ]);
     return {
@@ -658,6 +660,7 @@ export class FaFaService {
         assetUrls: inlineUrls,
         final: true,
         assetHashes: hashes,
+        miniprograms: this.project.config.miniprograms,
       });
       if (hasErrors(finalArtifact.diagnostics)) {
         throw new FaFaError("CHECK_FAILED", "Final WeChat HTML failed validation", {

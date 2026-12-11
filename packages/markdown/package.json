@@ -21,7 +21,8 @@
     "remark-gfm": "catalog:",
     "remark-math": "catalog:",
     "remark-parse": "catalog:",
-    "unified": "catalog:"
+    "unified": "catalog:",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@types/mdast": "catalog:"

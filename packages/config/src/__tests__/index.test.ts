@@ -156,6 +156,57 @@ describe("project configuration", () => {
     });
   });
 
+  it("loads and preserves project miniprogram aliases", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-config-miniprograms-"));
+    await writeFile(
+      join(root, "fafa.config.yaml"),
+      [
+        "version: 1",
+        "miniprograms:",
+        "  shop:",
+        "    appId: wx1234567890abcdef",
+        "    nickname: 示例商店",
+        "    path: pages/index/index",
+        "    fallbackUrl: https://example.com/shop",
+        "    serviceType: 0",
+        "",
+      ].join("\n"),
+    );
+
+    const loaded = await loadProject(root);
+    expect(loaded.config.miniprograms).toEqual({
+      shop: {
+        appId: "wx1234567890abcdef",
+        nickname: "示例商店",
+        path: "pages/index/index",
+        fallbackUrl: "https://example.com/shop",
+        serviceType: 0,
+      },
+    });
+
+    const updated = await setProjectDefaultTheme(root, "warm");
+    expect(updated.config.miniprograms).toEqual(loaded.config.miniprograms);
+    const reloaded = await loadProject(root);
+    expect(reloaded.config.miniprograms).toEqual(loaded.config.miniprograms);
+  });
+
+  it.each([
+    ["invalid appId", "version: 1\nminiprograms:\n  shop:\n    appId: bad-id\n"],
+    ["invalid alias", "version: 1\nminiprograms:\n  'bad alias':\n    appId: wx1234567890abcdef\n"],
+    [
+      "non-https fallbackUrl",
+      "version: 1\nminiprograms:\n  shop:\n    appId: wx1234567890abcdef\n    fallbackUrl: http://example.com\n",
+    ],
+    [
+      "invalid serviceType",
+      "version: 1\nminiprograms:\n  shop:\n    appId: wx1234567890abcdef\n    serviceType: 3\n",
+    ],
+  ])("rejects invalid miniprogram config (%s)", async (_label, yaml) => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-config-invalid-mp-"));
+    await writeFile(join(root, "fafa.config.yaml"), yaml);
+    await expect(loadProject(root)).rejects.toMatchObject({ code: "CONFIG_INVALID" });
+  });
+
   it("rejects account-specific fields in article metadata", () => {
     expect(() =>
       parseArticleMetadata({ title: "公众号文章", account: "main" }, "/vault/公众号文章.md"),

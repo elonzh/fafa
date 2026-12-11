@@ -115,4 +115,88 @@ describe("parseArticle", () => {
     );
     expect(nodes).toContainEqual(expect.objectContaining({ type: "text", value: "，商品价格是 $5。" }));
   });
+
+  it("parses miniprogram cards, text links, image links, and shared snippet card images", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-markdown-miniprogram-"));
+    const posts = join(root, "posts");
+    const snippets = join(root, "snippets");
+    await mkdir(posts, { recursive: true });
+    await mkdir(snippets, { recursive: true });
+    await writeFile(join(posts, "banner.png"), "banner");
+    await writeFile(join(snippets, "card.png"), "card");
+    await writeFile(
+      join(snippets, "cta.md"),
+      [
+        "```miniprogram",
+        "ref: shop",
+        "title: 共享好物卡片",
+        "path: /pages/product/detail?id=42",
+        "image: ./card.png",
+        "```",
+        "",
+      ].join("\n"),
+    );
+
+    const sourcePath = join(posts, "article.md");
+    await writeFile(
+      sourcePath,
+      [
+        "---",
+        "title: 小程序测试",
+        "---",
+        "",
+        '点击 [进入商城](miniprogram://shop/pages/home?from=post "示例商店") 或 [直连](miniprogram://wx1234567890abcdef/pages/index)。',
+        "",
+        "[![活动海报](./banner.png)](miniprogram://shop/pages/promo)",
+        "",
+        "![[snippets/cta]]",
+        "",
+      ].join("\n"),
+    );
+
+    const parsed = await parseArticle(root, sourcePath);
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.assets.map((asset) => asset.origin)).toEqual(["article", "shared"]);
+    expect([...parsed.miniProgramLinks.values()]).toEqual([
+      { kind: "text", ref: "shop", path: "pages/home?from=post", nickname: "示例商店" },
+      { kind: "text", appId: "wx1234567890abcdef", path: "pages/index" },
+      { kind: "image", ref: "shop", path: "pages/promo" },
+    ]);
+    expect([...parsed.miniProgramCards.values()]).toEqual([
+      {
+        ref: "shop",
+        title: "共享好物卡片",
+        path: "pages/product/detail?id=42",
+        imageAssetId: parsed.assets[1]?.id,
+      },
+    ]);
+  });
+
+  it("reports diagnostics for invalid miniprogram cards and links", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-markdown-miniprogram-bad-"));
+    const sourcePath = join(root, "bad.md");
+    await writeFile(
+      sourcePath,
+      [
+        "---",
+        "title: 无效小程序",
+        "---",
+        "",
+        "[坏链接](miniprogram://)",
+        "",
+        "```miniprogram",
+        "appId: bad-id",
+        "unknown: 1",
+        "image: ../outside.png",
+        "```",
+        "",
+      ].join("\n"),
+    );
+
+    const parsed = await parseArticle(root, sourcePath);
+    const codes = parsed.diagnostics.map((diagnostic) => diagnostic.code);
+    expect(codes).toContain("MINIPROGRAM_LINK_INVALID");
+    expect(codes).toContain("MINIPROGRAM_CARD_INVALID");
+    expect(codes).toContain("ASSET_OUTSIDE_PROJECT");
+  });
 });

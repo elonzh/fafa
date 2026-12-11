@@ -1,7 +1,16 @@
 import { access, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { type ArticleMetadata, FaFaError, IMAGE_CAPTION_MODES, type ImageCaptionMode } from "@fafa/domain";
+import {
+  type ArticleMetadata,
+  FaFaError,
+  IMAGE_CAPTION_MODES,
+  type ImageCaptionMode,
+  MINIPROGRAM_ALIAS_PATTERN,
+  type MiniProgramProfile,
+  type MiniProgramRegistry,
+  WECHAT_MINIPROGRAM_APPID_PATTERN,
+} from "@fafa/domain";
 import matter from "gray-matter";
 import ignore from "ignore";
 import { parse, stringify } from "yaml";
@@ -9,6 +18,37 @@ import { z } from "zod";
 
 const CONFIG_FILENAME = "fafa.config.yaml";
 const IGNORED_CONTENT_DIRECTORIES = new Set(["node_modules", "dist", "out", "release", "coverage"]);
+
+const httpsUrlSchema = z.url().refine((value) => {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}, "URL must use https:");
+
+const miniProgramProfileSchema = z
+  .object({
+    appId: z.string().regex(WECHAT_MINIPROGRAM_APPID_PATTERN, "Invalid WeChat Mini Program appId"),
+    nickname: z.string().trim().min(1).max(64).optional(),
+    path: z.string().trim().min(1).optional(),
+    fallbackUrl: httpsUrlSchema.optional(),
+    serviceType: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+  })
+  .strict()
+  .transform(
+    (profile): MiniProgramProfile => ({
+      appId: profile.appId,
+      ...(profile.nickname !== undefined ? { nickname: profile.nickname } : {}),
+      ...(profile.path !== undefined ? { path: profile.path } : {}),
+      ...(profile.fallbackUrl !== undefined ? { fallbackUrl: profile.fallbackUrl } : {}),
+      ...(profile.serviceType !== undefined ? { serviceType: profile.serviceType } : {}),
+    }),
+  );
+
+const miniProgramRegistrySchema = z
+  .record(z.string().regex(MINIPROGRAM_ALIAS_PATTERN, "Invalid Mini Program alias"), miniProgramProfileSchema)
+  .default({});
 
 const projectConfigSchema = z
   .object({
@@ -22,6 +62,7 @@ const projectConfigSchema = z
         author: z.string().min(1).optional(),
       })
       .default({ theme: "default", codeTheme: "github-light", imageCaption: "none" }),
+    miniprograms: miniProgramRegistrySchema,
   })
   .strict();
 
@@ -63,6 +104,7 @@ const userConfigSchema = z.object({
 });
 
 export type ProjectConfig = z.infer<typeof projectConfigSchema>;
+export type { MiniProgramProfile, MiniProgramRegistry };
 export type StoredAccountConfig = z.infer<typeof storedAccountSchema>;
 export type AccountInput = z.input<typeof accountInputSchema>;
 export type UserConfig = z.infer<typeof userConfigSchema>;
@@ -145,6 +187,14 @@ export async function loadProject(startPath = process.cwd()): Promise<LoadedProj
   };
 }
 
+function serializeProjectConfig(config: ProjectConfig, includeContentDirs = true): string {
+  const { contentDirs, miniprograms, ...rest } = config;
+  const output: Record<string, unknown> = { ...rest };
+  if (includeContentDirs) output.contentDirs = contentDirs;
+  if (Object.keys(miniprograms).length > 0) output.miniprograms = miniprograms;
+  return stringify(output);
+}
+
 export async function createProject(rootPath: string): Promise<LoadedProject> {
   const root = resolve(rootPath);
   const configPath = join(root, CONFIG_FILENAME);
@@ -153,8 +203,7 @@ export async function createProject(rootPath: string): Promise<LoadedProject> {
   }
   const config = projectConfigSchema.parse({ version: 1 });
   await mkdir(root, { recursive: true });
-  const { contentDirs: _contentDirs, ...storedConfig } = config;
-  await writeFile(configPath, stringify(storedConfig), "utf8");
+  await writeFile(configPath, serializeProjectConfig(config, false), "utf8");
   return { root, configPath, config, contentRoots: [root] };
 }
 
@@ -165,7 +214,7 @@ export async function setProjectDefaultTheme(startPath: string, theme: string): 
     defaults: { ...project.config.defaults, theme },
   });
   const temporaryPath = `${project.configPath}.${process.pid}.tmp`;
-  await writeFile(temporaryPath, stringify(config), "utf8");
+  await writeFile(temporaryPath, serializeProjectConfig(config), "utf8");
   await rename(temporaryPath, project.configPath);
   return { ...project, config };
 }
@@ -180,7 +229,7 @@ export async function setProjectDefaultCodeTheme(
     defaults: { ...project.config.defaults, codeTheme },
   });
   const temporaryPath = `${project.configPath}.${process.pid}.tmp`;
-  await writeFile(temporaryPath, stringify(config), "utf8");
+  await writeFile(temporaryPath, serializeProjectConfig(config), "utf8");
   await rename(temporaryPath, project.configPath);
   return { ...project, config };
 }
@@ -195,7 +244,7 @@ export async function setProjectDefaultImageCaption(
     defaults: { ...project.config.defaults, imageCaption },
   });
   const temporaryPath = `${project.configPath}.${process.pid}.tmp`;
-  await writeFile(temporaryPath, stringify(config), "utf8");
+  await writeFile(temporaryPath, serializeProjectConfig(config), "utf8");
   await rename(temporaryPath, project.configPath);
   return { ...project, config };
 }

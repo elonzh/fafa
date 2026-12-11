@@ -541,7 +541,12 @@ export async function prepareWechatRichContent(
       continue;
     }
 
-    if (node.lang?.trim().toLocaleLowerCase() !== "mermaid") {
+    const codeLang = node.lang?.trim().toLocaleLowerCase();
+    if (codeLang === "miniprogram" || codeLang === "wechat-miniprogram") {
+      continue;
+    }
+
+    if (codeLang !== "mermaid") {
       blocks.set(
         node,
         await highlightCode(node.value, node.lang ?? undefined, codeTheme, diagnostics, article, node),

@@ -1,18 +1,47 @@
 import { createHash } from "node:crypto";
 import { access, readdir, readFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
-import { type AssetReference, type Diagnostic, FaFaError, type SourceManuscript } from "@fafa/domain";
+import {
+  type AssetReference,
+  type Diagnostic,
+  FaFaError,
+  MINIPROGRAM_ALIAS_PATTERN,
+  type MiniProgramServiceType,
+  type SourceManuscript,
+  WECHAT_MINIPROGRAM_APPID_PATTERN,
+} from "@fafa/domain";
 import matter from "gray-matter";
-import type { Image, Node, Root } from "mdast";
+import type { Code, Image, Link, Node, Root } from "mdast";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
+import { parse as parseYaml } from "yaml";
+
+export interface ParsedMiniProgramCard {
+  ref?: string;
+  appId?: string;
+  title: string;
+  imageAssetId?: string;
+  path?: string;
+  nickname?: string;
+  serviceType?: MiniProgramServiceType;
+}
+
+export interface ParsedMiniProgramLink {
+  kind: "text" | "image";
+  ref?: string;
+  appId?: string;
+  path?: string;
+  nickname?: string;
+}
 
 export interface ParsedArticle {
   manuscript: SourceManuscript;
   tree: Root;
   assets: AssetReference[];
+  miniProgramCards: ReadonlyMap<Code, ParsedMiniProgramCard>;
+  miniProgramLinks: ReadonlyMap<Link, ParsedMiniProgramLink>;
   diagnostics: Diagnostic[];
   sourceLineOffset: number;
 }
@@ -219,13 +248,33 @@ function rewriteRelativeImages(markdown: string, sourceDir: string, articleDir: 
   });
 }
 
+function rewriteRelativeMiniProgramImages(markdown: string, sourceDir: string, articleDir: string): string {
+  return markdown.replace(
+    /^(`{3,}|~{3,})[ \t]*(?:wechat-)?miniprogram[ \t]*\r?\n([\s\S]*?)^\1[ \t]*$/gim,
+    (block) =>
+      block.replace(
+        /^([ \t]*image[ \t]*:[ \t]*)(['"]?)([^'"\r\n]+)\2([ \t]*)$/gm,
+        (line, prefix: string, quote: string, rawPath: string, suffix: string) => {
+          const trimmed = rawPath.trim();
+          if (!trimmed || /^(?:https?:|data:|asset:)/i.test(trimmed)) return line;
+          const target = resolve(sourceDir, decodeURIComponent(trimmed.split(/[?#]/, 1)[0] ?? trimmed));
+          return `${prefix}${quote}${relativeMarkdownPath(articleDir, target)}${quote}${suffix}`;
+        },
+      ),
+  );
+}
+
 async function expandObsidianEmbeds(
   context: EmbedContext,
   currentSource: string,
   markdown: string,
   stack: string[],
 ): Promise<string> {
-  let content = protectCode(context, markdown);
+  const prepared =
+    dirname(currentSource) === context.articleDir
+      ? markdown
+      : rewriteRelativeMiniProgramImages(markdown, dirname(currentSource), context.articleDir);
+  let content = protectCode(context, prepared);
   content =
     dirname(currentSource) === context.articleDir
       ? content
@@ -302,7 +351,71 @@ export async function parseArticleContent(
   const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(expanded) as Root;
   const diagnostics: Diagnostic[] = [];
   const assets: AssetReference[] = [];
+  const miniProgramCards = new Map<Code, ParsedMiniProgramCard>();
+  const miniProgramLinks = new Map<Link, ParsedMiniProgramLink>();
   let imageIndex = 0;
+
+  async function registerInlineImageAsset(
+    sourceInput: string,
+    node: Node,
+    meta?: { alt?: string; title?: string },
+  ): Promise<string | undefined> {
+    const source = sourceInput.trim();
+    const id = `asset-${imageIndex}-${sha256(`${sourcePath}:${imageIndex}:${source}`).slice(0, 12)}`;
+    imageIndex += 1;
+    if (/^https:\/\//i.test(source)) {
+      assets.push({
+        id,
+        source,
+        origin: "remote",
+        purpose: "inline",
+        remoteUrl: source,
+        ...(meta?.alt ? { alt: meta.alt } : {}),
+        ...(meta?.title ? { title: meta.title } : {}),
+      });
+      return id;
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(source)) {
+      diagnostics.push({
+        code: "ASSET_SCHEME_NOT_ALLOWED",
+        severity: "error",
+        message: `Only project-local paths and HTTPS images are allowed: ${source}`,
+        location: location(node, sourcePath),
+      });
+      return undefined;
+    }
+
+    const resolvedPath = resolve(articleDir, decodeURIComponent(source.split(/[?#]/, 1)[0] ?? source));
+    if (!isInside(projectRoot, resolvedPath)) {
+      diagnostics.push({
+        code: "ASSET_OUTSIDE_PROJECT",
+        severity: "error",
+        message: `Asset escapes project root: ${source}`,
+        location: location(node, sourcePath),
+      });
+      return undefined;
+    }
+    if (!(await exists(resolvedPath))) {
+      diagnostics.push({
+        code: "ASSET_NOT_FOUND",
+        severity: "error",
+        message: `Asset does not exist: ${source}`,
+        location: location(node, sourcePath),
+      });
+      return undefined;
+    }
+
+    assets.push({
+      id,
+      source,
+      origin: resolvedPath.startsWith(`${resolve(articleDir)}${sep}`) ? "article" : "shared",
+      purpose: "inline",
+      resolvedPath,
+      ...(meta?.alt ? { alt: meta.alt } : {}),
+      ...(meta?.title ? { title: meta.title } : {}),
+    });
+    return id;
+  }
 
   walk(tree, (node) => {
     if (node.type === "html") {
@@ -317,67 +430,231 @@ export async function parseArticleContent(
   });
 
   const images: Image[] = [];
+  const miniProgramCodeNodes: Code[] = [];
+  const linkNodes: Link[] = [];
   walk(tree, (node) => {
     if (node.type === "image") images.push(node as Image);
+    if (node.type === "code") {
+      const lang = (node as Code).lang?.trim().toLowerCase();
+      if (lang === "miniprogram" || lang === "wechat-miniprogram") {
+        miniProgramCodeNodes.push(node as Code);
+      }
+    }
+    if (node.type === "link" && /^miniprogram:/i.test((node as Link).url.trim())) {
+      linkNodes.push(node as Link);
+    }
   });
 
   for (const image of images) {
-    const source = image.url.trim();
-    const id = `asset-${imageIndex}-${sha256(`${sourcePath}:${imageIndex}:${source}`).slice(0, 12)}`;
-    imageIndex += 1;
-    if (/^https:\/\//i.test(source)) {
-      assets.push({
-        id,
-        source,
-        origin: "remote",
-        purpose: "inline",
-        remoteUrl: source,
-        ...(image.alt ? { alt: image.alt } : {}),
-        ...(image.title ? { title: image.title } : {}),
-      });
-      image.url = `asset://${id}`;
-      continue;
-    }
-    if (/^[a-z][a-z0-9+.-]*:/i.test(source)) {
-      diagnostics.push({
-        code: "ASSET_SCHEME_NOT_ALLOWED",
-        severity: "error",
-        message: `Only project-local paths and HTTPS images are allowed: ${source}`,
-        location: location(image, sourcePath),
-      });
-      continue;
-    }
-
-    const resolvedPath = resolve(articleDir, decodeURIComponent(source.split(/[?#]/, 1)[0] ?? source));
-    if (!isInside(projectRoot, resolvedPath)) {
-      diagnostics.push({
-        code: "ASSET_OUTSIDE_PROJECT",
-        severity: "error",
-        message: `Asset escapes project root: ${source}`,
-        location: location(image, sourcePath),
-      });
-      continue;
-    }
-    if (!(await exists(resolvedPath))) {
-      diagnostics.push({
-        code: "ASSET_NOT_FOUND",
-        severity: "error",
-        message: `Asset does not exist: ${source}`,
-        location: location(image, sourcePath),
-      });
-      continue;
-    }
-
-    assets.push({
-      id,
-      source,
-      origin: resolvedPath.startsWith(`${resolve(articleDir)}${sep}`) ? "article" : "shared",
-      purpose: "inline",
-      resolvedPath,
+    const id = await registerInlineImageAsset(image.url, image, {
       ...(image.alt ? { alt: image.alt } : {}),
       ...(image.title ? { title: image.title } : {}),
     });
-    image.url = `asset://${id}`;
+    if (id) image.url = `asset://${id}`;
+  }
+
+  const allowedCardKeys = new Set(["ref", "appId", "title", "image", "path", "nickname", "serviceType"]);
+  for (const codeNode of miniProgramCodeNodes) {
+    const loc = location(codeNode, sourcePath);
+    let parsedCard: unknown;
+    try {
+      parsedCard = parseYaml(codeNode.value);
+    } catch (error) {
+      diagnostics.push({
+        code: "MINIPROGRAM_CARD_INVALID",
+        severity: "error",
+        message: `Invalid YAML in miniprogram card block: ${error instanceof Error ? error.message : String(error)}`,
+        location: loc,
+      });
+      continue;
+    }
+
+    if (!parsedCard || typeof parsedCard !== "object" || Array.isArray(parsedCard)) {
+      diagnostics.push({
+        code: "MINIPROGRAM_CARD_INVALID",
+        severity: "error",
+        message: "Mini Program card block must be a YAML mapping.",
+        location: loc,
+        hint: "Specify fields such as ref or appId, title, image, and optional path.",
+      });
+      continue;
+    }
+
+    const cardFields = parsedCard as Record<string, unknown>;
+    const unknownKeys = Object.keys(cardFields).filter((key) => !allowedCardKeys.has(key));
+    let invalid = false;
+    if (unknownKeys.length > 0) {
+      diagnostics.push({
+        code: "MINIPROGRAM_CARD_INVALID",
+        severity: "error",
+        message: `Unknown field(s) in miniprogram card block: ${unknownKeys.join(", ")}`,
+        location: loc,
+        hint: "Allowed fields: ref, appId, title, image, path, nickname, serviceType.",
+      });
+      invalid = true;
+    }
+
+    const ref =
+      typeof cardFields.ref === "string" && cardFields.ref.trim() ? cardFields.ref.trim() : undefined;
+    if (cardFields.ref !== undefined && (!ref || !MINIPROGRAM_ALIAS_PATTERN.test(ref))) {
+      diagnostics.push({
+        code: "MINIPROGRAM_CARD_INVALID",
+        severity: "error",
+        message: `Invalid miniprogram ref: ${String(cardFields.ref)}`,
+        location: loc,
+      });
+      invalid = true;
+    }
+
+    const appId =
+      typeof cardFields.appId === "string" && cardFields.appId.trim() ? cardFields.appId.trim() : undefined;
+    if (cardFields.appId !== undefined && (!appId || !WECHAT_MINIPROGRAM_APPID_PATTERN.test(appId))) {
+      diagnostics.push({
+        code: "MINIPROGRAM_CARD_INVALID",
+        severity: "error",
+        message: `Invalid miniprogram appId: ${String(cardFields.appId)}`,
+        location: loc,
+        hint: "Use a WeChat Mini Program AppID like wx1234567890abcdef.",
+      });
+      invalid = true;
+    }
+
+    if (!ref && !appId) {
+      diagnostics.push({
+        code: "MINIPROGRAM_CARD_INVALID",
+        severity: "error",
+        message: "Mini Program card block requires either ref or appId.",
+        location: loc,
+      });
+      invalid = true;
+    }
+
+    const title =
+      typeof cardFields.title === "string" && cardFields.title.trim() ? cardFields.title.trim() : undefined;
+    if (!title) {
+      diagnostics.push({
+        code: "MINIPROGRAM_CARD_INVALID",
+        severity: "error",
+        message: "Mini Program card block requires a non-empty title.",
+        location: loc,
+      });
+      invalid = true;
+    }
+
+    const imageSource =
+      typeof cardFields.image === "string" && cardFields.image.trim() ? cardFields.image.trim() : undefined;
+    if (!imageSource) {
+      diagnostics.push({
+        code: "MINIPROGRAM_CARD_INVALID",
+        severity: "error",
+        message: "Mini Program card block requires a non-empty image.",
+        location: loc,
+      });
+      invalid = true;
+    }
+
+    let path: string | undefined;
+    if (cardFields.path !== undefined) {
+      if (typeof cardFields.path !== "string") {
+        diagnostics.push({
+          code: "MINIPROGRAM_CARD_INVALID",
+          severity: "error",
+          message: "Mini Program card path must be a string.",
+          location: loc,
+        });
+        invalid = true;
+      } else {
+        const normalizedPath = cardFields.path.trim().replace(/^\/+/, "");
+        if (normalizedPath) path = normalizedPath;
+      }
+    }
+
+    let nickname: string | undefined;
+    if (cardFields.nickname !== undefined) {
+      if (typeof cardFields.nickname !== "string" || !cardFields.nickname.trim()) {
+        diagnostics.push({
+          code: "MINIPROGRAM_CARD_INVALID",
+          severity: "error",
+          message: "Mini Program card nickname must be a non-empty string.",
+          location: loc,
+        });
+        invalid = true;
+      } else {
+        nickname = cardFields.nickname.trim();
+      }
+    }
+
+    let serviceType: MiniProgramServiceType | undefined;
+    if (cardFields.serviceType !== undefined) {
+      if (cardFields.serviceType !== 0 && cardFields.serviceType !== 1 && cardFields.serviceType !== 2) {
+        diagnostics.push({
+          code: "MINIPROGRAM_CARD_INVALID",
+          severity: "error",
+          message: `Mini Program card serviceType must be 0, 1, or 2: ${String(cardFields.serviceType)}`,
+          location: loc,
+        });
+        invalid = true;
+      } else {
+        serviceType = cardFields.serviceType;
+      }
+    }
+
+    const imageAssetId = imageSource
+      ? await registerInlineImageAsset(imageSource, codeNode, title ? { alt: title } : undefined)
+      : undefined;
+
+    if (!invalid && title) {
+      miniProgramCards.set(codeNode, {
+        ...(ref ? { ref } : {}),
+        ...(appId ? { appId } : {}),
+        title,
+        ...(imageAssetId ? { imageAssetId } : {}),
+        ...(path ? { path } : {}),
+        ...(nickname ? { nickname } : {}),
+        ...(serviceType === undefined ? {} : { serviceType }),
+      });
+    }
+  }
+
+  for (const linkNode of linkNodes) {
+    const loc = location(linkNode, sourcePath);
+    const rawUrl = linkNode.url.trim();
+    const match = /^miniprogram:\/\/([^/?#]+)(?:\/([^#]*)|(\?[^#]*))?(?:#.*)?$/i.exec(rawUrl);
+    if (!match) {
+      diagnostics.push({
+        code: "MINIPROGRAM_LINK_INVALID",
+        severity: "error",
+        message: `Invalid Mini Program link URL: ${rawUrl}`,
+        location: loc,
+        hint: "Use miniprogram://<alias-or-appId>/<page-path>.",
+      });
+      continue;
+    }
+
+    const target = match[1] as string;
+    const rawPath = match[2] !== undefined ? match[2].trim().replace(/^\/+/, "") : (match[3]?.trim() ?? "");
+    const path = rawPath || undefined;
+    const isDirectAppId = WECHAT_MINIPROGRAM_APPID_PATTERN.test(target);
+    if (!isDirectAppId && !MINIPROGRAM_ALIAS_PATTERN.test(target)) {
+      diagnostics.push({
+        code: "MINIPROGRAM_LINK_INVALID",
+        severity: "error",
+        message: `Invalid Mini Program target in link: ${target}`,
+        location: loc,
+        hint: "Use a registered alias from fafa.config.yaml or a valid AppID like wx1234567890abcdef.",
+      });
+      continue;
+    }
+
+    const kind: ParsedMiniProgramLink["kind"] =
+      linkNode.children.length === 1 && linkNode.children[0]?.type === "image" ? "image" : "text";
+    const nickname = linkNode.title?.trim() || undefined;
+    miniProgramLinks.set(linkNode, {
+      kind,
+      ...(isDirectAppId ? { appId: target } : { ref: target }),
+      ...(path ? { path } : {}),
+      ...(nickname ? { nickname } : {}),
+    });
   }
 
   const id = articleId(projectRoot, sourcePath, frontmatter);
@@ -394,6 +671,8 @@ export async function parseArticleContent(
     },
     tree,
     assets,
+    miniProgramCards,
+    miniProgramLinks,
     diagnostics,
     sourceLineOffset,
   };

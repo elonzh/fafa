@@ -6,11 +6,19 @@ import {
   FaFaError,
   IMAGE_CAPTION_MODES,
   type ImageCaptionMode,
+  type MiniProgramRegistry,
   type RenderArtifact,
 } from "@fafa/domain";
 import { type SupportedLocale, createTranslator } from "@fafa/i18n";
 import type { ParsedArticle } from "@fafa/markdown";
-import type { Image, Nodes, Parent, Root } from "mdast";
+import type { Code, Image, Link, Nodes, Parent, Root } from "mdast";
+import {
+  type MiniProgramResolution,
+  renderMiniProgramCard,
+  renderMiniProgramImageLink,
+  renderMiniProgramTextLink,
+  resolveMiniProgramEmbeds,
+} from "./miniprogram.js";
 import {
   type PreparedCodeBlock,
   type PreparedCodeToken,
@@ -20,7 +28,7 @@ import {
 } from "./rich-content.js";
 import { inlineWechatTheme, type WechatTheme } from "./theme.js";
 
-const RENDERER_VERSION = "wechat-v5";
+const RENDERER_VERSION = "wechat-v6";
 
 export interface ImageCaptionModeSummary {
   id: ImageCaptionMode;
@@ -78,7 +86,9 @@ interface RenderContext {
   imageCaption: ImageCaptionMode;
   includeSourceLocations: boolean;
   sourceLineOffset: number;
+  final: boolean;
   preparation: WechatRenderPreparation;
+  miniPrograms: MiniProgramResolution;
 }
 
 function sourceLocation(node: Nodes, context: RenderContext): string {
@@ -160,6 +170,22 @@ function renderImage(
     : image;
 }
 
+function renderMarkdownImageTag(
+  image: Image,
+  context: RenderContext,
+  location: string,
+): { imageHtml: string; captionHtml?: string } {
+  const id = image.url.startsWith("asset://") ? image.url.slice("asset://".length) : image.url;
+  const url = context.assetUrls.get(id) ?? `asset://${id}`;
+  const asset = context.assets.get(id);
+  const normalizedTitle = nonEmpty(image.title);
+  const titleAttribute = normalizedTitle ? ` title="${escapeHtml(normalizedTitle)}"` : "";
+  const caption = imageCaption(context.imageCaption, image.title, image.alt, asset);
+  const imageHtml = `<img class="fafa-image"${caption ? "" : location} src="${escapeHtml(url)}" alt="${escapeHtml(image.alt ?? "")}"${titleAttribute}>`;
+  const captionHtml = caption ? `<p class="fafa-image-caption">${leaf(caption)}</p>` : undefined;
+  return { imageHtml, ...(captionHtml ? { captionHtml } : {}) };
+}
+
 function renderMarkdownImage(
   image: Image,
   context: RenderContext,
@@ -233,6 +259,25 @@ function renderNode(node: Nodes, context: RenderContext): string {
       if (node.children.length === 1 && node.children[0]?.type === "image") {
         return renderMarkdownImage(node.children[0], context, location, true);
       }
+      if (node.children.length === 1 && node.children[0]?.type === "link") {
+        const linkNode = node.children[0] as Link;
+        const resolvedLink = context.miniPrograms.links.get(linkNode);
+        if (resolvedLink?.kind === "image" && linkNode.children[0]?.type === "image") {
+          const { imageHtml, captionHtml } = renderMarkdownImageTag(
+            linkNode.children[0] as Image,
+            context,
+            "",
+          );
+          return renderMiniProgramImageLink(
+            resolvedLink,
+            imageHtml,
+            captionHtml,
+            location,
+            true,
+            context.final,
+          );
+        }
+      }
       return `<p class="fafa-paragraph"${location}>${children(node, context)}</p>`;
     case "heading": {
       const depth = node.depth;
@@ -259,6 +304,17 @@ function renderNode(node: Nodes, context: RenderContext): string {
         : `<p class="fafa-paragraph"${location}>${leaf(`$$${node.value}$$`)}</p>`;
     }
     case "code": {
+      const miniProgramCard = context.miniPrograms.cards.get(node as Code);
+      if (miniProgramCard) {
+        const imageUrl = miniProgramCard.imageAssetId
+          ? (context.assetUrls.get(miniProgramCard.imageAssetId) ?? `asset://${miniProgramCard.imageAssetId}`)
+          : "";
+        return renderMiniProgramCard(miniProgramCard, imageUrl, location, context.final);
+      }
+      const codeLang = node.lang?.trim().toLocaleLowerCase();
+      if (codeLang === "miniprogram" || codeLang === "wechat-miniprogram") {
+        return "";
+      }
       const prepared = context.preparation.blocks.get(node);
       if (prepared?.kind === "mermaid") {
         const url = context.assetUrls.get(prepared.asset.id) ?? `asset://${prepared.asset.id}`;
@@ -295,6 +351,21 @@ function renderNode(node: Nodes, context: RenderContext): string {
     case "listItem":
       return `<li class="fafa-list-item"${location}>${children(node, context)}</li>`;
     case "link": {
+      const miniProgramLink = context.miniPrograms.links.get(node as Link);
+      if (miniProgramLink) {
+        if (miniProgramLink.kind === "image" && node.children[0]?.type === "image") {
+          const { imageHtml } = renderMarkdownImageTag(node.children[0] as Image, context, "");
+          return renderMiniProgramImageLink(
+            miniProgramLink,
+            imageHtml,
+            undefined,
+            location,
+            false,
+            context.final,
+          );
+        }
+        return renderMiniProgramTextLink(miniProgramLink, children(node, context), location, context.final);
+      }
       const url = safeLink(node.url);
       return url
         ? `<a class="fafa-link" href="${escapeHtml(url)}">${children(node, context)}</a>`
@@ -334,7 +405,7 @@ export function validateWechatHtml(html: string, final = false): Diagnostic[] {
   for (const [pattern, code, message] of forbidden) {
     if (pattern.test(html)) diagnostics.push({ code, severity: "error", message });
   }
-  if (!/<span\s+leaf="">/i.test(html)) {
+  if (!/<span\s+leaf="">/i.test(html) && !/<mp-common-miniprogram[\s>]/i.test(html)) {
     diagnostics.push({
       code: "WECHAT_LEAF_MISSING",
       severity: "error",
@@ -348,7 +419,7 @@ export function validateWechatHtml(html: string, final = false): Diagnostic[] {
       message: "Final HTML contains an unresolved local asset.",
     });
   }
-  if (final && /src="data:/i.test(html)) {
+  if (final && /(?:src|data-miniprogram-imageurl)="data:/i.test(html)) {
     diagnostics.push({
       code: "WECHAT_DATA_URL",
       severity: "error",
@@ -365,6 +436,7 @@ function stableHash(
   theme: WechatTheme,
   preparation: WechatRenderPreparation,
   assetHashes: Map<string, string>,
+  miniProgramHashPayload: unknown[],
 ): string {
   return createHash("sha256")
     .update(
@@ -375,6 +447,7 @@ function stableHash(
         metadata,
         theme: { id: theme.id, css: theme.css },
         codeTheme: preparation.codeTheme.id,
+        miniPrograms: miniProgramHashPayload,
         assets: assets.map((asset) => ({
           id: asset.id,
           source: asset.source,
@@ -394,6 +467,7 @@ export interface RenderWechatOptions {
   includeSourceLocations?: boolean;
   preparation?: WechatRenderPreparation;
   assets?: AssetReference[];
+  miniprograms?: MiniProgramRegistry;
 }
 
 export function listImageCaptionModes(locale: SupportedLocale = "zh-CN"): ImageCaptionModeSummary[] {
@@ -424,23 +498,29 @@ export async function renderWechatArticle(
     final = false,
     assetHashes = new Map(),
     includeSourceLocations = false,
+    miniprograms = {},
   } = options;
   const preparation =
     options.preparation ?? (await prepareWechatRichContent(article, metadata.codeTheme ?? "github-light"));
   const assets = options.assets ?? [...article.assets, ...preparation.assets];
+  const assetMap = new Map(assets.map((asset) => [asset.id, asset]));
+  const miniPrograms = await resolveMiniProgramEmbeds(article, miniprograms, assetMap);
   const imageCaptionMode = resolveImageCaptionMode(metadata.imageCaption ?? "none");
   const body = renderNode(article.tree as Root, {
     assetUrls,
-    assets: new Map(assets.map((asset) => [asset.id, asset])),
+    assets: assetMap,
     imageCaption: imageCaptionMode,
     includeSourceLocations,
     sourceLineOffset: article.sourceLineOffset,
+    final,
     preparation,
+    miniPrograms,
   });
   const html = inlineWechatTheme(`<section class="fafa-article">${body}</section>`, theme);
   const diagnostics = [
     ...article.diagnostics,
     ...preparation.diagnostics,
+    ...miniPrograms.diagnostics,
     ...validateWechatHtml(html, final),
   ];
   for (const asset of assets) {
@@ -457,7 +537,15 @@ export async function renderWechatArticle(
     articleId: article.manuscript.id,
     platform: "wechat",
     html,
-    buildHash: stableHash(article, metadata, assets, theme, preparation, assetHashes),
+    buildHash: stableHash(
+      article,
+      metadata,
+      assets,
+      theme,
+      preparation,
+      assetHashes,
+      miniPrograms.hashPayload,
+    ),
     assets,
     diagnostics,
     generatedAt: new Date().toISOString(),

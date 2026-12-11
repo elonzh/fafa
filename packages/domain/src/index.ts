@@ -13,6 +13,21 @@ export const IMAGE_CAPTION_MODES = [
 
 export type ImageCaptionMode = (typeof IMAGE_CAPTION_MODES)[number];
 
+export const WECHAT_MINIPROGRAM_APPID_PATTERN = /^wx[a-zA-Z0-9]{16}$/;
+export const MINIPROGRAM_ALIAS_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
+
+export type MiniProgramServiceType = 0 | 1 | 2;
+
+export interface MiniProgramProfile {
+  appId: string;
+  nickname?: string;
+  path?: string;
+  fallbackUrl?: string;
+  serviceType?: MiniProgramServiceType;
+}
+
+export type MiniProgramRegistry = Record<string, MiniProgramProfile>;
+
 export interface SourceLocation {
   file: string;
   line?: number;

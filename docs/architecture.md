@@ -59,23 +59,23 @@ flowchart LR
 
 ## 4. 代码模块与包职责
 
-| 目录 / 包                  | 职责边界                                                                                                                                                                                      |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/domain`          | 平台中立领域类型、诊断结构、稳定错误码与 `FaFaError`。                                                                                                                                        |
-| `packages/i18n`            | 界面语言规范化（`zh-CN` 默认 / `en`）、模板插值与共享本地化工具。                                                                                                                             |
-| `packages/config`          | `fafa.config.yaml` 加载与校验、`contentDirs` 递归发现、根 `.gitignore` 过滤、多内容库注册表（`libraries.json`）、front matter 读写、账号凭据管理与安全路径边界。                              |
-| `packages/markdown`        | Markdown/GFM AST 解析、Obsidian 整篇/标题/块/图片嵌入展开（含缺失、歧义与循环检测）、内部链接降级、素材发现与原始 HTML / 危险 URL 拦截。                                                      |
-| `packages/assets`          | 远程 HTTPS 下载保护、图片格式识别、按正文/封面用途转码压缩与内容哈希缓存。                                                                                                                    |
-| `packages/renderer-wechat` | 7 套内置 CSS 主题（唯一权威来源 `themes/`）、自定义主题校验、级联解析与变量实体化全内联、Shiki（Oniguruma/WASM）、Mermaid/MathJax 静态 PNG 转换、图片图注策略与构建哈希。                     |
-| `packages/exporter`        | 复用共享构建结果的离线 HTML、PDF（A4）与 PNG 长图导出、跨平台 Unicode 默认文件名规范化与受控 Chromium 运行时探测/安装。                                                                       |
-| `packages/wechat-client`   | 项目无关的微信公众号请求客户端、Token 抽象、图文图片/永久素材与草稿箱 CRUD API（无其他内部依赖，无正式发布接口）。                                                                            |
-| `packages/wechat-adapter`  | 文件 Token 缓存、微信错误向 FaFa 稳定错误码映射与默认客户端装配。                                                                                                                             |
-| `packages/application`     | 编排离线构建、校验诊断、预览生成、幂等草稿预检/原位投递、`.fafa/` 状态持久化与操作日志。                                                                                                      |
-| `packages/web-server`      | 仅绑定 `127.0.0.1` 的 HTTP/SSE 服务端、按 `libraryId` 隔离的运行时池、`fs.watch` + `.gitignore` 文件监听、直达 URL 构造与跨平台用户级后台常驻服务管理（launchd / systemd / Task Scheduler）。 |
-| `apps/web`                 | 本地多内容库 Web 工作台静态 SPA（React 19 + Tailwind CSS v4 + TanStack Router/Query + 自托管 Geist 字体 + PWA），零外部 CDN 依赖。                                                            |
-| `apps/cli`                 | 命令行入口（`fafa`）与 `@elonzh/fafa` 单包发行脚本（ESM 打包内联 `@fafa/*`、从 catalog 解析第三方运行时依赖、内嵌主题 CSS 与 `apps/web/dist`）。                                              |
-| `apps/docs`                | 唯一公开文档站（Docusaurus 中英文双语 + 本地搜索 + 非 root Nginx 容器镜像），严格排除内部工程文档。                                                                                           |
-| `skills/`                  | 配套 Agent Skills：`fafa`（日常写作、预览、导出与草稿投递）与 `creating-fafa-themes`（主题契约与日间/夜间、390px/760px 四象限视觉验收）。                                                     |
+| 目录 / 包                  | 职责边界                                                                                                                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/domain`          | 平台中立领域类型、诊断结构、稳定错误码与 `FaFaError`。                                                                                                                                                       |
+| `packages/i18n`            | 界面语言规范化（`zh-CN` 默认 / `en`）、模板插值与共享本地化工具。                                                                                                                                            |
+| `packages/config`          | `fafa.config.yaml` 加载与校验（含 `miniprograms` 小程序别名表）、`contentDirs` 递归发现、根 `.gitignore` 过滤、多内容库注册表（`libraries.json`）、front matter 读写、账号凭据管理与安全路径边界。           |
+| `packages/markdown`        | Markdown/GFM AST 解析、Obsidian 整篇/标题/块/图片嵌入展开（含缺失、歧义与循环检测）、内部链接降级、小程序卡片/链接解析、素材发现与原始 HTML / 危险 URL 拦截。                                                |
+| `packages/assets`          | 远程 HTTPS 下载保护、图片格式识别、按正文/封面用途转码压缩与内容哈希缓存。                                                                                                                                   |
+| `packages/renderer-wechat` | 7 套内置 CSS 主题（唯一权威来源 `themes/`）、自定义主题校验、级联解析与变量实体化全内联、Shiki（Oniguruma/WASM）、Mermaid/MathJax 静态 PNG 转换、微信小程序双态渲染与 5:4 封面预警、图片图注策略与构建哈希。 |
+| `packages/exporter`        | 复用共享构建结果的离线 HTML、PDF（A4）与 PNG 长图导出、跨平台 Unicode 默认文件名规范化与受控 Chromium 运行时探测/安装。                                                                                      |
+| `packages/wechat-client`   | 项目无关的微信公众号请求客户端、Token 抽象、图文图片/永久素材与草稿箱 CRUD API（无其他内部依赖，无正式发布接口）。                                                                                           |
+| `packages/wechat-adapter`  | 文件 Token 缓存、微信错误向 FaFa 稳定错误码映射与默认客户端装配。                                                                                                                                            |
+| `packages/application`     | 编排离线构建、校验诊断、预览生成、幂等草稿预检/原位投递、`.fafa/` 状态持久化与操作日志。                                                                                                                     |
+| `packages/web-server`      | 仅绑定 `127.0.0.1` 的 HTTP/SSE 服务端、按 `libraryId` 隔离的运行时池、`fs.watch` + `.gitignore` 文件监听、直达 URL 构造与跨平台用户级后台常驻服务管理（launchd / systemd / Task Scheduler）。                |
+| `apps/web`                 | 本地多内容库 Web 工作台静态 SPA（React 19 + Tailwind CSS v4 + TanStack Router/Query + 自托管 Geist 字体 + PWA），零外部 CDN 依赖。                                                                           |
+| `apps/cli`                 | 命令行入口（`fafa`）与 `@elonzh/fafa` 单包发行脚本（ESM 打包内联 `@fafa/*`、从 catalog 解析第三方运行时依赖、内嵌主题 CSS 与 `apps/web/dist`）。                                                             |
+| `apps/docs`                | 唯一公开文档站（Docusaurus 中英文双语 + 本地搜索 + 非 root Nginx 容器镜像），严格排除内部工程文档。                                                                                                          |
+| `skills/`                  | 配套 Agent Skills：`fafa`（日常写作、预览、导出与草稿投递）与 `creating-fafa-themes`（主题契约与日间/夜间、390px/760px 四象限视觉验收）。                                                                    |
 
 ---
 
@@ -90,7 +90,7 @@ flowchart LR
   D2 -->|"构建哈希一致 + 明确确认"| E["草稿投递\n正文图 uploadimg · 封面永久素材\n创建或原位更新草稿"]
 ```
 
-- **构建哈希防漂移**：源文稿、展开后的共享片段、本地/远程素材、主题与代码高亮配置共同决定 `buildHash`；任何依赖变更都会使旧预检失效，阻止过期投递。
+- **构建哈希防漂移**：源文稿、展开后的共享片段、本地/远程素材、主题、代码高亮与解析后的小程序嵌入配置共同决定 `buildHash`；任何依赖变更都会使旧预检失效，阻止过期投递。
 - **幂等原位更新**：`.fafa/` 按账号隔离保存草稿 `media_id` 回执与素材上传缓存；重复投递同一文章时原位更新既有草稿，绝不在更新失败后静默新建重复草稿。
 - **跨平台导出文件名**：CLI 与 Web 工作台复用 `packages/exporter` 共享规则，保留规范化后的 Unicode 文章 ID，替换非法字符并规避 Windows 保留名；夜间导出附加 `-night` 后缀。
 
