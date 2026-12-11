@@ -23,19 +23,22 @@ tasks:
     cmds:
       - pnpm --filter @fafa/cli... build
 
+  app:build:
+    desc: 统一拓扑构建 FaFa CLI、本地 Web 工作台及其共享 workspace 依赖
+    cmds:
+      - pnpm --filter @fafa/cli... --filter @fafa/web... build
+
   cli:package:
     desc: 打包可发布到 npm 的 @elonzh/fafa CLI 压缩包（含内置 Web 工作台）
     deps:
-      - cli:build
-      - web:build
+      - app:build
     cmds:
       - pnpm --dir apps/cli package
 
   cli:verify:
     desc: 打包并离线验证 @elonzh/fafa npm CLI 压缩包、内置主题、核心命令与 Web 工作台
     deps:
-      - cli:build
-      - web:build
+      - app:build
     cmds:
       - pnpm --dir apps/cli package:verify
 
@@ -109,8 +112,7 @@ tasks:
   dev:install:cli:
     desc: 构建并链接开发版 CLI 与 Web 工作台到 ~/.local/bin/fafa
     deps:
-      - cli:build
-      - web:build
+      - app:build
     cmds:
       - |
         set -eu
@@ -118,8 +120,9 @@ tasks:
         link="$bin_dir/fafa"
         target="{{.ROOT_DIR}}/apps/cli/dist/bin.js"
 
-        if [ -e "$link" ] && [ ! -L "$link" ]; then
-          echo "拒绝覆盖非符号链接：$link" >&2
+        if { [ -e "$link" ] || [ -L "$link" ]; } &&
+           { [ ! -L "$link" ] || [ "$(readlink "$link")" != "$target" ]; }; then
+          echo "拒绝覆盖非本仓库链接：$link" >&2
           exit 1
         fi
 

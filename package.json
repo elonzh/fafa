@@ -9,7 +9,7 @@
     "automation:check": "node scripts/verify-automation.mjs",
     "catalog:check": "node scripts/check-catalog.mjs",
     "release:check": "node scripts/verify-release.mjs",
-    "typecheck": "pnpm -r --if-present typecheck",
+    "typecheck": "pnpm -r --if-present typecheck && tsc -p tsconfig.scripts.json --noEmit",
     "test": "vitest run",
     "test:integration:wechat": "FAFA_WECHAT_INTEGRATION=1 vitest run packages/application/src/__tests__/wechat.integration.test.ts --reporter=verbose",
     "test:watch": "vitest",
@@ -33,7 +33,7 @@
     "yaml": "catalog:"
   },
   "engines": {
-    "node": ">=22.0.0",
+    "node": ">=22.12.0",
     "pnpm": ">=11.0.0 <12.0.0"
   }
 }

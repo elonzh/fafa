@@ -52,7 +52,7 @@ try {
   assert(packagedManifest.type === "module", "npm 包必须声明 type: module");
   assert(packagedManifest.bin?.fafa === "./dist/bin.js", "npm 包必须导出 fafa -> ./dist/bin.js");
   assert(packagedManifest.publishConfig?.access === "public", "npm 包必须声明 publishConfig.access=public");
-  assert(packagedManifest.engines?.node === ">=22.0.0", "npm 包必须声明 engines.node >=22.0.0");
+  assert(packagedManifest.engines?.node === ">=22.12.0", "npm 包必须声明 engines.node >=22.12.0");
   assert(
     packagedManifest.repository?.url === "https://github.com/elonzh/fafa.git",
     "npm 包必须声明公开 GitHub repository 以支持 OIDC Trusted Publishing",
@@ -243,12 +243,33 @@ try {
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
+  let childExited = false;
+  let resolveExit;
+  const childExitPromise = new Promise((onExit) => {
+    resolveExit = onExit;
+  });
+  webChild.once("error", (error) => {
+    childExited = true;
+    resolveExit({ error, code: null, signal: null });
+  });
+  webChild.once("exit", (code, signal) => {
+    childExited = true;
+    resolveExit({ error: null, code, signal });
+  });
+
   try {
     const startPayload = await new Promise((resolveStart, rejectStart) => {
+      let settled = false;
       let stdoutBuf = "";
       let stderrBuf = "";
+      const settle = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(value);
+      };
       const timer = setTimeout(() => {
-        rejectStart(new Error(`打包 CLI 启动 Web 工作台超时: ${stderrBuf}`));
+        settle(rejectStart, new Error(`打包 CLI 启动 Web 工作台超时: ${stderrBuf}`));
       }, 15_000);
       webChild.stdout.on("data", (chunk) => {
         stdoutBuf += chunk.toString("utf8");
@@ -256,8 +277,7 @@ try {
         if (!trimmed) return;
         try {
           const parsed = JSON.parse(trimmed);
-          clearTimeout(timer);
-          resolveStart(parsed);
+          settle(resolveStart, parsed);
         } catch {
           // Wait for complete JSON output
         }
@@ -265,9 +285,15 @@ try {
       webChild.stderr.on("data", (chunk) => {
         stderrBuf += chunk.toString("utf8");
       });
-      webChild.once("exit", (code) => {
-        clearTimeout(timer);
-        rejectStart(new Error(`打包 CLI Web 工作台提前退出 (${code}): ${stderrBuf}`));
+      childExitPromise.then(({ error, code, signal }) => {
+        if (error) {
+          settle(rejectStart, new Error(`打包 CLI 启动 Web 工作台进程失败: ${error.message}`));
+        } else {
+          settle(
+            rejectStart,
+            new Error(`打包 CLI Web 工作台提前退出 (code=${code}, signal=${signal}): ${stderrBuf}`),
+          );
+        }
       });
     });
 
@@ -280,7 +306,7 @@ try {
       "Web 服务必须监听 127.0.0.1",
     );
 
-    const indexRes = await fetch(`${baseUrl}/`);
+    const indexRes = await fetch(`${baseUrl}/`, { signal: AbortSignal.timeout(10_000) });
     assert(indexRes.status === 200, "Web 工作台首页必须返回 200");
     const indexHtml = await indexRes.text();
     assert(indexHtml.includes('<div id="root"></div>'), "Web 工作台首页必须包含已构建的前端挂载点");
@@ -288,6 +314,7 @@ try {
 
     const crossOriginRes = await fetch(`${baseUrl}/api/bootstrap`, {
       headers: { origin: "https://evil.example" },
+      signal: AbortSignal.timeout(10_000),
     });
     assert(crossOriginRes.status === 403, "跨站 Origin 访问 /api/bootstrap 必须返回 403");
 
@@ -298,6 +325,7 @@ try {
 
     const previewRes = await fetch(
       `${baseUrl}/api/libraries/${encodeURIComponent(libraryId)}/preview?path=content/hello-fafa.md`,
+      { signal: AbortSignal.timeout(10_000) },
     );
     assert(previewRes.status === 200, "本地直连请求文章预览必须返回 200");
     const previewJson = await previewRes.json();
@@ -306,8 +334,14 @@ try {
       "打包 Web 工作台预览接口返回异常",
     );
   } finally {
-    webChild.kill("SIGTERM");
-    await new Promise((r) => webChild.once("exit", () => r()));
+    if (!childExited) {
+      webChild.kill("SIGTERM");
+      const killTimer = setTimeout(() => {
+        if (!childExited) webChild.kill("SIGKILL");
+      }, 5_000);
+      await childExitPromise;
+      clearTimeout(killTimer);
+    }
   }
 
   process.stdout.write(

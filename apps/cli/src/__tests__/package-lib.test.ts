@@ -57,7 +57,7 @@ describe("CLI npm package builder", () => {
       type: "module",
       bin: { fafa: "./dist/bin.js" },
       files: ["dist", "themes", "web", "README.md", "LICENSE"],
-      engines: { node: ">=22.0.0" },
+      engines: { node: ">=22.12.0" },
       publishConfig: { access: "public" },
       repository: {
         type: "git",

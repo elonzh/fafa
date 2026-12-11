@@ -104,7 +104,7 @@ export function createCliPublishManifest(version, dependencies) {
     },
     files: ["dist", "themes", "web", "README.md", "LICENSE"],
     engines: {
-      node: ">=22.0.0",
+      node: ">=22.12.0",
     },
     keywords: [
       "fafa",

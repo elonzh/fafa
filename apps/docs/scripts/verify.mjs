@@ -53,11 +53,16 @@ async function htmlFiles(directory) {
   return files.flat();
 }
 
+function escapeRegExp(value) {
+  return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 await new Promise((resolveBuild, rejectBuild) => {
   const command = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
   const child = spawn(command, ["exec", "docusaurus", "build"], {
     cwd: siteRoot,
     env: process.env,
+    shell: process.platform === "win32",
     stdio: "inherit",
   });
   child.once("error", rejectBuild);
@@ -93,10 +98,12 @@ for (const [name, html, markers] of [
 }
 
 const files = await htmlFiles(outputDirectory);
+const strayRootAssetPattern =
+  base !== "/" ? new RegExp(`(?:href|src)="/(?!/|${escapeRegExp(base.slice(1))})`) : null;
 for (const file of files) {
   const html = await readFile(file, "utf8");
-  if (base !== "/" && /(?:href|src)="\/(?!fafa\/)/.test(html)) {
-    throw new Error(`页面包含绕过 Pages base 的站内绝对路径：${file}`);
+  if (strayRootAssetPattern && strayRootAssetPattern.test(html)) {
+    throw new Error(`页面包含绕过 Pages base (${base}) 的站内绝对路径：${file}`);
   }
   for (const privateMarker of [
     "docs/architecture",
