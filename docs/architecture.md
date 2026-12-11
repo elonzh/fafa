@@ -110,6 +110,6 @@ flowchart LR
 - **测试目录约定**：各 workspace 测试集中放在 `src/__tests__/`，仓库级脚本与契约测试放在 `scripts/__tests__/`；全库检查（`pnpm check`）在全新 checkout 下先按拓扑顺序构建内部包再运行测试。真实微信公众号集成测试隔离在 `pnpm test:integration:wechat`，不进入默认单测或 CI。
 - **单包打包与自动化发布**：
   - `task cli:verify` 由 `apps/cli/scripts/package.mjs` 生成 `@elonzh/fafa` 压缩包（含 `dist/`、`themes/`、`web/`）并在隔离临时目录执行离线端到端验收。
-  - `.github/workflows/ci.yml` 在 PR 与 `main` 推送运行完整 `pnpm check` 并在 `ubuntu-24.04`、`macos-15`、`windows-2025` 验证 `task cli:verify`（不接触任何发布或微信凭据）。
+  - `.github/workflows/ci.yml` 在 PR 与 `main` 推送使用单一 `ubuntu-24.04` 作业运行完整 `pnpm check` 与 `task cli:verify`（不接触任何发布或微信凭据）。
   - `.github/workflows/docs.yml` 以 `FAFA_DOCS_BASE=/fafa/` 构建并验证 Docusaurus 中英文站点并部署至 GitHub Pages。
   - `.github/workflows/release.yml` 由严格匹配根版本的 `v<version>` 标签触发：通过质量门禁与草稿 Release 门禁（拒绝覆盖已公开 Release）→ 验证单包压缩包与 `SHA256SUMS` → 公开 GitHub Release → 通过 npm OIDC Trusted Publishing（`id-token: write`，`--provenance --access public`，无静态 `NPM_TOKEN`）发布 `@elonzh/fafa`。

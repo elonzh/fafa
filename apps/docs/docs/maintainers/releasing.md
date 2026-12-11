@@ -6,8 +6,8 @@ FaFa 的公开权威仓库位于 [GitHub `elonzh/fafa`](https://github.com/elonz
 
 `ci.yml` 工作流在 Pull Request 与 `main` 推送时使用 Node.js 22 与 pnpm 11：
 
-1. 在 `ubuntu-24.04` 安装冻结锁文件依赖并运行完整 `pnpm check`。
-2. 在 `ubuntu-24.04`、`macos-15` 与 `windows-2025` 三个平台运行 `task cli:verify`，构建并离线验证可发布到 npm 的 `@elonzh/fafa` 单包压缩包（含内置主题、CLI 核心命令与本地 Web 工作台静态产物）。
+1. 在单一 `ubuntu-24.04` runner 上安装冻结锁文件依赖并运行完整 `pnpm check`。
+2. 在同一作业中运行 `task cli:verify`，构建并离线验证可发布到 npm 的 `@elonzh/fafa` 单包压缩包（含内置主题、CLI 核心命令与本地 Web 工作台静态产物）。
 
 CI 工作流不读取微信、Marketplace、npm 或发布凭据，也不运行真实微信公众号集成测试。
 

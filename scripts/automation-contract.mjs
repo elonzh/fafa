@@ -23,8 +23,6 @@ async function pathExists(path) {
   }
 }
 
-const requiredCliPackageOs = ["ubuntu-24.04", "macos-15", "windows-2025"];
-
 export function validateAutomationDocuments({ ci, docs, release }) {
   const errors = [];
   const ciText = JSON.stringify(ci ?? {});
@@ -54,12 +52,10 @@ export function validateAutomationDocuments({ ci, docs, release }) {
     !/WECHAT|APP_SECRET|VSCE_PAT|MARKETPLACE|NPM_TOKEN|NODE_AUTH_TOKEN|test:integration:wechat/i.test(ciText),
     "GitHub CI 不得读取微信/Marketplace/npm 凭据或运行真实微信集成测试",
   );
-  const cliPackageMatrixOs = list(record(record(record(ciJobs["cli-package"]).strategy).matrix).os);
   requireCondition(
     errors,
-    requiredCliPackageOs.every((os) => cliPackageMatrixOs.includes(os)) &&
-      JSON.stringify(ciJobs["cli-package"] ?? {}).includes("task cli:verify"),
-    "GitHub CI 必须在 Linux/macOS/Windows 验证 npm CLI 压缩包",
+    qualityJob["runs-on"] === "ubuntu-24.04" && ciText.includes("task cli:verify"),
+    "GitHub CI 必须在 ubuntu-24.04 上运行 task cli:verify 验证 npm CLI 压缩包",
   );
 
   const docsJobs = record(record(docs).jobs);

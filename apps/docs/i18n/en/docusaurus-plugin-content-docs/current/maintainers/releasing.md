@@ -6,8 +6,8 @@ The authoritative public FaFa repository is [GitHub `elonzh/fafa`](https://githu
 
 The `ci.yml` workflow runs on Pull Requests and `main` pushes with Node.js 22 and pnpm 11:
 
-1. Installs the frozen lockfile on `ubuntu-24.04` and runs the complete `pnpm check` gate.
-2. Runs `task cli:verify` across `ubuntu-24.04`, `macos-15`, and `windows-2025` to pack and offline-verify the single `@elonzh/fafa` npm tarball (including built-in themes, CLI commands, and the bundled local Web Workbench).
+1. Installs the frozen lockfile on a single `ubuntu-24.04` runner and runs the complete `pnpm check` gate.
+2. Runs `task cli:verify` in the same job to pack and offline-verify the single `@elonzh/fafa` npm tarball (including built-in themes, CLI commands, and the bundled local Web Workbench).
 
 CI reads no WeChat, Marketplace, npm, or release credentials and never runs the live WeChat integration test.
 

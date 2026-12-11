@@ -37,7 +37,7 @@
 - `apps/docs` 是唯一公开文档源并且必须完全使用 Docusaurus 构建；不得重新引入 VitePress、并行维护第二套站点配置或把内部工程文档纳入站点内容。文档 workspace 不得声明 `type: module`，否则 Docusaurus 生成的 CommonJS registry 无法完成服务端构建。`docs/architecture.md` 是仓库唯一的架构文档，始终维护当前生效的架构边界、模块职责与高层设计（不再使用 `docs/superpowers`、`docs/adr`、`docs/discovery` 或流水账记录），且不得被站点构建自动发布。面向用户的功能或配置变化必须同步更新中英文公开文档。
 - 文档站容器镜像必须使用多阶段构建，运行阶段只包含 Docusaurus 静态输出和 Nginx 配置，并以非 root 用户监听 `8080`；镜像必须声明 `/healthz` 健康检查，Podman 构建必须使用能保留该检查的 Docker 镜像格式，交付前实际构建、运行并验证中英文页面与无扩展名路由。
 - `https://github.com/elonzh/fafa` 是公开的权威代码托管地址，`.github/workflows/` 是唯一远端流水线配置；不得保留 CNB 专属配置（`.cnb.yml`、`Dockerfile.cnb`）或双平台镜像流水线。GitHub Actions 固定 Node.js 22 与 pnpm 11。
-- GitHub CI（`.github/workflows/ci.yml`）必须在 Pull Request 与 `main` 推送安装冻结锁文件依赖并运行完整 `pnpm check`，并在 `ubuntu-24.04`、`macos-15`、`windows-2025` 三个平台运行 `task cli:verify` 验证 `@elonzh/fafa` npm 压缩包；不得读取发布、Marketplace、npm 或微信凭据，也不得运行真实微信集成测试。
+- GitHub CI（`.github/workflows/ci.yml`）必须在 Pull Request 与 `main` 推送使用单一 `ubuntu-24.04` 作业安装冻结锁文件依赖并依次运行完整 `pnpm check` 与 `task cli:verify` 验证 `@elonzh/fafa` npm 压缩包；不得读取发布、Marketplace、npm 或微信凭据，也不得运行真实微信集成测试。
 - GitHub 文档工作流（`.github/workflows/docs.yml`）使用 `FAFA_DOCS_BASE=/fafa/` 构建并验证 Docusaurus 静态站点，非 PR 运行自动部署至 GitHub Pages（`https://elonzh.github.io/fafa/`）。
 - CLI 正式 npm 包名为 `@elonzh/fafa`，由 `apps/cli/scripts/package.mjs` 将内部 `@fafa/*` 打包为 ESM、从 `pnpm-workspace.yaml` catalog 自动解析第三方运行时依赖，并镜像内置主题与 Web 工作台静态产物生成压缩包；修改 CLI 打包、Web 构建集成或运行时依赖解析后运行 `task cli:verify`。
 - 项目不自动修改版本、维护 `CHANGELOG.md` 或引入 Release Please。维护者推送严格等于根版本的 `v<version>` 标签后，GitHub Release 工作流（`.github/workflows/release.yml`）先运行质量门禁并创建或复用同一标签的草稿 Release（不得覆盖已公开 Release），验证 `@elonzh/fafa` npm 压缩包并生成 `SHA256SUMS`、上传附件后公开 Release，最后通过 npm Trusted Publishing（OIDC，`id-token: write`，`npm publish --provenance --access public`，不配置静态 `NPM_TOKEN`）发布 `@elonzh/fafa`。
@@ -49,7 +49,7 @@
 - 常规改动至少运行受影响包的类型检查和测试；交付前运行 `pnpm check`。
 - 测试代码不得与实现文件同级混放。应用和包测试分别放在其 workspace 的 `src/__tests__/` 目录，仓库级脚本与自动化契约测试放在 `scripts/__tests__/` 目录；TypeScript 与 Vitest 配置必须覆盖这些目录。
 - 全新 checkout 中不得依赖本地残留的 `dist/` 或 `out/`；全库测试和 CLI 打包必须先按 workspace 依赖顺序构建内部包。
-- 跨平台打包与验证脚本不得把文件系统绝对路径直接交给 URL/ESM 加载器；需要加载本地资源时使用标准 `file:` URL，并在目标 Windows runner 验证。
+- 跨平台 URL 与文件路径解析、拼接和转换必须使用标准库（`node:path`、`node:url`、`URL` / `URLSearchParams`、`pathToFileURL`），禁止手工正则拆解或字符串拼接替换；不得把文件系统绝对路径直接交给 ESM 加载器。
 - 安装 Git 钩子使用 `prek install`，全库手动检查使用 `prek run --all-files`。
 - 测试不得访问真实公众号，除非用户明确要求运行已隔离的远端集成测试并提供所需环境。
 

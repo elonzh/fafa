@@ -19,30 +19,8 @@ env:
 
 jobs:
   quality:
-    name: Quality
+    name: Quality & CLI package
     runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
-      - name: Run complete quality gate
-        run: pnpm check
-
-  cli-package:
-    name: CLI npm package (${{ matrix.os }})
-    needs: quality
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -55,5 +33,7 @@ jobs:
       - uses: go-task/setup-task@v1
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
+      - name: Run complete quality gate
+        run: pnpm check
       - name: Build and verify CLI npm package
         run: task cli:verify

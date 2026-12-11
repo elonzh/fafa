@@ -44,7 +44,7 @@ describe("repository automation", () => {
         "GitHub CI 质量门禁必须安装冻结锁文件并运行完整 pnpm check",
         "GitHub CI 必须固定 Node.js 22 与 pnpm 11",
         "GitHub CI 不得读取微信/Marketplace/npm 凭据或运行真实微信集成测试",
-        "GitHub CI 必须在 Linux/macOS/Windows 验证 npm CLI 压缩包",
+        "GitHub CI 必须在 ubuntu-24.04 上运行 task cli:verify 验证 npm CLI 压缩包",
         "GitHub 文档工作流必须校验文档并部署到 GitHub Pages",
         "GitHub Release 工作流必须由 v* 标签触发",
         "GitHub Release 必须先创建草稿、校验发行附件与 SHA256SUMS 并在上传后公开",
