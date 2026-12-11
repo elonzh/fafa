@@ -198,12 +198,19 @@ export function validateAutomationDocuments({ ci, docs, release }) {
   const draftIdx = publishReleaseScript.indexOf("gh release create");
   const uploadIdx = publishReleaseScript.indexOf("gh release upload");
   const editPublicIdx = publishReleaseScript.indexOf("gh release edit");
+  const publishReleaseHasRepo = publishReleaseSteps.some(
+    (step) => String(record(record(step).env).GH_REPO ?? "") === "${{ github.repository }}",
+  );
+  const publishNpmHasRepo = publishNpmSteps.some(
+    (step) => String(record(record(step).env).GH_REPO ?? "") === "${{ github.repository }}",
+  );
   requireCondition(
     errors,
     asArray(publishReleaseJob.needs).includes("validate") &&
       asArray(publishReleaseJob.needs).includes("cli") &&
       record(publishReleaseJob.permissions).contents === "write" &&
       !hasActionStep(publishReleaseSteps, "actions/checkout@") &&
+      publishReleaseHasRepo &&
       downloadReleaseWith.name === "release-cli-npm" &&
       downloadReleaseWith.path === "release-assets" &&
       publishReleaseScript.includes("--draft") &&
@@ -222,6 +229,7 @@ export function validateAutomationDocuments({ ci, docs, release }) {
       publishNpmNeeds.includes("publish-release") &&
       record(publishNpmJob.permissions)["id-token"] === "write" &&
       record(publishNpmJob.permissions).contents === "read" &&
+      publishNpmHasRepo &&
       publishNpmScript.includes("gh release download") &&
       publishNpmScript.includes("sha256sum -c SHA256SUMS") &&
       publishNpmScript.includes("dist.integrity") &&
