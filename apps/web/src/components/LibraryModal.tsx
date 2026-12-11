@@ -56,10 +56,27 @@ export function LibraryModal({
   }, []);
 
   useEffect(() => {
-    if (open) {
-      void loadDirectory();
-    }
-  }, [open, loadDirectory]);
+    if (!open) return;
+    let cancelled = false;
+    const seq = ++browseSeqRef.current;
+    void api
+      .browseDirectories()
+      .then((data) => {
+        if (cancelled || browseSeqRef.current !== seq) return;
+        setBrowse(data);
+        setPathInput(data.currentPath);
+        setError(null);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (cancelled || browseSeqRef.current !== seq) return;
+        setError(err instanceof Error ? err.message : String(err));
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   async function handleAddCurrent(initialize: boolean) {
     if (!browse) return;

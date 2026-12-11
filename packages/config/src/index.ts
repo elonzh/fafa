@@ -37,15 +37,13 @@ const miniProgramProfileSchema = z
     serviceType: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
   })
   .strict()
-  .transform(
-    (profile): MiniProgramProfile => ({
-      appId: profile.appId,
-      ...(profile.nickname !== undefined ? { nickname: profile.nickname } : {}),
-      ...(profile.path !== undefined ? { path: profile.path } : {}),
-      ...(profile.fallbackUrl !== undefined ? { fallbackUrl: profile.fallbackUrl } : {}),
-      ...(profile.serviceType !== undefined ? { serviceType: profile.serviceType } : {}),
-    }),
-  );
+  .transform((profile): MiniProgramProfile => ({
+    appId: profile.appId,
+    ...(profile.nickname !== undefined ? { nickname: profile.nickname } : {}),
+    ...(profile.path !== undefined ? { path: profile.path } : {}),
+    ...(profile.fallbackUrl !== undefined ? { fallbackUrl: profile.fallbackUrl } : {}),
+    ...(profile.serviceType !== undefined ? { serviceType: profile.serviceType } : {}),
+  }));
 
 const miniProgramRegistrySchema = z
   .record(z.string().regex(MINIPROGRAM_ALIAS_PATTERN, "Invalid Mini Program alias"), miniProgramProfileSchema)

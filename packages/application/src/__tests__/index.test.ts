@@ -20,28 +20,22 @@ const TINY_PNG = Buffer.from(
 );
 
 class FakeWechatClient implements WechatDraftClient {
-  readonly uploadArticleImage = vi.fn(
-    async (): Promise<WechatArticleImageUploadResult> => ({
-      url: `https://mmbiz.qpic.cn/article-${this.uploadArticleImage.mock.calls.length}`,
-    }),
-  );
-  readonly uploadPermanentImage = vi.fn(
-    async (): Promise<WechatPermanentImageUploadResult> => ({
-      mediaId: `cover-${this.uploadPermanentImage.mock.calls.length}`,
-      url: `https://mmbiz.qpic.cn/cover-${this.uploadPermanentImage.mock.calls.length}`,
-    }),
-  );
+  readonly uploadArticleImage = vi.fn(async (): Promise<WechatArticleImageUploadResult> => ({
+    url: `https://mmbiz.qpic.cn/article-${this.uploadArticleImage.mock.calls.length}`,
+  }));
+  readonly uploadPermanentImage = vi.fn(async (): Promise<WechatPermanentImageUploadResult> => ({
+    mediaId: `cover-${this.uploadPermanentImage.mock.calls.length}`,
+    url: `https://mmbiz.qpic.cn/cover-${this.uploadPermanentImage.mock.calls.length}`,
+  }));
   readonly createDraft = vi.fn(
     async (_credential: WechatCredential, _article: WechatDraftArticle): Promise<string> => "draft-1",
   );
   readonly updateDraft = vi.fn(async (): Promise<void> => undefined);
-  readonly probeDraftCapability = vi.fn(
-    async (): Promise<WechatCapabilityProbe> => ({
-      ok: true,
-      draftApi: true,
-      checkedAt: new Date().toISOString(),
-    }),
-  );
+  readonly probeDraftCapability = vi.fn(async (): Promise<WechatCapabilityProbe> => ({
+    ok: true,
+    draftApi: true,
+    checkedAt: new Date().toISOString(),
+  }));
 }
 
 const temporaryDirectories: string[] = [];

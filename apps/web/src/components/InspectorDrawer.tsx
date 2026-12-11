@@ -86,33 +86,84 @@ export function InspectorDrawer({
   onCloseMobile,
 }: InspectorDrawerProps) {
   const [busy, setBusy] = useState(false);
-  const [customTheme, setCustomTheme] = useState("");
-  const [checkResult, setCheckResult] = useState<CheckData | null>(null);
   const [exportFormat, setExportFormat] = useState<ExportFormat>("html");
   const [saveToDisk, setSaveToDisk] = useState(false);
-  const [missingBrowserMsg, setMissingBrowserMsg] = useState<string | null>(null);
-  const [browserReadyRetry, setBrowserReadyRetry] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState<string>(
     accounts.defaultAccount ?? accounts.items[0]?.id ?? "",
   );
-  const [draftPlan, setDraftPlan] = useState<DraftPlanData | null>(null);
+  const resetKey = `${snapshot.library.id}:${preview?.articlePath ?? ""}:${preview?.buildHash ?? ""}`;
+  const [scopedState, setScopedState] = useState<{
+    key: string;
+    customTheme: string;
+    checkResult: CheckData | null;
+    missingBrowserMsg: string | null;
+    browserReadyRetry: boolean;
+    draftPlan: DraftPlanData | null;
+  }>({
+    key: resetKey,
+    customTheme: "",
+    checkResult: null,
+    missingBrowserMsg: null,
+    browserReadyRetry: false,
+    draftPlan: null,
+  });
+
+  const activeScoped =
+    scopedState.key === resetKey
+      ? scopedState
+      : {
+          key: resetKey,
+          customTheme: "",
+          checkResult: null,
+          missingBrowserMsg: null,
+          browserReadyRetry: false,
+          draftPlan: null,
+        };
+  const customTheme = activeScoped.customTheme;
+  const checkResult = activeScoped.checkResult;
+  const missingBrowserMsg = activeScoped.missingBrowserMsg;
+  const browserReadyRetry = activeScoped.browserReadyRetry;
+  const draftPlan = activeScoped.draftPlan;
+
+  const updateScoped = (
+    patch: Partial<{
+      customTheme: string;
+      checkResult: CheckData | null;
+      missingBrowserMsg: string | null;
+      browserReadyRetry: boolean;
+      draftPlan: DraftPlanData | null;
+    }>,
+  ) => {
+    setScopedState((prev) => {
+      const base =
+        prev.key === resetKey
+          ? prev
+          : {
+              key: resetKey,
+              customTheme: "",
+              checkResult: null,
+              missingBrowserMsg: null,
+              browserReadyRetry: false,
+              draftPlan: null,
+            };
+      return { ...base, ...patch };
+    });
+  };
+  const setCustomTheme = (value: string) => updateScoped({ customTheme: value });
+  const setCheckResult = (value: CheckData | null) => updateScoped({ checkResult: value });
+  const setMissingBrowserMsg = (value: string | null) => updateScoped({ missingBrowserMsg: value });
+  const setBrowserReadyRetry = (value: boolean) => updateScoped({ browserReadyRetry: value });
+  const setDraftPlan = (value: DraftPlanData | null) => updateScoped({ draftPlan: value });
+
+  const effectiveAccountId = accounts.items.some((item) => item.id === selectedAccountId)
+    ? selectedAccountId
+    : (accounts.defaultAccount ?? accounts.items[0]?.id ?? "");
+
   const targetKey = `${snapshot.library.id}:${preview?.articlePath ?? ""}`;
   const targetKeyRef = useRef(targetKey);
-  targetKeyRef.current = targetKey;
-
   useEffect(() => {
-    setCheckResult(null);
-    setDraftPlan(null);
-    setMissingBrowserMsg(null);
-    setBrowserReadyRetry(false);
-    setCustomTheme("");
-  }, [snapshot.library.id, preview?.articlePath, preview?.buildHash]);
-
-  useEffect(() => {
-    if (!selectedAccountId || !accounts.items.some((item) => item.id === selectedAccountId)) {
-      setSelectedAccountId(accounts.defaultAccount ?? accounts.items[0]?.id ?? "");
-    }
-  }, [accounts, selectedAccountId]);
+    targetKeyRef.current = targetKey;
+  }, [targetKey]);
 
   const effectiveTheme = preview?.theme.reference ?? snapshot.project.theme;
   const effectiveCodeTheme = preview?.codeTheme.id ?? snapshot.project.codeTheme;
@@ -236,7 +287,7 @@ export function InspectorDrawer({
     try {
       const plan = await api.planDraft(snapshot.library.id, {
         articlePath: preview.articlePath,
-        ...(selectedAccountId ? { accountId: selectedAccountId } : {}),
+        ...(effectiveAccountId ? { accountId: effectiveAccountId } : {}),
       });
       if (targetKeyRef.current !== requestTarget) return;
       setDraftPlan(plan);
@@ -584,7 +635,7 @@ export function InspectorDrawer({
                   <Field label={t("draft.account")} htmlFor="draft-account-select">
                     <Select
                       id="draft-account-select"
-                      value={selectedAccountId}
+                      value={effectiveAccountId}
                       disabled={busy}
                       onChange={(e) => {
                         setSelectedAccountId(e.target.value);

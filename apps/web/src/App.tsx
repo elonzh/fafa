@@ -81,7 +81,10 @@ export function App() {
 
   const [device, setDevice] = useState<PreviewDevice>("desktop");
   const [appearance, setAppearance] = useState<ExportAppearance>("day");
-  const [syncStatus, setSyncStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
+  const [syncState, setSyncState] = useState<{
+    libraryId: string;
+    status: "connecting" | "connected" | "disconnected";
+  } | null>(null);
   const [lastSyncedTime, setLastSyncedTime] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
@@ -98,12 +101,17 @@ export function App() {
   } | null>(null);
 
   const localeRef = useRef(locale);
-  localeRef.current = locale;
   const selectedArticleRef = useRef<string | null>(routeArticlePath);
-  selectedArticleRef.current = routeArticlePath;
   const sidebarWidthRef = useRef(sidebarWidth);
-  sidebarWidthRef.current = sidebarWidth;
   const resizeDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
+
+  useEffect(() => {
+    sidebarWidthRef.current = sidebarWidth;
+  }, [sidebarWidth]);
 
   const showToast = useCallback((tone: "success" | "danger" | "neutral", text: string) => {
     setToast({ tone, text });
@@ -272,7 +280,9 @@ export function App() {
     return snapshot.articles[0]?.path ?? null;
   }, [snapshot, routeArticlePath]);
 
-  selectedArticleRef.current = selectedArticlePath;
+  useEffect(() => {
+    selectedArticleRef.current = selectedArticlePath;
+  }, [selectedArticlePath]);
 
   // Sync resolved article path into URL search params
   useEffect(() => {
@@ -326,19 +336,23 @@ export function App() {
 
   const syncSeqRef = useRef(0);
 
+  const syncStatus: "connecting" | "connected" | "disconnected" =
+    isLibraryUsable && activeLibraryId && syncState?.libraryId === activeLibraryId
+      ? syncState.status
+      : "connecting";
+
   // 4. Subscribe to library SSE file watcher
   useEffect(() => {
     if (!isLibraryUsable || !activeLibraryId) {
       return;
     }
 
-    setSyncStatus("connecting");
     let sawDisconnect = false;
 
     const unsubscribe = subscribeLibraryEvents(activeLibraryId, {
       onEvent(event) {
         if (event.type === "connected") {
-          setSyncStatus("connected");
+          setSyncState({ libraryId: activeLibraryId, status: "connected" });
           if (sawDisconnect) {
             sawDisconnect = false;
             void queryClient.invalidateQueries({ queryKey: ["library", activeLibraryId] });
@@ -388,7 +402,7 @@ export function App() {
       },
       onError() {
         sawDisconnect = true;
-        setSyncStatus("disconnected");
+        setSyncState({ libraryId: activeLibraryId, status: "disconnected" });
       },
     });
 
