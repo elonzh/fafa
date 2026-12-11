@@ -124,6 +124,98 @@ describe("WechatOfficialAccountClient", () => {
       errmsg: "invalid appid",
     });
   });
+
+  it("rejects non-object JSON payloads such as null with a structured WechatApiError", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => json(null));
+    const client = new WechatOfficialAccountClient(new MemoryTokenStore(), fetcher);
+
+    await expect(client.probeDraftCapability(credential)).rejects.toMatchObject({
+      name: "WechatApiError",
+      action: "access token",
+    });
+  });
+
+  it("refreshes an invalidated cached token and retries the request once", async () => {
+    let tokenCalls = 0;
+    let probeCalls = 0;
+    const store = new MemoryTokenStore();
+    await store.set(credential.appId, {
+      accessToken: "stale-token",
+      expiresAt: Date.now() + 60 * 60 * 1000,
+    });
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes("/cgi-bin/token")) {
+        tokenCalls += 1;
+        return json({ access_token: "fresh-token", expires_in: 7200 });
+      }
+      if (url.includes("/cgi-bin/draft/batchget")) {
+        probeCalls += 1;
+        if (url.includes("access_token=stale-token")) {
+          return json({ errcode: 40001, errmsg: "invalid credential" });
+        }
+        return json({ total_count: 0, item_count: 0 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const client = new WechatOfficialAccountClient(store, fetcher);
+
+    await expect(client.probeDraftCapability(credential)).resolves.toMatchObject({
+      ok: true,
+      draftApi: true,
+    });
+    expect(tokenCalls).toBe(1);
+    expect(probeCalls).toBe(2);
+    expect((await store.get(credential.appId))?.accessToken).toBe("fresh-token");
+  });
+
+  it("coalesces concurrent token refreshes for the same AppID", async () => {
+    let tokenCalls = 0;
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes("/cgi-bin/token")) {
+        tokenCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return json({ access_token: "shared-token", expires_in: 7200 });
+      }
+      if (url.includes("/cgi-bin/draft/batchget")) {
+        return json({ total_count: 0, item_count: 0 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const client = new WechatOfficialAccountClient(new MemoryTokenStore(), fetcher);
+
+    await Promise.all([
+      client.probeDraftCapability(credential),
+      client.probeDraftCapability(credential),
+      client.probeDraftCapability(credential),
+    ]);
+    expect(tokenCalls).toBe(1);
+  });
+
+  it("marks createDraft transport failures as uncertain without leaking secrets", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes("/cgi-bin/token")) return json({ access_token: "secret-tok", expires_in: 7200 });
+      throw new Error("socket hang up access_token=secret-tok");
+    });
+    const client = new WechatOfficialAccountClient(new MemoryTokenStore(), fetcher);
+
+    await expect(
+      client.createDraft(credential, {
+        title: "Title",
+        content: "<section></section>",
+        thumbMediaId: "cover-1",
+        needOpenComment: false,
+        onlyFansCanComment: false,
+      }),
+    ).rejects.toMatchObject({
+      name: "WechatApiError",
+      action: "draft create",
+      uncertain: true,
+      message: expect.not.stringContaining("secret-tok"),
+    });
+  });
 });
 
 function articleToApi(article: {

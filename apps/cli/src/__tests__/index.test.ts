@@ -245,6 +245,37 @@ describe("fafa CLI", () => {
     expect(rendered).toMatchObject({ ok: true, command: "render", data: { articleId: "hello" } });
     expect(rendered.data.output).toContain(".fafa/previews/hello.html");
 
+    const home = join(root, ".home");
+    process.env.FAFA_TEST_CLI_SECRET = "test-secret";
+    const addAccount = capture();
+    try {
+      expect(
+        await runCli(
+          [
+            process.execPath,
+            "fafa",
+            "--home",
+            home,
+            "--json",
+            "account",
+            "add",
+            "--id",
+            "main",
+            "--name",
+            "Main",
+            "--app-id",
+            "wx-cli-test",
+            "--app-secret-env",
+            "FAFA_TEST_CLI_SECRET",
+            "--test",
+          ],
+          addAccount.io,
+        ),
+      ).toBe(0);
+    } finally {
+      delete process.env.FAFA_TEST_CLI_SECRET;
+    }
+
     const dryRun = capture();
     const dryRunCode = await runCli(
       [
@@ -252,6 +283,8 @@ describe("fafa CLI", () => {
         "fafa",
         "--project",
         root,
+        "--home",
+        home,
         "--json",
         "draft",
         "push",
@@ -263,10 +296,63 @@ describe("fafa CLI", () => {
       dryRun.io,
     );
     expect(dryRunCode).toBe(0);
-    expect(JSON.parse(dryRun.stdout.join(""))).toMatchObject({
+    const dryRunResult = JSON.parse(dryRun.stdout.join(""));
+    expect(dryRunResult).toMatchObject({
       ok: true,
       command: "draft.push.dry-run",
-      data: { action: "create" },
+      data: { action: "create", appId: "wx-cli-test", buildHash: expect.any(String) },
+    });
+
+    // Real push without confirmation hash in non-interactive/JSON mode must fail before any remote call
+    const unconfirmed = capture();
+    const unconfirmedCode = await runCli(
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--home",
+        home,
+        "--json",
+        "draft",
+        "push",
+        "content/hello.md",
+        "--account",
+        "main",
+      ],
+      unconfirmed.io,
+    );
+    expect(unconfirmedCode).toBe(3);
+    expect(JSON.parse(unconfirmed.stdout.join(""))).toMatchObject({
+      ok: false,
+      error: { code: "CHECK_FAILED" },
+    });
+
+    // Stale confirm hash must fail with STALE_BUILD before any remote call
+    const staleConfirm = capture();
+    const staleCode = await runCli(
+      [
+        process.execPath,
+        "fafa",
+        "--project",
+        root,
+        "--home",
+        home,
+        "--json",
+        "draft",
+        "push",
+        "content/hello.md",
+        "--account",
+        "main",
+        "--confirm-hash",
+        "stale-hash-value",
+      ],
+      staleConfirm.io,
+    );
+    expect(staleCode).toBe(3);
+    expect(JSON.parse(staleConfirm.stdout.join(""))).toMatchObject({
+      ok: false,
+      error: { code: "STALE_BUILD" },
     });
   });
 

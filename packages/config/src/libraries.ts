@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { access, mkdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
+import { access, readFile, realpath, stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { FaFaError } from "@fafa/domain";
 import { z } from "zod";
+import { withFileLock, writeFileAtomically } from "./file-lock.js";
 import { CONFIG_FILENAME, createProject, getFaFaHome } from "./index.js";
 
 const LIBRARIES_FILENAME = "libraries.json";
@@ -91,11 +92,8 @@ export async function loadLibraryRegistry(home = getFaFaHome()): Promise<Library
 
 export async function saveLibraryRegistry(registry: LibraryRegistry, home = getFaFaHome()): Promise<void> {
   const parsed = libraryRegistrySchema.parse(registry);
-  await mkdir(home, { recursive: true, mode: 0o700 });
   const path = join(home, LIBRARIES_FILENAME);
-  const temporaryPath = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(parsed, null, 2)}\n`, { mode: 0o600 });
-  await rename(temporaryPath, path);
+  await writeFileAtomically(path, `${JSON.stringify(parsed, null, 2)}\n`, { mode: 0o600 });
 }
 
 export async function listRegisteredLibraries(home = getFaFaHome()): Promise<{
@@ -128,43 +126,48 @@ export async function registerLibrary(
     }
   }
 
-  const now = new Date().toISOString();
-  const registry = await loadLibraryRegistry(home);
-  const existing = registry.libraries.find((entry) => entry.root === canonicalRoot);
-  const displayName = input.name?.trim() || existing?.name || basename(canonicalRoot) || canonicalRoot;
+  const registryPath = join(home, LIBRARIES_FILENAME);
+  const { entry, updated } = await withFileLock(registryPath, async () => {
+    const now = new Date().toISOString();
+    const registry = await loadLibraryRegistry(home);
+    const existing = registry.libraries.find((candidate) => candidate.root === canonicalRoot);
+    const displayName = input.name?.trim() || existing?.name || basename(canonicalRoot) || canonicalRoot;
 
-  let entry: LibraryRegistryEntry;
-  let libraries: LibraryRegistryEntry[];
-  if (existing) {
-    entry = {
-      ...existing,
-      name: displayName,
-      lastOpenedAt: now,
-    };
-    libraries = registry.libraries.map((item) => (item.id === existing.id ? entry : item));
-  } else {
-    let id = buildLibraryId(canonicalRoot);
-    let suffix = 1;
-    while (registry.libraries.some((item) => item.id === id)) {
-      suffix += 1;
-      id = `${buildLibraryId(canonicalRoot)}-${suffix}`;
+    let nextEntry: LibraryRegistryEntry;
+    let libraries: LibraryRegistryEntry[];
+    if (existing) {
+      nextEntry = {
+        ...existing,
+        name: displayName,
+        lastOpenedAt: now,
+      };
+      libraries = registry.libraries.map((item) => (item.id === existing.id ? nextEntry : item));
+    } else {
+      let id = buildLibraryId(canonicalRoot);
+      let suffix = 1;
+      while (registry.libraries.some((item) => item.id === id)) {
+        suffix += 1;
+        id = `${buildLibraryId(canonicalRoot)}-${suffix}`;
+      }
+      nextEntry = {
+        id,
+        name: displayName,
+        root: canonicalRoot,
+        addedAt: now,
+        lastOpenedAt: now,
+      };
+      libraries = [...registry.libraries, nextEntry];
     }
-    entry = {
-      id,
-      name: displayName,
-      root: canonicalRoot,
-      addedAt: now,
-      lastOpenedAt: now,
-    };
-    libraries = [...registry.libraries, entry];
-  }
 
-  const updated: LibraryRegistry = {
-    version: 1,
-    lastActiveLibraryId: entry.id,
-    libraries,
-  };
-  await saveLibraryRegistry(updated, home);
+    const nextRegistry: LibraryRegistry = {
+      version: 1,
+      lastActiveLibraryId: nextEntry.id,
+      libraries,
+    };
+    await saveLibraryRegistry(nextRegistry, home);
+    return { entry: nextEntry, updated: nextRegistry };
+  });
+
   return {
     library: await summarizeLibrary(entry),
     registry: updated,
@@ -172,40 +175,46 @@ export async function registerLibrary(
 }
 
 export async function touchLibrary(libraryId: string, home = getFaFaHome()): Promise<LibraryRegistry> {
-  const registry = await loadLibraryRegistry(home);
-  const exists = registry.libraries.some((entry) => entry.id === libraryId);
-  if (!exists) {
-    throw new FaFaError("PROJECT_NOT_FOUND", `Library ${libraryId} is not registered`);
-  }
-  const now = new Date().toISOString();
-  const updated: LibraryRegistry = {
-    version: 1,
-    lastActiveLibraryId: libraryId,
-    libraries: registry.libraries.map((entry) =>
-      entry.id === libraryId ? { ...entry, lastOpenedAt: now } : entry,
-    ),
-  };
-  await saveLibraryRegistry(updated, home);
-  return updated;
+  const registryPath = join(home, LIBRARIES_FILENAME);
+  return withFileLock(registryPath, async () => {
+    const registry = await loadLibraryRegistry(home);
+    const exists = registry.libraries.some((entry) => entry.id === libraryId);
+    if (!exists) {
+      throw new FaFaError("PROJECT_NOT_FOUND", `Library ${libraryId} is not registered`);
+    }
+    const now = new Date().toISOString();
+    const updated: LibraryRegistry = {
+      version: 1,
+      lastActiveLibraryId: libraryId,
+      libraries: registry.libraries.map((entry) =>
+        entry.id === libraryId ? { ...entry, lastOpenedAt: now } : entry,
+      ),
+    };
+    await saveLibraryRegistry(updated, home);
+    return updated;
+  });
 }
 
 export async function removeRegisteredLibrary(
   libraryId: string,
   home = getFaFaHome(),
 ): Promise<LibraryRegistry> {
-  const registry = await loadLibraryRegistry(home);
-  const libraries = registry.libraries.filter((entry) => entry.id !== libraryId);
-  const lastActiveLibraryId =
-    registry.lastActiveLibraryId && registry.lastActiveLibraryId !== libraryId
-      ? registry.lastActiveLibraryId
-      : libraries[0]?.id;
-  const updated: LibraryRegistry = {
-    version: 1,
-    ...(lastActiveLibraryId ? { lastActiveLibraryId } : {}),
-    libraries,
-  };
-  await saveLibraryRegistry(updated, home);
-  return updated;
+  const registryPath = join(home, LIBRARIES_FILENAME);
+  return withFileLock(registryPath, async () => {
+    const registry = await loadLibraryRegistry(home);
+    const libraries = registry.libraries.filter((entry) => entry.id !== libraryId);
+    const lastActiveLibraryId =
+      registry.lastActiveLibraryId && registry.lastActiveLibraryId !== libraryId
+        ? registry.lastActiveLibraryId
+        : libraries[0]?.id;
+    const updated: LibraryRegistry = {
+      version: 1,
+      ...(lastActiveLibraryId ? { lastActiveLibraryId } : {}),
+      libraries,
+    };
+    await saveLibraryRegistry(updated, home);
+    return updated;
+  });
 }
 
 export { LIBRARIES_FILENAME };

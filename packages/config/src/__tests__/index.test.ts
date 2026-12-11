@@ -247,4 +247,69 @@ describe("user configuration", () => {
     expect(await readFile(join(home, "config.json"), "utf8")).toContain('"appSecret": "secret"');
     expect((await stat(join(home, "config.json"))).mode & 0o077).toBe(0);
   });
+
+  it("requires a new AppSecret when rebinding an account alias to a different AppID", async () => {
+    const home = await mkdtemp(join(tmpdir(), "fafa-rebind-"));
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "主账号",
+        appId: "wx-old",
+        appSecret: "old-secret",
+        test: false,
+      },
+      home,
+    );
+
+    // Updating display name with the same AppID keeps the existing secret.
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "主账号改名",
+        appId: "wx-old",
+        test: false,
+      },
+      home,
+    );
+    await expect(resolveWechatCredential("main", home)).resolves.toEqual({
+      appId: "wx-old",
+      appSecret: "old-secret",
+    });
+
+    // Changing AppID without supplying a new AppSecret must fail.
+    await expect(
+      upsertAccount(
+        {
+          id: "main",
+          platform: "wechat",
+          name: "换绑账号",
+          appId: "wx-new",
+          test: false,
+        },
+        home,
+      ),
+    ).rejects.toMatchObject({ code: "CREDENTIAL_MISSING" });
+  });
+
+  it("serializes concurrent account updates without losing entries", async () => {
+    const home = await mkdtemp(join(tmpdir(), "fafa-concurrent-accounts-"));
+    await Promise.all([
+      upsertAccount(
+        { id: "acc-1", platform: "wechat", name: "One", appId: "wx-1", appSecret: "s1", test: true },
+        home,
+      ),
+      upsertAccount(
+        { id: "acc-2", platform: "wechat", name: "Two", appId: "wx-2", appSecret: "s2", test: true },
+        home,
+      ),
+      upsertAccount(
+        { id: "acc-3", platform: "wechat", name: "Three", appId: "wx-3", appSecret: "s3", test: true },
+        home,
+      ),
+    ]);
+    const config = await loadUserConfig(home);
+    expect(config.accounts.map((account) => account.id)).toEqual(["acc-1", "acc-2", "acc-3"]);
+  });
 });

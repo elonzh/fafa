@@ -176,6 +176,8 @@ export const api = {
       articlePath: string;
       accountId?: string;
       expectedBuildHash: string;
+      expectedAppId?: string;
+      expectedAction?: "create" | "update";
       confirmed: boolean;
     },
   ) {

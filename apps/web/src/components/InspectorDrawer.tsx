@@ -247,6 +247,8 @@ export function InspectorDrawer({
         articlePath: draftPlan.articlePath,
         accountId: draftPlan.accountId,
         expectedBuildHash: draftPlan.buildHash,
+        expectedAppId: draftPlan.appId,
+        expectedAction: draftPlan.action,
         confirmed: true,
       });
       setDraftPlan(null);

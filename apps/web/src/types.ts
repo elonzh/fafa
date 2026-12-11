@@ -121,6 +121,7 @@ export interface DraftPlanData {
   articlePath: string;
   articleId: string;
   accountId: string;
+  appId: string;
   accountName: string;
   buildHash: string;
   action: "create" | "update";

@@ -10,6 +10,7 @@ import type {
   WechatDraftClient,
   WechatPermanentImageUploadResult,
 } from "@fafa/wechat-client";
+import { FaFaError } from "@fafa/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FaFaService, FaFaStateStore, inspectExportBrowser, installExportBrowser } from "../index.js";
 
@@ -164,7 +165,13 @@ describe("FaFaService", () => {
       expect(exportedHtml).toContain("今日推荐好物");
       expect(exportedHtml).toContain("发发小店");
 
-      const receipt = await service.pushDraft("post.md", "main");
+      const plan = await service.planDraftPush("post.md", "main");
+      const receipt = await service.pushDraft("post.md", "main", {
+        confirmed: true,
+        expectedBuildHash: plan.buildHash,
+        expectedAppId: plan.appId,
+        expectedAction: plan.action,
+      });
       expect(receipt.action).toBe("created");
       expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(1);
       expect(wechat.uploadArticleImage).toHaveBeenCalledTimes(1); // identical TINY_PNG hash deduplicated across banner/card!
@@ -293,8 +300,20 @@ describe("FaFaService", () => {
 
   it("builds a self-contained preview and plans an initial draft", async () => {
     const { root } = await fixture();
+    const home = join(root, ".home");
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "Main",
+        appId: "wx-test",
+        appSecret: "secret",
+        test: true,
+      },
+      home,
+    );
     const wechat = new FakeWechatClient();
-    const service = await FaFaService.open(root, { wechat, home: join(root, ".home") });
+    const service = await FaFaService.open(root, { wechat, home });
 
     const build = await service.build("content/hello.md");
     const plan = await service.planDraftPush("content/hello.md", "main");
@@ -305,7 +324,13 @@ describe("FaFaService", () => {
     expect(build.previewHtml).toContain("data:image/png;base64,");
     expect(build.previewHtml).toContain('data-fafa-line="8"');
     expect(build.artifact.html).not.toContain("data-fafa-line");
-    expect(plan).toMatchObject({ articleId: "hello", accountId: "main", action: "create", uploads: 2 });
+    expect(plan).toMatchObject({
+      articleId: "hello",
+      accountId: "main",
+      appId: "wx-test",
+      action: "create",
+      uploads: 2,
+    });
     service.close();
   });
 
@@ -414,7 +439,13 @@ describe("FaFaService", () => {
     expect(exportedHtml).not.toContain("fafa-preview-fab");
     expect(exportedHtml).not.toContain("<script");
 
-    const receipt = await service.pushDraft("content/diagram.md", "main");
+    const diagramPlan = await service.planDraftPush("content/diagram.md", "main");
+    const receipt = await service.pushDraft("content/diagram.md", "main", {
+      confirmed: true,
+      expectedBuildHash: diagramPlan.buildHash,
+      expectedAppId: diagramPlan.appId,
+      expectedAction: diagramPlan.action,
+    });
     expect(receipt.action).toBe("created");
     expect(wechat.uploadArticleImage).toHaveBeenCalledTimes(3);
     expect(wechat.uploadPermanentImage).toHaveBeenCalledTimes(1);
@@ -458,9 +489,27 @@ describe("FaFaService", () => {
       home,
     });
 
-    const first = await service.pushDraft("content/hello.md", "main");
-    const second = await service.pushDraft("content/hello.md", "main");
-    const otherAccount = await service.pushDraft("content/hello.md", "second");
+    const firstPlan = await service.planDraftPush("content/hello.md", "main");
+    const first = await service.pushDraft("content/hello.md", "main", {
+      confirmed: true,
+      expectedBuildHash: firstPlan.buildHash,
+      expectedAppId: firstPlan.appId,
+      expectedAction: firstPlan.action,
+    });
+    const secondPlan = await service.planDraftPush("content/hello.md", "main");
+    const second = await service.pushDraft("content/hello.md", "main", {
+      confirmed: true,
+      expectedBuildHash: secondPlan.buildHash,
+      expectedAppId: secondPlan.appId,
+      expectedAction: secondPlan.action,
+    });
+    const otherPlan = await service.planDraftPush("content/hello.md", "second");
+    const otherAccount = await service.pushDraft("content/hello.md", "second", {
+      confirmed: true,
+      expectedBuildHash: otherPlan.buildHash,
+      expectedAppId: otherPlan.appId,
+      expectedAction: otherPlan.action,
+    });
 
     expect(first.action).toBe("created");
     expect(second.action).toBe("updated");
@@ -470,6 +519,206 @@ describe("FaFaService", () => {
     expect(wechat.createDraft).toHaveBeenCalledTimes(2);
     expect(wechat.updateDraft).toHaveBeenCalledTimes(1);
     expect(service.state.listOperations()).toHaveLength(3);
+    service.close();
+  });
+
+  it("enforces preflight confirmation, rejects stale hashes/AppIDs, and makes zero WeChat calls when blocked", async () => {
+    const { root } = await fixture();
+    const home = join(root, ".home");
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "Main",
+        appId: "wx-test",
+        appSecret: "secret",
+        test: true,
+      },
+      home,
+    );
+    const wechat = new FakeWechatClient();
+    const service = await FaFaService.open(root, { wechat, home });
+
+    await expect(service.pushDraft("content/hello.md", "main")).rejects.toMatchObject({
+      code: "CHECK_FAILED",
+    });
+    await expect(service.planDraftPush("content/hello.md", "missing")).rejects.toMatchObject({
+      code: "CREDENTIAL_MISSING",
+    });
+
+    const plan = await service.planDraftPush("content/hello.md", "main");
+    await writeFile(
+      join(root, "content", "hello.md"),
+      "---\nid: hello\ntitle: Hello Changed\ncomments:\n  open: false\n  fansOnly: false\n---\n# Changed\n\n![cover](./hello/cover.png)\n",
+    );
+    await expect(
+      service.pushDraft("content/hello.md", "main", {
+        confirmed: true,
+        expectedBuildHash: plan.buildHash,
+        expectedAppId: plan.appId,
+        expectedAction: plan.action,
+      }),
+    ).rejects.toMatchObject({ code: "STALE_BUILD" });
+
+    const freshPlan = await service.planDraftPush("content/hello.md", "main");
+    await expect(
+      service.pushDraft("content/hello.md", "main", {
+        confirmed: true,
+        expectedBuildHash: freshPlan.buildHash,
+        expectedAppId: "wx-other",
+        expectedAction: freshPlan.action,
+      }),
+    ).rejects.toMatchObject({ code: "STALE_BUILD" });
+
+    expect(wechat.uploadArticleImage).not.toHaveBeenCalled();
+    expect(wechat.uploadPermanentImage).not.toHaveBeenCalled();
+    expect(wechat.createDraft).not.toHaveBeenCalled();
+    expect(wechat.updateDraft).not.toHaveBeenCalled();
+    service.close();
+  });
+
+  it("serializes concurrent first pushes so duplicate drafts are never created", async () => {
+    const { root } = await fixture();
+    const home = join(root, ".home");
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "Main",
+        appId: "wx-test",
+        appSecret: "secret",
+        test: true,
+      },
+      home,
+    );
+    const wechat = new FakeWechatClient();
+    wechat.createDraft.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return "draft-single";
+    });
+    const service = await FaFaService.open(root, { wechat, home });
+    const plan = await service.planDraftPush("content/hello.md", "main");
+
+    const results = await Promise.allSettled([
+      service.pushDraft("content/hello.md", "main", {
+        confirmed: true,
+        expectedBuildHash: plan.buildHash,
+        expectedAppId: plan.appId,
+        expectedAction: "create",
+      }),
+      service.pushDraft("content/hello.md", "main", {
+        confirmed: true,
+        expectedBuildHash: plan.buildHash,
+        expectedAppId: plan.appId,
+        expectedAction: "create",
+      }),
+    ]);
+
+    expect(wechat.createDraft).toHaveBeenCalledTimes(1);
+    const fulfilled = results.filter((result) => result.status === "fulfilled");
+    const rejected = results.filter((result) => result.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({ code: "STALE_BUILD" });
+    service.close();
+  });
+
+  it("blocks duplicate explicit article IDs and isolates receipts by real AppID when an alias is rebound", async () => {
+    const { root } = await fixture();
+    const home = join(root, ".home");
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "Main",
+        appId: "wx-first",
+        appSecret: "secret-1",
+        test: true,
+      },
+      home,
+    );
+    const wechat = new FakeWechatClient();
+    const service = await FaFaService.open(root, { wechat, home });
+
+    const plan1 = await service.planDraftPush("content/hello.md", "main");
+    await service.pushDraft("content/hello.md", "main", {
+      confirmed: true,
+      expectedBuildHash: plan1.buildHash,
+      expectedAppId: plan1.appId,
+      expectedAction: plan1.action,
+    });
+
+    // Rebind the same local alias "main" to a different real AppID
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "Main New",
+        appId: "wx-second",
+        appSecret: "secret-2",
+        test: true,
+      },
+      home,
+    );
+    const plan2 = await service.planDraftPush("content/hello.md", "main");
+    expect(plan2.appId).toBe("wx-second");
+    expect(plan2.action).toBe("create");
+    expect(plan2.uploads).toBe(2);
+
+    // Add a second file sharing the same explicit article id "hello"
+    await writeFile(
+      join(root, "content", "copy.md"),
+      "---\nid: hello\ntitle: Copy\n---\n# Copy\n\n![cover](./hello/cover.png)\n",
+    );
+    const duplicatePlan = await service.planDraftPush("content/hello.md", "main");
+    expect(duplicatePlan.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "DUPLICATE_ARTICLE_ID", severity: "error" }),
+    );
+    service.close();
+  });
+
+  it("records uncertain draft creates and blocks blind duplicate retries", async () => {
+    const { root } = await fixture();
+    const home = join(root, ".home");
+    await upsertAccount(
+      {
+        id: "main",
+        platform: "wechat",
+        name: "Main",
+        appId: "wx-uncertain",
+        appSecret: "secret",
+        test: true,
+      },
+      home,
+    );
+    const wechat = new FakeWechatClient();
+    wechat.createDraft.mockRejectedValueOnce(
+      new FaFaError("WECHAT_API_ERROR", "WeChat draft create timed out", {
+        action: "draft create",
+        uncertain: true,
+      }),
+    );
+    const service = await FaFaService.open(root, { wechat, home });
+    const plan = await service.planDraftPush("content/hello.md", "main");
+
+    await expect(
+      service.pushDraft("content/hello.md", "main", {
+        confirmed: true,
+        expectedBuildHash: plan.buildHash,
+        expectedAppId: plan.appId,
+        expectedAction: plan.action,
+      }),
+    ).rejects.toMatchObject({ code: "WECHAT_API_ERROR" });
+
+    await expect(
+      service.pushDraft("content/hello.md", "main", {
+        confirmed: true,
+        expectedBuildHash: plan.buildHash,
+        expectedAppId: plan.appId,
+        expectedAction: plan.action,
+      }),
+    ).rejects.toMatchObject({ code: "DELIVERY_FAILED" });
+    expect(wechat.createDraft).toHaveBeenCalledTimes(1);
     service.close();
   });
 });

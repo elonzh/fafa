@@ -1,5 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { FaFaError } from "@fafa/domain";
 import {
   type CachedAccessToken,
@@ -7,6 +8,7 @@ import {
   WechatApiError,
   type WechatArticleImageUploadResult,
   type WechatCapabilityProbe,
+  type WechatClientOptions,
   type WechatCredential,
   type WechatDraftArticle,
   type WechatDraftClient,
@@ -14,50 +16,79 @@ import {
   type WechatPermanentImageUploadResult,
 } from "@fafa/wechat-client";
 
+function isCachedAccessToken(value: unknown): value is CachedAccessToken {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.accessToken === "string" &&
+    candidate.accessToken.length > 0 &&
+    typeof candidate.expiresAt === "number" &&
+    Number.isFinite(candidate.expiresAt)
+  );
+}
+
 export class JsonTokenStore implements TokenStore {
-  private readonly path: string;
+  private readonly directory: string;
+  private readonly legacyPath: string;
 
   constructor(home: string) {
-    this.path = join(home, "tokens.json");
+    this.directory = join(home, "tokens");
+    this.legacyPath = join(home, "tokens.json");
   }
 
-  private async read(): Promise<Record<string, CachedAccessToken>> {
+  private tokenPath(appId: string): string {
+    const hash = createHash("sha256").update(appId).digest("hex").slice(0, 24);
+    return join(this.directory, `${hash}.json`);
+  }
+
+  private async readLegacy(appId: string): Promise<CachedAccessToken | undefined> {
     try {
-      return JSON.parse(await readFile(this.path, "utf8")) as Record<string, CachedAccessToken>;
+      const parsed = JSON.parse(await readFile(this.legacyPath, "utf8")) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+      const entry = (parsed as Record<string, unknown>)[appId];
+      return isCachedAccessToken(entry) ? entry : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async get(appId: string): Promise<CachedAccessToken | undefined> {
+    const filePath = this.tokenPath(appId);
+    try {
+      const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+      if (isCachedAccessToken(parsed)) return parsed;
+      await rm(filePath, { force: true }).catch(() => {});
+      return undefined;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return this.readLegacy(appId);
+      }
+      if (error instanceof SyntaxError) {
+        await rm(filePath, { force: true }).catch(() => {});
+        return undefined;
+      }
       throw error;
     }
   }
 
-  private async write(tokens: Record<string, CachedAccessToken>): Promise<void> {
-    const directory = dirname(this.path);
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    const temporary = `${this.path}.${process.pid}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(tokens, null, 2)}\n`, { mode: 0o600 });
-    await rename(temporary, this.path);
-  }
-
-  async get(appId: string): Promise<CachedAccessToken | undefined> {
-    return (await this.read())[appId];
-  }
-
   async set(appId: string, token: CachedAccessToken): Promise<void> {
-    await this.write({ ...(await this.read()), [appId]: token });
+    await mkdir(this.directory, { recursive: true, mode: 0o700 });
+    const filePath = this.tokenPath(appId);
+    const temporary = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
+    await writeFile(temporary, `${JSON.stringify(token, null, 2)}\n`, { mode: 0o600 });
+    await rename(temporary, filePath);
   }
 
   async remove(appId: string): Promise<void> {
-    const tokens = await this.read();
-    delete tokens[appId];
-    await this.write(tokens);
+    await rm(this.tokenPath(appId), { force: true });
   }
 }
 
 export class FaFaWechatClient implements WechatDraftClient {
   private readonly client: WechatOfficialAccountClient;
 
-  constructor(tokenStore: TokenStore, fetcher?: typeof fetch) {
-    this.client = new WechatOfficialAccountClient(tokenStore, fetcher);
+  constructor(tokenStore: TokenStore, fetcher?: typeof fetch, options?: WechatClientOptions) {
+    this.client = new WechatOfficialAccountClient(tokenStore, fetcher, options);
   }
 
   probeDraftCapability(credential: WechatCredential): Promise<WechatCapabilityProbe> {
@@ -96,6 +127,7 @@ export class FaFaWechatClient implements WechatDraftClient {
         ...(error.errcode === undefined ? {} : { errcode: error.errcode }),
         ...(error.errmsg === undefined ? {} : { errmsg: error.errmsg }),
         ...(error.status === undefined ? {} : { status: error.status }),
+        ...(error.uncertain === undefined ? {} : { uncertain: error.uncertain }),
       });
     }
   }

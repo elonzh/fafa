@@ -1,4 +1,4 @@
-import { access, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
@@ -15,6 +15,7 @@ import matter from "gray-matter";
 import ignore from "ignore";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
+import { withFileLock, writeFileAtomically } from "./file-lock.js";
 
 const CONFIG_FILENAME = "fafa.config.yaml";
 const IGNORED_CONTENT_DIRECTORIES = new Set(["node_modules", "dist", "out", "release", "coverage"]);
@@ -208,45 +209,48 @@ export async function createProject(rootPath: string): Promise<LoadedProject> {
 }
 
 export async function setProjectDefaultTheme(startPath: string, theme: string): Promise<LoadedProject> {
-  const project = await loadProject(startPath);
-  const config = projectConfigSchema.parse({
-    ...project.config,
-    defaults: { ...project.config.defaults, theme },
+  const initial = await loadProject(startPath);
+  return withFileLock(initial.configPath, async () => {
+    const project = await loadProject(initial.root);
+    const config = projectConfigSchema.parse({
+      ...project.config,
+      defaults: { ...project.config.defaults, theme },
+    });
+    await writeFileAtomically(project.configPath, serializeProjectConfig(config));
+    return { ...project, config };
   });
-  const temporaryPath = `${project.configPath}.${process.pid}.tmp`;
-  await writeFile(temporaryPath, serializeProjectConfig(config), "utf8");
-  await rename(temporaryPath, project.configPath);
-  return { ...project, config };
 }
 
 export async function setProjectDefaultCodeTheme(
   startPath: string,
   codeTheme: string,
 ): Promise<LoadedProject> {
-  const project = await loadProject(startPath);
-  const config = projectConfigSchema.parse({
-    ...project.config,
-    defaults: { ...project.config.defaults, codeTheme },
+  const initial = await loadProject(startPath);
+  return withFileLock(initial.configPath, async () => {
+    const project = await loadProject(initial.root);
+    const config = projectConfigSchema.parse({
+      ...project.config,
+      defaults: { ...project.config.defaults, codeTheme },
+    });
+    await writeFileAtomically(project.configPath, serializeProjectConfig(config));
+    return { ...project, config };
   });
-  const temporaryPath = `${project.configPath}.${process.pid}.tmp`;
-  await writeFile(temporaryPath, serializeProjectConfig(config), "utf8");
-  await rename(temporaryPath, project.configPath);
-  return { ...project, config };
 }
 
 export async function setProjectDefaultImageCaption(
   startPath: string,
   imageCaption: ImageCaptionMode,
 ): Promise<LoadedProject> {
-  const project = await loadProject(startPath);
-  const config = projectConfigSchema.parse({
-    ...project.config,
-    defaults: { ...project.config.defaults, imageCaption },
+  const initial = await loadProject(startPath);
+  return withFileLock(initial.configPath, async () => {
+    const project = await loadProject(initial.root);
+    const config = projectConfigSchema.parse({
+      ...project.config,
+      defaults: { ...project.config.defaults, imageCaption },
+    });
+    await writeFileAtomically(project.configPath, serializeProjectConfig(config));
+    return { ...project, config };
   });
-  const temporaryPath = `${project.configPath}.${process.pid}.tmp`;
-  await writeFile(temporaryPath, serializeProjectConfig(config), "utf8");
-  await rename(temporaryPath, project.configPath);
-  return { ...project, config };
 }
 
 export function resolveInsideProject(projectRoot: string, candidate: string): string {
@@ -443,44 +447,53 @@ export async function loadUserConfig(home = getFaFaHome()): Promise<UserConfig> 
 
 export async function saveUserConfig(config: UserConfig, home = getFaFaHome()): Promise<void> {
   const parsed = userConfigSchema.parse(config);
-  await mkdir(home, { recursive: true, mode: 0o700 });
   const path = join(home, "config.json");
-  const temporaryPath = `${path}.${process.pid}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(parsed, null, 2)}\n`, { mode: 0o600 });
-  await rename(temporaryPath, path);
+  await writeFileAtomically(path, `${JSON.stringify(parsed, null, 2)}\n`, { mode: 0o600 });
 }
 
 export async function upsertAccount(account: AccountInput, home = getFaFaHome()): Promise<UserConfig> {
   const parsed = accountInputSchema.parse(account);
-  const config = await loadUserConfig(home);
-  const existing = config.accounts.find((candidate) => candidate.id === parsed.id);
-  const appSecret = parsed.appSecret ?? existing?.appSecret;
-  if (!appSecret) {
-    throw new FaFaError("CREDENTIAL_MISSING", `AppSecret is required for new account ${parsed.id}`);
-  }
-  const stored = storedAccountSchema.parse({ ...parsed, appSecret });
-  const accounts = config.accounts.filter((candidate) => candidate.id !== parsed.id);
-  accounts.push(stored);
-  const updated: UserConfig = {
-    ...config,
-    accounts: accounts.sort((left, right) => left.id.localeCompare(right.id)),
-    ...(config.defaultAccount ? {} : { defaultAccount: parsed.id }),
-  };
-  await saveUserConfig(updated, home);
-  return updated;
+  const path = join(home, "config.json");
+  return withFileLock(path, async () => {
+    const config = await loadUserConfig(home);
+    const existing = config.accounts.find((candidate) => candidate.id === parsed.id);
+    if (existing && existing.appId !== parsed.appId && !parsed.appSecret) {
+      throw new FaFaError(
+        "CREDENTIAL_MISSING",
+        `AppSecret is required when changing AppID for account ${parsed.id}`,
+      );
+    }
+    const appSecret = parsed.appSecret ?? existing?.appSecret;
+    if (!appSecret) {
+      throw new FaFaError("CREDENTIAL_MISSING", `AppSecret is required for new account ${parsed.id}`);
+    }
+    const stored = storedAccountSchema.parse({ ...parsed, appSecret });
+    const accounts = config.accounts.filter((candidate) => candidate.id !== parsed.id);
+    accounts.push(stored);
+    const updated: UserConfig = {
+      ...config,
+      accounts: accounts.sort((left, right) => left.id.localeCompare(right.id)),
+      ...(config.defaultAccount ? {} : { defaultAccount: parsed.id }),
+    };
+    await saveUserConfig(updated, home);
+    return updated;
+  });
 }
 
 export async function removeAccount(accountId: string, home = getFaFaHome()): Promise<UserConfig> {
-  const config = await loadUserConfig(home);
-  const updated: UserConfig = {
-    version: 1,
-    accounts: config.accounts.filter((account) => account.id !== accountId),
-    ...(config.defaultAccount && config.defaultAccount !== accountId
-      ? { defaultAccount: config.defaultAccount }
-      : {}),
-  };
-  await saveUserConfig(updated, home);
-  return updated;
+  const path = join(home, "config.json");
+  return withFileLock(path, async () => {
+    const config = await loadUserConfig(home);
+    const updated: UserConfig = {
+      version: 1,
+      accounts: config.accounts.filter((account) => account.id !== accountId),
+      ...(config.defaultAccount && config.defaultAccount !== accountId
+        ? { defaultAccount: config.defaultAccount }
+        : {}),
+    };
+    await saveUserConfig(updated, home);
+    return updated;
+  });
 }
 
 export function toPublicUserConfig(config: UserConfig): PublicUserConfig {
@@ -505,6 +518,7 @@ export async function resolveWechatCredential(
 }
 
 export { CONFIG_FILENAME };
+export { withFileLock, writeFileAtomically } from "./file-lock.js";
 export {
   type ArticleStyleField,
   clearArticleFrontmatterField,

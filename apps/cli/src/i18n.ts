@@ -57,8 +57,14 @@ const englishMessages = {
   "draft.push.description": "create or update a WeChat draft",
   "draft.account": "target WeChat account",
   "draft.dryRun": "plan without remote calls",
+  "draft.confirmHash": "explicitly confirm pushing the preflighted build hash",
+  "draft.confirmRequired":
+    "Draft push requires explicit confirmation. Run with --dry-run first and re-run with --confirm-hash {hash}.",
+  "draft.confirmPrompt":
+    "Push WeChat draft ({action}) for account {account} ({appId}), hash {hash}, upload {uploads} / reuse {reused}? [y/N] ",
+  "draft.cancelled": "Draft push cancelled by user",
   "draft.planFailed": "Draft plan failed validation",
-  "draft.planSuccess": "Dry run: {action} draft, upload {uploads}, reuse {reused}",
+  "draft.planSuccess": "Dry run: {action} draft (hash {hash}), upload {uploads}, reuse {reused}",
   "draft.pushSuccess": "{action} WeChat draft {mediaId}",
   "draft.created": "Created",
   "draft.updated": "Updated",
@@ -171,8 +177,14 @@ const chineseMessages = {
   "draft.push.description": "创建或更新微信公众号草稿",
   "draft.account": "目标微信公众号账号",
   "draft.dryRun": "只生成计划，不调用远端接口",
+  "draft.confirmHash": "显式确认投递预检对应的构建哈希（非交互/脚本模式必填）",
+  "draft.confirmRequired":
+    "草稿投递前必须明确确认。请先运行 --dry-run 核对计划，再使用 --confirm-hash {hash} 确认写入。",
+  "draft.confirmPrompt":
+    "确认向账号 {account}（{appId}）执行「{action}」草稿（哈希 {hash}，新传 {uploads} / 复用 {reused}）？[y/N] ",
+  "draft.cancelled": "已取消草稿投递",
   "draft.planFailed": "草稿投递预检未通过",
-  "draft.planSuccess": "预检：{action}草稿，上传 {uploads} 个素材，复用 {reused} 个素材",
+  "draft.planSuccess": "预检：{action}草稿（哈希 {hash}），上传 {uploads} 个素材，复用 {reused} 个素材",
   "draft.pushSuccess": "{action}微信公众号草稿 {mediaId}",
   "draft.created": "已创建",
   "draft.updated": "已更新",

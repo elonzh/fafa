@@ -620,12 +620,22 @@ export async function startWebWorkbenchServer(
             typeof body.accountId === "string" && body.accountId.trim() ? body.accountId.trim() : undefined;
           const expectedBuildHash =
             typeof body.expectedBuildHash === "string" ? body.expectedBuildHash.trim() : "";
+          const expectedAppId =
+            typeof body.expectedAppId === "string" && body.expectedAppId.trim()
+              ? body.expectedAppId.trim()
+              : undefined;
+          const expectedAction =
+            body.expectedAction === "create" || body.expectedAction === "update"
+              ? body.expectedAction
+              : undefined;
           const confirmed = body.confirmed === true;
           const runtime = await resolveRuntime(libraryId);
           const receipt = await runtime.pushDraft({
             articlePath,
             ...(accountId ? { accountId } : {}),
             expectedBuildHash,
+            ...(expectedAppId ? { expectedAppId } : {}),
+            ...(expectedAction ? { expectedAction } : {}),
             confirmed,
           });
           sendJson(response, 200, { ok: true, data: receipt });

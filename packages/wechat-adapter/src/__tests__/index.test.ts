@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemoryTokenStore } from "@fafa/wechat-client";
@@ -13,19 +13,38 @@ function json(value: unknown, status = 200): Response {
 }
 
 describe("FaFa WeChat adapter", () => {
-  it("persists access tokens in the internal home with restricted permissions", async () => {
+  it("persists per-account access tokens with restricted permissions and handles concurrent writes", async () => {
     const home = await mkdtemp(join(tmpdir(), "fafa-wechat-token-"));
     const store = new JsonTokenStore(home);
-    const token = { accessToken: "token", expiresAt: 1234 };
+    const tokenA = { accessToken: "token-a", expiresAt: 1234 };
+    const tokenB = { accessToken: "token-b", expiresAt: 5678 };
 
-    await store.set("wx-test", token);
+    await Promise.all([store.set("wx-test-a", tokenA), store.set("wx-test-b", tokenB)]);
 
-    await expect(store.get("wx-test")).resolves.toEqual(token);
-    await expect(readFile(join(home, "tokens.json"), "utf8")).resolves.toContain('"wx-test"');
-    expect((await stat(join(home, "tokens.json"))).mode & 0o777).toBe(0o600);
+    await expect(store.get("wx-test-a")).resolves.toEqual(tokenA);
+    await expect(store.get("wx-test-b")).resolves.toEqual(tokenB);
 
-    await store.remove("wx-test");
-    await expect(store.get("wx-test")).resolves.toBeUndefined();
+    const tokenFiles = await readdir(join(home, "tokens"));
+    expect(tokenFiles).toHaveLength(2);
+    for (const file of tokenFiles) {
+      expect((await stat(join(home, "tokens", file))).mode & 0o777).toBe(0o600);
+    }
+
+    await store.remove("wx-test-a");
+    await expect(store.get("wx-test-a")).resolves.toBeUndefined();
+    await expect(store.get("wx-test-b")).resolves.toEqual(tokenB);
+  });
+
+  it("self-heals corrupted token cache files without blocking WeChat operations", async () => {
+    const home = await mkdtemp(join(tmpdir(), "fafa-wechat-token-corrupt-"));
+    const store = new JsonTokenStore(home);
+    await store.set("wx-corrupt", { accessToken: "ok", expiresAt: 9999 });
+    const [file] = await readdir(join(home, "tokens"));
+    await writeFile(join(home, "tokens", file as string), "{invalid json", "utf8");
+
+    await expect(store.get("wx-corrupt")).resolves.toBeUndefined();
+    await store.set("wx-corrupt", { accessToken: "recovered", expiresAt: 12345 });
+    await expect(store.get("wx-corrupt")).resolves.toEqual({ accessToken: "recovered", expiresAt: 12345 });
   });
 
   it("maps client errors to a stable product error", async () => {

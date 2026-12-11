@@ -1,3 +1,4 @@
+import { createInterface } from "node:readline/promises";
 import { type Diagnostic, FaFaError } from "@fafa/domain";
 import { CommanderError } from "commander";
 
@@ -5,6 +6,7 @@ export interface CliIo {
   stdout(message: string): void;
   stderr(message: string): void;
   readStdin(): Promise<string>;
+  confirm?(prompt: string): Promise<boolean>;
 }
 
 export const defaultIo: CliIo = {
@@ -16,6 +18,16 @@ export const defaultIo: CliIo = {
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     }
     return Buffer.concat(chunks).toString("utf8");
+  },
+  confirm: async (prompt: string) => {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    try {
+      const answer = (await rl.question(prompt)).trim().toLowerCase();
+      return answer === "y" || answer === "yes";
+    } finally {
+      rl.close();
+    }
   },
 };
 

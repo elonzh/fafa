@@ -577,6 +577,7 @@ export class LibraryRuntime {
       articlePath: input.articlePath,
       articleId: plan.articleId,
       accountId: plan.accountId,
+      appId: plan.appId,
       accountName,
       buildHash: plan.buildHash,
       action: plan.action,
@@ -590,23 +591,17 @@ export class LibraryRuntime {
     articlePath: string;
     accountId?: string;
     expectedBuildHash: string;
+    expectedAppId?: string;
+    expectedAction?: "create" | "update";
     confirmed: boolean;
   }): Promise<WebDraftPushPayload> {
-    if (!input.confirmed || !input.expectedBuildHash.trim()) {
-      throw new FaFaError(
-        "CHECK_FAILED",
-        "Explicit confirmation and expectedBuildHash are required before pushing a WeChat draft.",
-      );
-    }
     const service = await this.ensureService();
-    const freshPlan = await service.planDraftPush(input.articlePath, input.accountId);
-    if (freshPlan.buildHash !== input.expectedBuildHash) {
-      throw new FaFaError(
-        "STALE_BUILD",
-        "Source content or assets changed after preflight. Run preflight again before pushing.",
-      );
-    }
-    const receipt = await service.pushDraft(input.articlePath, freshPlan.accountId);
+    const receipt = await service.pushDraft(input.articlePath, input.accountId, {
+      confirmed: input.confirmed,
+      expectedBuildHash: input.expectedBuildHash,
+      ...(input.expectedAppId ? { expectedAppId: input.expectedAppId } : {}),
+      ...(input.expectedAction ? { expectedAction: input.expectedAction } : {}),
+    });
     return {
       operationId: receipt.operationId,
       articleId: receipt.articleId,
