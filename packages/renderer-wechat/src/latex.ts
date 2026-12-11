@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { isAbsolute } from "node:path";
+import { posix, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import sharp from "sharp";
 
@@ -36,29 +36,29 @@ function getMathJaxRequire(): NodeRequire {
   return requireFromMathJax;
 }
 
-function windowsPathToFileUrl(filePath: string): string {
-  const normalized = filePath.replace(/^[/\\]+/, "");
-  return process.platform === "win32"
-    ? pathToFileURL(normalized).href
-    : pathToFileURL(`/${normalized.replaceAll("\\", "/")}`).href;
+function isWindowsDrivePath(value: string): boolean {
+  return win32.parse(value).root.includes(":");
+}
+
+function pathToStandardFileUrl(filePath: string): string {
+  return pathToFileURL(filePath, { windows: isWindowsDrivePath(filePath) }).href;
 }
 
 export function resolveMathJaxModuleUrl(
   specifier: string,
   resolveFromMathJax: (request: string) => string = (request) => getMathJaxRequire().resolve(request),
 ): string {
-  if (/^(?:file|node|data):/i.test(specifier)) return specifier;
-  if (/^[/\\]?[a-zA-Z]:[/\\]/.test(specifier)) {
-    return windowsPathToFileUrl(specifier);
+  if (URL.canParse(specifier)) {
+    const protocol = new URL(specifier).protocol;
+    if (protocol === "file:" || protocol === "node:" || protocol === "data:") {
+      return specifier;
+    }
   }
-  if (isAbsolute(specifier)) {
-    return pathToFileURL(specifier).href;
+  if (isWindowsDrivePath(specifier) || posix.isAbsolute(specifier)) {
+    return pathToStandardFileUrl(specifier);
   }
   try {
-    const resolved = resolveFromMathJax(specifier);
-    return /^[/\\]?[a-zA-Z]:[/\\]/.test(resolved)
-      ? windowsPathToFileUrl(resolved)
-      : pathToFileURL(resolved).href;
+    return pathToStandardFileUrl(resolveFromMathJax(specifier));
   } catch {
     return specifier;
   }

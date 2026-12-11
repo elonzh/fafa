@@ -78,9 +78,11 @@ function resolvePagePath(
         error: "Query-only Mini Program path requires a default path on the referenced alias.",
       };
     }
-    return {
-      path: basePath.includes("?") ? `${basePath}&${inlinePath.slice(1)}` : `${basePath}${inlinePath}`,
-    };
+    const merged = new URL(basePath, "https://miniprogram.invalid/");
+    for (const [key, value] of new URLSearchParams(inlinePath)) {
+      merged.searchParams.append(key, value);
+    }
+    return { path: `${merged.pathname.replace(/^\/+/, "")}${merged.search}` };
   }
   return { path: normalizePath(inlinePath) };
 }

@@ -619,8 +619,16 @@ export async function parseArticleContent(
   for (const linkNode of linkNodes) {
     const loc = location(linkNode, sourcePath);
     const rawUrl = linkNode.url.trim();
-    const match = /^miniprogram:\/\/([^/?#]+)(?:\/([^#]*)|(\?[^#]*))?(?:#.*)?$/i.exec(rawUrl);
-    if (!match) {
+    let parsedUrl: URL | undefined;
+    try {
+      const candidate = new URL(rawUrl);
+      if (candidate.protocol === "miniprogram:" && candidate.hostname) {
+        parsedUrl = candidate;
+      }
+    } catch {
+      parsedUrl = undefined;
+    }
+    if (!parsedUrl) {
       diagnostics.push({
         code: "MINIPROGRAM_LINK_INVALID",
         severity: "error",
@@ -631,9 +639,9 @@ export async function parseArticleContent(
       continue;
     }
 
-    const target = match[1] as string;
-    const rawPath = match[2] !== undefined ? match[2].trim().replace(/^\/+/, "") : (match[3]?.trim() ?? "");
-    const path = rawPath || undefined;
+    const target = parsedUrl.hostname;
+    const normalizedPathname = parsedUrl.pathname.replace(/^\/+/, "");
+    const path = `${normalizedPathname}${parsedUrl.search}` || undefined;
     const isDirectAppId = WECHAT_MINIPROGRAM_APPID_PATTERN.test(target);
     if (!isDirectAppId && !MINIPROGRAM_ALIAS_PATTERN.test(target)) {
       diagnostics.push({
