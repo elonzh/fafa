@@ -1,0 +1,52 @@
+# Configuration file for `prek`, a git hook framework written in Rust.
+# See https://prek.j178.dev for more information.
+#:schema https://www.schemastore.org/prek.json
+
+default_install_hook_types = ["pre-commit", "commit-msg"]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "catalog-check"
+name = "检查依赖 catalog"
+language = "system"
+entry = "pnpm catalog:check"
+pass_filenames = false
+always_run = true
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "format-check"
+name = "检查代码格式"
+language = "system"
+entry = "pnpm format:check"
+pass_filenames = false
+always_run = true
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "lint"
+name = "运行静态检查"
+language = "system"
+entry = "pnpm lint"
+pass_filenames = false
+always_run = true
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "typecheck"
+name = "运行类型检查"
+language = "system"
+entry = "pnpm typecheck"
+pass_filenames = false
+always_run = true
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "commit-message"
+name = "检查 Conventional Commits 中文提交信息"
+language = "system"
+entry = "node scripts/check-commit-message.mjs"
+always_run = true
+stages = ["commit-msg"]
