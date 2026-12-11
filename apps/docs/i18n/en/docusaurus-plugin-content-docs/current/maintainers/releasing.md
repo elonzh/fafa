@@ -19,25 +19,12 @@ task ci:verify
 
 ## Automated Releases
 
-The project does not auto-bump versions, maintain a generated `CHANGELOG.md`, or use Release Please. For a formal release, keep the root and all workspace versions aligned, then push the exact `v<version>` tag.
+The project does not auto-bump versions, maintain a generated `CHANGELOG.md`, or use Release Please. For a formal release, keep the root and all workspace versions aligned and push the exact `v<version>` tag to trigger `.github/workflows/release.yml` (a single `ubuntu-24.04` job):
 
-Pushing a `v*` tag (or running `workflow_dispatch` **from the target tag `refs/tags/v<version>`** in GitHub Actions) triggers `.github/workflows/release.yml`:
-
-1. **Read-only validation (`validate`)**: verifies the workflow ref equals `refs/tags/<tag>`, the immutable tag commit SHA matches the workflow SHA, and the tag matches `v<package.json version>`, inspects GitHub Release state (`missing` / `draft` / `published`), and runs the full `pnpm check` gate when not already published.
-2. **Read-only packaging (`cli`)**: checks out the immutable commit SHA on `ubuntu-24.04`, runs `task cli:verify` to build and offline-verify `@elonzh/fafa`, and runs `node scripts/verify-release-assets.mjs` to validate the exact tarball set and generate `SHA256SUMS`.
-3. **Minimal-privilege GitHub Release publication (`publish-release`, no code checkout)**: verifies `SHA256SUMS`, confirms the remote tag still points to the same immutable commit, creates or reuses a draft Release (refusing to overwrite an already published Release), uploads the tarball and `SHA256SUMS` explicitly, reads back draft assets to reject stray files, and publishes the Release as `latest`.
-4. **npm publication (`publish-npm`, OIDC `id-token: write`, no static `NPM_TOKEN`)**: verifies `SHA256SUMS` and queries the npm registry:
-   - if `@elonzh/fafa@<version>` is absent (HTTP 404), runs `npm publish --provenance --access public`;
-   - if already present, compares remote `dist.integrity` with the tarball's SHA-512 and skips only on an exact match (failing loudly on any mismatch).
-
-### Recovering npm publish after GitHub Release is published
-
-If the GitHub Release is already published but `publish-npm` failed due to a network, registry, or OIDC setup issue:
-
-1. **Within 7 days (artifact still retained)**: fix the issue and click **Re-run failed jobs** on the original workflow run to retry `publish-npm`.
-2. **Durable recovery anytime (even after 7 days)**: in GitHub Actions, select **Release** → **Use workflow from** the target tag (for example `v0.4.0`, never `main`) and run `workflow_dispatch`. Detecting `release_state=published`, the workflow skips rebuilding or modifying the GitHub Release, downloads the original `elonzh-fafa-<version>.tgz` and `SHA256SUMS` directly from the published GitHub Release, verifies SHA-256 and `dist.integrity`, and completes OIDC publish with exact tag provenance.
-
-Treat `npm view @elonzh/fafa@<version> version dist.integrity` matching the published Release tarball as the final delivery check.
+1. Verifies the `v*` tag matches `v<package.json version>`.
+2. Installs the frozen lockfile and runs `pnpm check` plus `task cli:verify` to pack and offline-verify `@elonzh/fafa`.
+3. Publishes `@elonzh/fafa` via npm Trusted Publishing (OIDC `id-token: write`, no static `NPM_TOKEN`) with `npm publish --provenance --access public`.
+4. Generates `SHA256SUMS` and creates the public GitHub Release marked `latest` with both the `.tgz` tarball and `SHA256SUMS`.
 
 ### One-time npm Trusted Publishing setup
 

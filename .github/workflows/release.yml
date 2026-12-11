@@ -4,39 +4,25 @@ on:
   push:
     tags:
       - "v*"
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing version tag (run workflow_dispatch from refs/tags/<tag>, for example v0.4.0)
-        required: false
-        type: string
 
 permissions:
-  contents: read
+  contents: write
+  id-token: write
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 env:
   CI: true
 
 jobs:
-  validate:
-    name: Validate tag, commit, and quality gate
+  release:
+    name: Verify & Release
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    outputs:
-      tag: ${{ steps.resolve.outputs.tag }}
-      version: ${{ steps.resolve.outputs.version }}
-      commit: ${{ steps.resolve.outputs.commit }}
-      release_state: ${{ steps.resolve.outputs.release_state }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@v6
         with:
@@ -45,236 +31,29 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Verify immutable tag ref, commit, and Release state
-        id: resolve
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          INPUT_TAG: ${{ inputs.tag }}
-          EVENT_REF: ${{ github.ref }}
-          EVENT_REF_NAME: ${{ github.ref_name }}
-          EVENT_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          TAG="${INPUT_TAG:-$EVENT_REF_NAME}"
-          if [[ ! "$TAG" =~ ^v.+ ]]; then
-            echo "Release tag must start with v, got: ${TAG}" >&2
-            exit 1
-          fi
-          if [[ "$EVENT_REF" != "refs/tags/${TAG}" ]]; then
-            echo "Release workflow must run from refs/tags/${TAG} so npm provenance matches the exact tag (got ${EVENT_REF})." >&2
-            exit 1
-          fi
-          git fetch --no-tags --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
-          tag_commit="$(git rev-parse "refs/tags/${TAG}^{commit}")"
-          head_commit="$(git rev-parse HEAD)"
-          if [[ "$tag_commit" != "$EVENT_SHA" || "$head_commit" != "$tag_commit" ]]; then
-            echo "Tag ${TAG} commit (${tag_commit}) does not match workflow SHA (${EVENT_SHA}) / HEAD (${head_commit})." >&2
-            exit 1
-          fi
-          version="$(node -p "require('./package.json').version")"
-          if [[ "$TAG" != "v${version}" ]]; then
-            echo "Tag ${TAG} does not match root package.json version v${version}" >&2
-            exit 1
-          fi
-
-          release_state=""
-          if output="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1)"; then
-            if [[ "$output" == "true" ]]; then
-              release_state="draft"
-            elif [[ "$output" == "false" ]]; then
-              release_state="published"
-            else
-              echo "Unexpected gh release view output for ${TAG}: ${output}" >&2
-              exit 1
-            fi
-          else
-            if printf '%s' "$output" | grep -qi "release not found"; then
-              release_state="missing"
-            else
-              echo "Failed to inspect GitHub Release ${TAG}: ${output}" >&2
-              exit 1
-            fi
-          fi
-
-          {
-            echo "tag=${TAG}"
-            echo "version=${version}"
-            echo "commit=${tag_commit}"
-            echo "release_state=${release_state}"
-          } >> "$GITHUB_OUTPUT"
-      - name: Install dependencies
-        if: steps.resolve.outputs.release_state != 'published'
-        run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
-      - name: Run complete quality gate
-        if: steps.resolve.outputs.release_state != 'published'
-        run: pnpm check
-
-  cli:
-    name: Build and verify CLI npm package
-    needs: validate
-    if: needs.validate.outputs.release_state != 'published'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.validate.outputs.commit }}
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - uses: go-task/setup-task@v1
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
-      - name: Build and verify CLI npm package
-        run: task cli:verify
-      - name: Prepare release asset set and generate SHA256SUMS
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
-        run: |
-          set -euo pipefail
-          rm -rf release-assets
-          mkdir -p release-assets
-          cp "out/cli-npm/elonzh-fafa-${VERSION}.tgz" release-assets/
-          node scripts/verify-release-assets.mjs release-assets "$VERSION"
-      - name: Upload verified release assets
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-cli-npm
-          if-no-files-found: error
-          retention-days: 7
-          path: |
-            release-assets/elonzh-fafa-${{ needs.validate.outputs.version }}.tgz
-            release-assets/SHA256SUMS
-
-  publish-release:
-    name: Publish complete GitHub Release
-    needs: [validate, cli]
-    if: needs.validate.outputs.release_state != 'published'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: release-cli-npm
-          path: release-assets
-      - name: Verify checksums, tag immutability, and publish GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.validate.outputs.tag }}
-          VERSION: ${{ needs.validate.outputs.version }}
-          EXPECTED_COMMIT: ${{ needs.validate.outputs.commit }}
-          RELEASE_STATE: ${{ needs.validate.outputs.release_state }}
-        run: |
-          set -euo pipefail
-          tarball="elonzh-fafa-${VERSION}.tgz"
-          (cd release-assets && sha256sum -c SHA256SUMS)
-
-          ref_json="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
-          ref_type="$(printf '%s' "$ref_json" | jq -r '.object.type')"
-          ref_sha="$(printf '%s' "$ref_json" | jq -r '.object.sha')"
-          if [[ "$ref_type" == "tag" ]]; then
-            resolved_commit="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${ref_sha}" --jq '.object.sha')"
-          else
-            resolved_commit="$ref_sha"
-          fi
-          if [[ "$resolved_commit" != "$EXPECTED_COMMIT" ]]; then
-            echo "Tag ${TAG} moved during release: expected ${EXPECTED_COMMIT}, got ${resolved_commit}" >&2
-            exit 1
-          fi
-
-          if [[ "$RELEASE_STATE" == "missing" ]]; then
-            gh release create "$TAG" --draft --verify-tag --generate-notes --title "$TAG"
-          fi
-
-          is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
-          if [[ "$is_draft" != "true" ]]; then
-            echo "Refusing to overwrite public Release ${TAG}" >&2
-            exit 1
-          fi
-
-          gh release upload "$TAG" "release-assets/${tarball}" "release-assets/SHA256SUMS" --clobber
-
-          actual_assets="$(gh release view "$TAG" --json assets --jq '[.assets[].name] | sort | join(",")')"
-          expected_assets="$(printf '%s\n%s\n' "$tarball" "SHA256SUMS" | sort | paste -sd, -)"
-          if [[ "$actual_assets" != "$expected_assets" ]]; then
-            echo "Draft Release ${TAG} contains unexpected assets: expected [${expected_assets}], got [${actual_assets}]" >&2
-            exit 1
-          fi
-
-          gh release edit "$TAG" --draft=false --latest
-
-  publish-npm:
-    name: Publish CLI to npm (OIDC)
-    needs: [validate, publish-release]
-    if: always() && needs.validate.result == 'success' && (needs.publish-release.result == 'success' || (needs.validate.outputs.release_state == 'published' && needs.publish-release.result == 'skipped'))
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Download release artifact from workflow
-        if: needs.validate.outputs.release_state != 'published'
-        uses: actions/download-artifact@v8
-        with:
-          name: release-cli-npm
-          path: cli-npm-package
-      - name: Recover tarball and SHA256SUMS from published GitHub Release
-        if: needs.validate.outputs.release_state == 'published'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.validate.outputs.tag }}
-          VERSION: ${{ needs.validate.outputs.version }}
-        run: |
-          set -euo pipefail
-          mkdir -p cli-npm-package
-          gh release download "$TAG" \
-            --pattern "elonzh-fafa-${VERSION}.tgz" \
-            --pattern "SHA256SUMS" \
-            --dir cli-npm-package
-      - name: Verify tarball SHA-256 against SHA256SUMS
-        run: (cd cli-npm-package && sha256sum -c SHA256SUMS)
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
           registry-url: https://registry.npmjs.org
-      - name: Upgrade npm CLI for Trusted Publishing (OIDC)
-        run: npm install -g "npm@^11.5.1"
-      - name: Publish @elonzh/fafa to npm via OIDC
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
+      - uses: go-task/setup-task@v1
+      - name: Verify tag matches package.json
         run: |
-          set -euo pipefail
-          tarball="./cli-npm-package/elonzh-fafa-${VERSION}.tgz"
-          local_integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
-
-          set +e
-          npm_output="$(npm view "@elonzh/fafa@${VERSION}" dist.integrity --json 2>&1)"
-          npm_status=$?
-          set -e
-
-          if [[ "$npm_status" -eq 0 ]]; then
-            remote_integrity="$(printf '%s' "$npm_output" | jq -r '.')"
-            if [[ "$remote_integrity" == "$local_integrity" ]]; then
-              echo "@elonzh/fafa@${VERSION} is already published on npm with matching integrity (${local_integrity}); skipping publish."
-              exit 0
-            fi
-            echo "Integrity mismatch for already published @elonzh/fafa@${VERSION}: npm=${remote_integrity}, release=${local_integrity}" >&2
-            exit 1
-          fi
-
-          if ! printf '%s' "$npm_output" | grep -qiE "E404|404 Not Found|No match found for version"; then
-            echo "Failed to query npm registry for @elonzh/fafa@${VERSION}: ${npm_output}" >&2
-            exit 1
-          fi
-
-          npm publish "$tarball" --provenance --access public
+          version="$(node -p "require('./package.json').version")"
+          test "${GITHUB_REF_NAME}" = "v${version}"
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --config.confirm-modules-purge=false
+      - name: Run quality gate & verify package
+        run: |
+          pnpm check
+          task cli:verify
+      - name: Publish @elonzh/fafa to npm (OIDC)
+        run: |
+          npm install -g "npm@^11.5.1"
+          npm publish "out/cli-npm/elonzh-fafa-${VERSION}.tgz" --provenance --access public
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          (cd out/cli-npm && sha256sum "elonzh-fafa-${VERSION}.tgz" > SHA256SUMS)
+          gh release create "${GITHUB_REF_NAME}" \
+            "out/cli-npm/elonzh-fafa-${VERSION}.tgz" \
+            "out/cli-npm/SHA256SUMS" \
+            --verify-tag --generate-notes --title "${GITHUB_REF_NAME}" --latest

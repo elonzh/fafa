@@ -19,25 +19,12 @@ task ci:verify
 
 ## 自动 Release
 
-项目不自动修改版本号、维护 `CHANGELOG.md` 或引入 Release Please。需要正式发行时，先确保根目录与所有 workspace 的版本一致，再由维护者推送严格匹配的 `v<version>` 标签。
+项目不自动修改版本号、维护 `CHANGELOG.md` 或引入 Release Please。需要正式发行时，确保根目录与所有 workspace 的版本一致，由维护者推送严格匹配的 `v<version>` 标签即可触发 `.github/workflows/release.yml`（单一 `ubuntu-24.04` 作业）：
 
-推送任意 `v*` 标签（或在 GitHub Actions 中**从目标标签 `refs/tags/v<version>`** 手动执行 `workflow_dispatch`）会触发 `.github/workflows/release.yml`：
-
-1. **只读验证作业（`validate`）**：校验事件 ref 严格等于 `refs/tags/<tag>`、不可变标签提交 SHA 与工作流 SHA 一致、标签严格等于 `v<package.json version>`，检测该标签的 GitHub Release 状态（`missing` / `draft` / `published`），并在非已公开状态下运行完整 `pnpm check`；
-2. **只读打包作业（`cli`）**：按不可变提交 SHA 在 `ubuntu-24.04` 运行 `task cli:verify` 打包并离线验证 `@elonzh/fafa` 压缩包，随后运行 `node scripts/verify-release-assets.mjs` 校验完整无冗余并生成 `SHA256SUMS`；
-3. **最小权限发布作业（`publish-release`，无代码 checkout）**：校验下载产物与 `SHA256SUMS`，再次确认远端标签未在运行期间移动，创建或复用草稿 Release（拒绝覆盖已公开 Release），显式上传压缩包与 `SHA256SUMS` 并回读核验草稿附件列表无多余文件，最后公开并标记为 `latest`；
-4. **npm 发布作业（`publish-npm`，OIDC `id-token: write`，无静态 `NPM_TOKEN`）**：校验 `SHA256SUMS` 后查询 npm registry：
-   - 若 `@elonzh/fafa@<version>` 尚未发布（HTTP 404），执行 `npm publish --provenance --access public`；
-   - 若已存在，核对远端 `dist.integrity` 与本次压缩包 SHA-512 一致后跳过（不一致则明确报错）。
-
-### GitHub 已公开后的 npm 失败恢复
-
-如果 GitHub Release 已公开，但 `publish-npm` 因网络、registry 或 OIDC 配置问题失败：
-
-1. **7 天内（artifact 未过期）**：修复问题后在原 workflow run 直接点击 **Re-run failed jobs** 重跑 `publish-npm`；
-2. **随时持久恢复（含超过 7 天）**：在 GitHub Actions 页面选择 **Release** 工作流 → **Use workflow from** 选择对应标签（例如 `v0.4.0`，不要选择 `main`）触发 `workflow_dispatch`。工作流检测到 `release_state=published` 后会自动跳过重建与改写 GitHub Release，直接从已公开 Release 下载原 `elonzh-fafa-<version>.tgz` 与 `SHA256SUMS`，校验 SHA-256 与 `dist.integrity` 后完成 OIDC 发布，同时保证 provenance 严格指向该标签提交。
-
-最终交付判据以 `npm view @elonzh/fafa@<version> version dist.integrity` 可见且与 Release 压缩包一致为准。
+1. 校验 `v*` 标签严格等于 `v<package.json version>`；
+2. 安装冻结锁文件依赖，运行完整 `pnpm check` 与 `task cli:verify` 构建并离线验证 `@elonzh/fafa` 压缩包；
+3. 通过 npm Trusted Publishing（OIDC，`id-token: write`，无静态 `NPM_TOKEN`）执行 `npm publish --provenance --access public` 发布 `@elonzh/fafa`；
+4. 生成 `SHA256SUMS` 并创建公开的 GitHub Release（标记为 `latest`，附带 `.tgz` 与 `SHA256SUMS`）。
 
 ### npm Trusted Publishing 首次配置
 
