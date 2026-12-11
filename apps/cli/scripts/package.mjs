@@ -21,13 +21,13 @@ const stagingRoot = await realpath(await mkdtemp(join(tmpdir(), "fafa-cli-npm-")
 
 const npmReadme = `# 发发 FaFa (\`${CLI_NPM_PACKAGE_NAME}\`)
 
-本地优先的微信公众号 Markdown 排版预览、导出与草稿投递工具箱（CLI + 内置本机常驻 Web 工作台）。以 Markdown、front matter 和本地素材为权威来源，生成稳定的微信公众号 HTML、离线预览与 HTML/PDF/PNG 导出，并安全地创建或原位更新公众号草稿箱。
+本地优先的微信公众号 Markdown 排版预览、导出与草稿投递工具箱（CLI + 内置本机常驻 Web 工作台）。以 Markdown、front matter 和本地素材为权威来源，生成稳定的微信公众号 HTML、独立预览与 HTML/PDF/PNG 导出，并在预检与明确确认后创建或原位更新公众号草稿箱。
 
 > FaFa 的远端终点永远是微信公众号草稿箱，没有正式发布命令；最终发布必须在公众号后台人工完成。
 
 ## 安装 / Install
 
-需要 Node.js 22 或更高版本：
+需要 Node.js 22.12 或更高版本：
 
 \`\`\`sh
 npm install -g ${CLI_NPM_PACKAGE_NAME}
@@ -43,29 +43,35 @@ npx ${CLI_NPM_PACKAGE_NAME} --version
 ## 本地常驻 Web 工作台 / Local Web Workbench
 
 \`\`\`sh
-# 一键安装开机自启常驻服务（默认监听 http://127.0.0.1:47890）
+# 安装用户级后台服务（默认监听 http://127.0.0.1:47890）
 fafa service install
 
-# 打开本地 Web 工作台（默认直连 http://127.0.0.1:47890，支持指定目录、--article 直达文章或 --print-url 输出链接）
+# 在内容库根目录打开本地 Web 工作台（支持 --article 直达文章或 --print-url 输出直达链接）
 fafa ui
 fafa ui ./my-content --article content/hello.md
 fafa ui ./my-content --article content/hello.md --print-url
 \`\`\`
 
+卸载 npm 包前，若曾安装后台服务，请先运行 \`fafa service uninstall\`。
+
 ## 常用命令行 / Quick Start
+
+准备含非空 \`title\` front matter 与封面/图片的源文稿（例如 \`content/hello.md\`）后执行：
 
 \`\`\`sh
 fafa init ./my-content
 fafa --project ./my-content articles
 fafa --project ./my-content check content/hello.md
 fafa --project ./my-content render content/hello.md
-fafa --project ./my-content export content/hello.md --format png --width 390
+fafa --project ./my-content export content/hello.md --format html
 fafa --project ./my-content draft push content/hello.md --account main --dry-run
+# 确认预检计划后（脚本或非交互模式需传入预检返回的 buildHash）：
+fafa --project ./my-content draft push content/hello.md --account main --confirm-hash <buildHash>
 \`\`\`
 
 ## 安装 Agent Skills / Install Agent Skills
 
-配合 Codex、Claude Code 等 Agent 使用时，可从 GitHub 安装仓库内置的 \`fafa\` 与 \`creating-fafa-themes\` Skills：
+配合 Codex、Claude Code 等 Agent 使用时，可从 GitHub 独立安装 \`fafa\` 与 \`creating-fafa-themes\` Skills：
 
 \`\`\`sh
 npx skills add elonzh/fafa --global

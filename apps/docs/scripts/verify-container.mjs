@@ -84,6 +84,7 @@ try {
   await waitFor(`${origin}${baseUrl}`, "从 Markdown 到公众号草稿");
   await waitFor(`${origin}${baseUrl}en/`, "From Markdown to a WeChat draft");
   await waitFor(`${origin}${baseUrl}guide/getting-started`, "快速开始");
+  await waitFor(`${origin}${baseUrl}en/guide/getting-started`, "Getting started");
   podman(["healthcheck", "run", container]);
 
   console.log(`Verified ${image} at ${origin}${baseUrl}`);

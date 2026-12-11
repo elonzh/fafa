@@ -11,7 +11,7 @@ contentDirs:
   - notes/public
 ```
 
-Every entry must be an existing project-relative directory. Roots cannot overlap, duplicate one another or escape the project. Discovery is recursive, so articles do not need to sit directly under a root.
+Every entry must be an existing project-relative directory. Roots cannot overlap, duplicate one another or escape the project (including canonical symlink checks). Discovery is recursive, so articles do not need to sit directly under a root.
 
 When `contentDirs` is omitted, the configuration directory itself is used:
 
@@ -21,12 +21,15 @@ defaults:
   theme: default
 ```
 
-## `.gitignore`
+## Automatic discovery and `.gitignore`
 
-If the configuration directory contains `.gitignore`, automatic discovery and local Web Workbench file watching both follow it. Generated directories such as `.fafa`, `node_modules`, `dist`, `out`, `release` and `coverage` are also excluded.
+- **Article discovery**: recursive scanning under `contentDirs` skips dot-prefixed hidden entries and generated directories (`.fafa`, `node_modules`, `dist`, `out`, `release`, `coverage`). Only Markdown files with a non-empty `title` in front matter are listed as articles (full metadata validation runs during build/check).
+- **`.gitignore` filtering**: if the configuration directory contains `.gitignore`, automatic discovery and local Web Workbench file watching both follow it.
+- **Explicit selection**: ignored Markdown files are absent from automatic discovery and the content tree, yet an explicitly specified article is still allowed as long as it resides inside a configured `contentDirs` root. Shared project assets and Obsidian embedded notes may sit outside `contentDirs` as long as they remain inside the project root.
 
-Ignored Markdown is absent from automatic discovery. A project-local file explicitly specified through the CLI or a document reference is still allowed. This keeps drafts out of the tree without making an explicit operation impossible.
+## Local state (`.fafa/`)
 
-## Local state
+`.fafa/` is runtime state rather than authoritative content and must remain ignored by Git, but its files serve two different roles:
 
-Previews, draft receipts, build hashes and asset caches live only in `.fafa/`. It is runtime state rather than authoritative content and must remain ignored by Git.
+- **Disposable & reproducible**: `.fafa/previews/` (CLI previews), `.fafa/exports/` (default exports), and temporary build files can be cleared safely at any time.
+- **Draft identity receipts**: `.fafa/state.json` stores per-account (keyed by real `appId`) draft `media_id` receipts, uploaded asset hash caches, and local operation history. Deleting `.fafa/state.json` removes the link to previously created WeChat drafts (FaFa does not reverse-match existing drafts in WeChat), so the next push will create a new draft. Preserve `.fafa/state.json` when migrating a project if you want to keep updating the same remote drafts in place.

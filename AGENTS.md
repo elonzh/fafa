@@ -6,8 +6,8 @@
 
 - Markdown front matter、正文、共享片段和本地素材是内容权威来源；不得以平台 HTML 反向覆盖源内容。
 - FaFa 的远端终点只能是微信公众号草稿箱。仓库不得增加正式发布接口、`publish` 命令或绕过人工审核的入口。
-- 真实草稿写入前必须先完成无副作用预检，并在内容与构建哈希未变化的前提下取得用户明确确认。
-- 本地 Web 工作台的多内容库列表保存在用户配置目录（`<FaFaHome>/libraries.json`），不得污染任何项目 Git 仓库；每个内容库拥有独立的运行时、缓存与文件监听器，所有 API 与前端路由必须严格按 `libraryId` 隔离，禁止跨项目串库。
+- 真实草稿写入前必须先完成无副作用预检，并在共享应用层校验用户已明确确认且构建哈希、目标真实 `appId` 与动作未变化后才允许执行上传与草稿写入；禁止绕过预检确认门禁。
+- 本地 Web 工作台的多内容库列表保存在用户配置目录（`<FaFaHome>/libraries.json`），不得污染任何项目 Git 仓库；每个内容库拥有独立的运行时、缓存与文件监听器，所有内容库级 API 与前端路由必须严格按 `libraryId` 隔离，禁止跨项目串库（账号、库注册表、浏览器运行时与健康接口属于用户级共享资源）。
 - 预览专用的宽度限制、交互、脚本和源码定位标记不得写入 front matter、项目配置或最终微信公众号 HTML。
 - 预览日间/夜间显示模式只能作为当前预览视图状态；预览可将当前状态作为一次性导出显示模式传给共享导出层，但不得写入内容、配置或微信公众号 HTML。夜间诊断与夜间导出只改变外层阅读环境，不得强制覆盖文章主题颜色或反色图片、Mermaid 和 LaTeX 静态图片。
 - HTML、PDF 和 PNG 导出必须复用共享应用层构建结果；导出文档不得包含工作台界面、同步脚本、设备外壳或源码定位标记，一次性显示模式、格式、纸张和图片宽度不得写入内容或项目配置。
@@ -40,12 +40,12 @@
 - GitHub CI（`.github/workflows/ci.yml`）必须在 Pull Request 与 `main` 推送使用单一 `ubuntu-24.04` 作业安装冻结锁文件依赖并依次运行完整 `pnpm check` 与 `task cli:verify` 验证 `@elonzh/fafa` npm 压缩包；不得读取发布、Marketplace、npm 或微信凭据，也不得运行真实微信集成测试。
 - GitHub 文档工作流（`.github/workflows/docs.yml`）使用 `FAFA_DOCS_BASE=/fafa/` 构建并验证 Docusaurus 静态站点，非 PR 运行自动部署至 GitHub Pages（`https://elonzh.github.io/fafa/`）。
 - CLI 正式 npm 包名为 `@elonzh/fafa`，由 `apps/cli/scripts/package.mjs` 将内部 `@fafa/*` 打包为 ESM、从 `pnpm-workspace.yaml` catalog 自动解析第三方运行时依赖，并镜像内置主题与 Web 工作台静态产物生成压缩包；修改 CLI 打包、Web 构建集成或运行时依赖解析后运行 `task cli:verify`。
-- 项目不自动修改版本、维护 `CHANGELOG.md` 或引入 Release Please。维护者推送严格等于根版本的 `v<version>` 标签后，GitHub Release 工作流（`.github/workflows/release.yml`）先运行质量门禁并创建或复用同一标签的草稿 Release（不得覆盖已公开 Release），验证 `@elonzh/fafa` npm 压缩包并生成 `SHA256SUMS`、上传附件后公开 Release，最后通过 npm Trusted Publishing（OIDC，`id-token: write`，`npm publish --provenance --access public`，不配置静态 `NPM_TOKEN`）发布 `@elonzh/fafa`。
+- 项目不自动修改版本、维护 `CHANGELOG.md` 或引入 Release Please。维护者推送严格等于根版本的 `v<version>` 标签（或从该标签 ref 手动触发）后，GitHub Release 工作流（`.github/workflows/release.yml`）在只读作业中校验标签与不可变提交 SHA 一致并完成质量门禁与 `@elonzh/fafa` 压缩包验证及 `SHA256SUMS` 生成，再由最小权限作业公开草稿 Release（不得覆盖已公开 Release），最后通过 npm Trusted Publishing（OIDC，`id-token: write`，`npm publish --provenance --access public`，不配置静态 `NPM_TOKEN`）校验 `dist.integrity` 并发布 `@elonzh/fafa`（支持 GitHub 已公开后按原 tarball 校验恢复发布）。
 - 修改现有文件时保留用户无关改动，不执行破坏性 Git 操作，不提交生成的 `out/`、`release/`、`.fafa/` 或缓存目录。
 
 ## 开发与验证
 
-- 使用 Node.js 22、pnpm 11 和仓库已有的 Taskfile/Oxc/Vitest/Tsup 工具链。
+- 使用 Node.js 22（npm 发行下限 `>=22.12.0`）、pnpm 11 和仓库已有的 Taskfile/Oxc/Vitest/Tsup 工具链。
 - 常规改动至少运行受影响包的类型检查和测试；交付前运行 `pnpm check`。
 - 测试代码不得与实现文件同级混放。应用和包测试分别放在其 workspace 的 `src/__tests__/` 目录，仓库级脚本与自动化契约测试放在 `scripts/__tests__/` 目录；TypeScript 与 Vitest 配置必须覆盖这些目录。
 - 全新 checkout 中不得依赖本地残留的 `dist/` 或 `out/`；全库测试和 CLI 打包必须先按 workspace 依赖顺序构建内部包。

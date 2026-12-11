@@ -2,7 +2,7 @@
 
 ## CSS themes
 
-Built-in CSS themes are `default`, `minimal`, `warm`, `tech`, `elegant`, `green` and `official`. Run `fafa options` (or `fafa --json options`) to inspect all built-in themes, Shiki code themes, and image caption modes at once, then edit `fafa.config.yaml` (`defaults.*`) or article front matter directly:
+Built-in CSS themes are `default`, `minimal`, `warm`, `tech`, `elegant`, `green` and `official`. Run `fafa options` (or `fafa --json options`) to inspect all built-in themes, supported Shiki code themes, and image caption modes at once, then edit `fafa.config.yaml` (`defaults.*`) or article front matter directly:
 
 ```yaml
 # fafa.config.yaml (project defaults)
@@ -12,13 +12,28 @@ defaults:
   imageCaption: title-first
 ```
 
-`official` (Official Document) combines near-black body text, a centered title and restrained deep-red rules for notices, reports, policy explanations and institutional writing. Its H3 keeps the red side rule, while a borderless quote panel avoids repeating that decoration; bold text uses both weight and deep-red emphasis. It is a formal visual theme, not a standards-compliant government document template, and does not generate letterheads, document numbers, colophons or page numbers.
+### Using custom project CSS (example)
 
-Custom CSS must remain inside the project. The build resolves cascade and variables, inlines computed styles and removes temporary classes. External `url()`, `@import`, media queries, font or animation at-rules, fixed positioning and Grid are rejected.
+The bundled example `examples/getting-started/themes/brand.css` demonstrates a custom project theme. Set `defaults.theme: themes/brand.css` in `fafa.config.yaml`, or override a single article via `theme: themes/brand.css` in front matter (an article's `theme` takes precedence over `defaults.theme`):
+
+```sh
+fafa --project examples/getting-started check content/hello-fafa.md
+```
+
+`official` (Official Document) combines near-black body text, a centered title and restrained deep-red rules for notices, reports, policy explanations and institutional writing. Its H3 keeps the red side rule, while a borderless quote panel (without a left accent bar) avoids repeating that decoration; bold text uses both weight and deep-red emphasis. It is a formal visual theme, not a standards-compliant government document template, and does not generate letterheads, document numbers, colophons or page numbers.
+
+### Custom CSS compatibility rules
+
+Custom CSS must be a `.css` file inside the project directory (verified via canonical realpath) with a **256 KiB** per-file size limit. The build resolves cascade and CSS custom properties, inlines computed styles, and removes temporary classes. The following WeChat-incompatible constructs are rejected:
+
+- any `url(...)` (not just external URLs);
+- `@import`, `@media`, `@font-face`, `@keyframes`, `@supports`, `@container`, `@layer`;
+- `position: fixed`, `position: absolute`, `position: sticky`;
+- `display: grid`, `display: inline-grid`.
 
 ### Creation and visual validation
 
-Install the `creating-fafa-themes` Agent Skill (via `npx skills` for production users, or `task` symlinks for source contributors):
+Install the `creating-fafa-themes` Agent Skill (via `npx skills` for everyday use, or `task` symlinks for source contributors):
 
 ```sh
 npx skills add elonzh/fafa --skill creating-fafa-themes --global
@@ -26,13 +41,13 @@ npx skills add elonzh/fafa --skill creating-fafa-themes --global
 task dev:install:skill
 ```
 
-It creates an isolated standard fixture for either a built-in theme or project CSS and covers short and long paragraphs, headings, quotes, lists, tables, code, images, Mermaid and LaTeX. A built-in theme is not visually verified until its day/night PNGs at 390/760 CSS px have been generated and actually inspected. Changing the shared `base.css` requires another review of every built-in theme. CSS validation, unit tests and HTML rendering are not substitutes.
+It validates both built-in themes and custom project CSS against a standard fixture (covering short and long paragraphs, headings, quotes, lists, tables, code, images, Mermaid, and LaTeX) plus available real articles. Every built-in or project theme must be exported through the real CLI pipeline and visually inspected across all four quadrants (**day/night**, **390/760 CSS px** PNGs). Changing the shared `base.css` requires re-reviewing all 7 built-in themes. CSS validation, unit tests, and HTML output are not substitutes.
 
 PNG export follows FaFa's existing browser-runtime order: an explicit executable, a managed runtime or a system Chrome/Edge channel. The skill neither bundles nor automatically downloads Chromium. Without an available browser, report the HTML result and leave visual verification incomplete.
 
 ## Shiki code themes
 
-Shiki highlighting uses the Oniguruma/WASM regex engine for consistent cross-runtime behavior. Inspect all available theme IDs with `fafa options`; set the project default under `defaults.codeTheme` in `fafa.config.yaml` and override per article via `codeTheme` front matter.
+Shiki highlighting uses the Oniguruma/WASM regex engine for consistent cross-runtime behavior. FaFa registers and supports **8 Shiki code themes**; inspect the complete list with `fafa options`. Set the project default under `defaults.codeTheme` in `fafa.config.yaml` and override per article via `codeTheme` front matter.
 
 ## Image captions
 

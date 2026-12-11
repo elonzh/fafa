@@ -1,6 +1,6 @@
 # Markdown 与富内容
 
-FaFa 支持普通 Markdown 与 GFM：标题、段落、强调、删除线、链接、引用、有序/无序列表、任务列表、表格、分隔线、图片、行内代码和围栏代码。原始 HTML 会被拒绝，以避免不安全或微信不兼容的输出。
+FaFa 支持普通 Markdown 与 GFM：标题、段落、强调、删除线、行内与引用式链接/图片、引用、有序/无序列表（保留起始序号）、任务列表（保留勾选状态 `☑` / `☐`）、表格（保留列对齐）、分隔线、行内代码和围栏代码。原始 HTML 会被拒绝，以避免不安全或微信不兼容的输出。
 
 ## 代码高亮
 
@@ -40,13 +40,13 @@ LaTeX 通过受限 MathJax 组件转换为静态 PNG，不加载外部字体、�
 
 ## 图片与图注
 
-本地图片必须位于项目内，也可使用 HTTPS 远程图片。`imageCaption` 支持 `title-first`、`alt-first`、`title-only`、`alt-only`、`filename` 和 `none`。例如：
+本地图片必须位于项目内，也可使用 HTTPS 远程图片（引用远程图时会在构建阶段下载并受安全网段与体积限制保护）。`imageCaption` 支持 `title-first`、`alt-first`、`title-only`、`alt-only`、`filename` 和 `none`。例如：
 
 ```md
 ![替代文字](./assets/diagram.png "显示标题")
 ```
 
-正文图片使用微信图文图片 API，不写入永久素材库；只有草稿封面使用永久素材接口。
+正文图片（含 Mermaid、LaTeX 与小程序卡片封面）使用微信图文图片 API（`/cgi-bin/media/uploadimg`），不写入永久素材库；只有草稿封面使用永久素材接口。
 
 ## 微信小程序
 
@@ -81,6 +81,16 @@ image: ./assets/card-cover.png
 ```
 ````
 
-也可省略 `ref` 直接内联 `appId`、`nickname` 与 `serviceType`（`0` 正式版、`1` 开发版、`2` 体验版）。卡片 `image` 走普通正文图片素材哈希与 `/cgi-bin/media/uploadimg` 上传流程，微信官方推荐 **5:4** 比例（如 `1080×864`），偏离时会给出预警提示。
+小程序卡片字段说明：
 
-本地预览与离线 HTML / PDF / PNG 导出会渲染为静态占位卡片与标记；投递微信草稿箱时再输出微信专用 `<mp-common-miniprogram>` 与 `data-miniprogram-*` 标签。
+| 字段          | 必填   | 说明                                                                             |
+| ------------- | ------ | -------------------------------------------------------------------------------- |
+| `ref`         | 二选一 | 引用 `fafa.config.yaml` 中 `miniprograms` 已注册的别名                           |
+| `appId`       | 二选一 | 直接内联小程序 `AppID`（未填 `ref` 时必填；与 `ref` 同时出现时以显式字段覆盖）   |
+| `title`       | 是     | 非空卡片标题                                                                     |
+| `image`       | 是     | 卡片封面图（项目内路径或 HTTPS；微信推荐 **5:4** 比例如 `1080×864`，偏离会预警） |
+| `path`        | 否     | 页面路径（可覆写别名默认路径；若仅写 `?query` 则拼接到别名默认路径后）           |
+| `nickname`    | 否     | 小程序展示名称（可覆写别名配置）                                                 |
+| `serviceType` | 否     | 版本类型：`0` 正式版（默认）、`1` 开发版、`2` 体验版                             |
+
+本地预览与离线 HTML / PDF / PNG 导出不会真正拉起微信小程序，而是渲染为静态占位卡片或链接标记（文字/图片链接若在别名中配置了 `fallbackUrl`，本地预览保留该 HTTPS 降级链接；卡片不使用 `fallbackUrl`）。投递微信草稿箱时再输出微信专用 `<mp-common-miniprogram>` 与 `data-miniprogram-*` 标签。
