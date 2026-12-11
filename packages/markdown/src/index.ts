@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { access, readdir, readFile } from "node:fs/promises";
-import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
+import { access, readdir, readFile, realpath } from "node:fs/promises";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   type AssetReference,
   type Diagnostic,
@@ -56,9 +56,21 @@ function articleId(projectRoot: string, sourcePath: string, frontmatter: Record<
 }
 
 function isInside(root: string, candidate: string): boolean {
-  const normalizedRoot = `${resolve(root)}${sep}`;
-  const normalizedCandidate = resolve(candidate);
-  return normalizedCandidate === resolve(root) || normalizedCandidate.startsWith(normalizedRoot);
+  const rel = relative(resolve(root), resolve(candidate));
+  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
+}
+
+async function isCanonicallyInside(root: string, candidate: string): Promise<boolean> {
+  if (!isInside(root, candidate)) return false;
+  try {
+    const [canonicalRoot, canonicalCandidate] = await Promise.all([
+      realpath(resolve(root)),
+      realpath(resolve(candidate)),
+    ]);
+    return isInside(canonicalRoot, canonicalCandidate);
+  } catch {
+    return false;
+  }
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -156,7 +168,18 @@ async function resolveVaultFile(
     resolve(context.projectRoot, withExtension.replace(/^\/+/, "")),
   ];
   for (const candidate of candidates) {
-    if (isInside(context.projectRoot, candidate) && (await exists(candidate))) return candidate;
+    if (isInside(context.projectRoot, candidate) && (await exists(candidate))) {
+      if (!(await isCanonicallyInside(context.projectRoot, candidate))) {
+        throw new FaFaError(
+          "CHECK_FAILED",
+          `Obsidian link target escapes project root via symlink: ${target}`,
+          {
+            source: currentSource,
+          },
+        );
+      }
+      return candidate;
+    }
   }
 
   context.files ??= listVaultFiles(context.projectRoot);
@@ -164,7 +187,19 @@ async function resolveVaultFile(
   const matches = (await context.files).filter(
     (candidate) => basename(candidate).toLocaleLowerCase() === expectedName,
   );
-  if (matches.length === 1) return matches[0] as string;
+  if (matches.length === 1) {
+    const matched = matches[0] as string;
+    if (!(await isCanonicallyInside(context.projectRoot, matched))) {
+      throw new FaFaError(
+        "CHECK_FAILED",
+        `Obsidian link target escapes project root via symlink: ${target}`,
+        {
+          source: currentSource,
+        },
+      );
+    }
+    return matched;
+  }
   if (matches.length > 1) {
     throw new FaFaError("CHECK_FAILED", `Obsidian link is ambiguous: ${target}`, { matches });
   }
@@ -400,6 +435,15 @@ export async function parseArticleContent(
         code: "ASSET_NOT_FOUND",
         severity: "error",
         message: `Asset does not exist: ${source}`,
+        location: location(node, sourcePath),
+      });
+      return undefined;
+    }
+    if (!(await isCanonicallyInside(projectRoot, resolvedPath))) {
+      diagnostics.push({
+        code: "ASSET_OUTSIDE_PROJECT",
+        severity: "error",
+        message: `Asset escapes project root via symlink: ${source}`,
         location: location(node, sourcePath),
       });
       return undefined;

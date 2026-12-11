@@ -1,4 +1,4 @@
-import { access, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
@@ -68,7 +68,7 @@ const projectConfigSchema = z
   .strict();
 
 const articleMetadataSchema = z.object({
-  title: z.string().min(1).max(64),
+  title: z.string().trim().min(1).max(64),
   author: z.string().max(16).optional(),
   cover: z.string().min(1).optional(),
   summary: z.string().max(120).optional(),
@@ -172,20 +172,35 @@ export async function findProjectRoot(startPath = process.cwd()): Promise<string
   }
 }
 
-export async function loadProject(startPath = process.cwd()): Promise<LoadedProject> {
-  const root = await findProjectRoot(startPath);
-  const configPath = join(root, CONFIG_FILENAME);
+async function loadProjectFromRoot(root: string): Promise<LoadedProject> {
+  const resolvedRoot = resolve(root);
+  const configPath = join(resolvedRoot, CONFIG_FILENAME);
+  if (!(await pathExists(configPath))) {
+    throw new FaFaError(
+      "PROJECT_NOT_FOUND",
+      `No ${CONFIG_FILENAME} found at ${resolvedRoot}. Run fafa init first.`,
+    );
+  }
   const raw = parse(await readFile(configPath, "utf8"));
   const result = projectConfigSchema.safeParse(raw);
   if (!result.success) {
     throw configError(`Invalid ${CONFIG_FILENAME}`, { issues: result.error.issues });
   }
   return {
-    root,
+    root: resolvedRoot,
     configPath,
     config: result.data,
-    contentRoots: await resolveContentRoots(root, result.data.contentDirs),
+    contentRoots: await resolveContentRoots(resolvedRoot, result.data.contentDirs),
   };
+}
+
+export async function loadProject(startPath = process.cwd()): Promise<LoadedProject> {
+  const root = await findProjectRoot(startPath);
+  return loadProjectFromRoot(root);
+}
+
+export async function loadProjectAtRoot(rootPath: string): Promise<LoadedProject> {
+  return loadProjectFromRoot(rootPath);
 }
 
 function serializeProjectConfig(config: ProjectConfig, includeContentDirs = true): string {
@@ -208,79 +223,127 @@ export async function createProject(rootPath: string): Promise<LoadedProject> {
   return { root, configPath, config, contentRoots: [root] };
 }
 
-export async function setProjectDefaultTheme(startPath: string, theme: string): Promise<LoadedProject> {
-  const initial = await loadProject(startPath);
+export interface ProjectDefaultsPatch {
+  theme?: string;
+  codeTheme?: string;
+  imageCaption?: ImageCaptionMode;
+  author?: string;
+}
+
+export async function updateProjectDefaults(
+  startPath: string,
+  patch: ProjectDefaultsPatch,
+  options: { exactRoot?: boolean } = {},
+): Promise<LoadedProject> {
+  const load = options.exactRoot ? loadProjectAtRoot : loadProject;
+  const initial = await load(startPath);
   return withFileLock(initial.configPath, async () => {
-    const project = await loadProject(initial.root);
+    const project = await loadProjectAtRoot(initial.root);
     const config = projectConfigSchema.parse({
       ...project.config,
-      defaults: { ...project.config.defaults, theme },
+      defaults: {
+        ...project.config.defaults,
+        ...(patch.theme !== undefined ? { theme: patch.theme } : {}),
+        ...(patch.codeTheme !== undefined ? { codeTheme: patch.codeTheme } : {}),
+        ...(patch.imageCaption !== undefined ? { imageCaption: patch.imageCaption } : {}),
+        ...(patch.author !== undefined ? { author: patch.author } : {}),
+      },
     });
     await writeFileAtomically(project.configPath, serializeProjectConfig(config));
     return { ...project, config };
   });
+}
+
+export async function setProjectDefaultTheme(startPath: string, theme: string): Promise<LoadedProject> {
+  return updateProjectDefaults(startPath, { theme });
 }
 
 export async function setProjectDefaultCodeTheme(
   startPath: string,
   codeTheme: string,
 ): Promise<LoadedProject> {
-  const initial = await loadProject(startPath);
-  return withFileLock(initial.configPath, async () => {
-    const project = await loadProject(initial.root);
-    const config = projectConfigSchema.parse({
-      ...project.config,
-      defaults: { ...project.config.defaults, codeTheme },
-    });
-    await writeFileAtomically(project.configPath, serializeProjectConfig(config));
-    return { ...project, config };
-  });
+  return updateProjectDefaults(startPath, { codeTheme });
 }
 
 export async function setProjectDefaultImageCaption(
   startPath: string,
   imageCaption: ImageCaptionMode,
 ): Promise<LoadedProject> {
-  const initial = await loadProject(startPath);
-  return withFileLock(initial.configPath, async () => {
-    const project = await loadProject(initial.root);
-    const config = projectConfigSchema.parse({
-      ...project.config,
-      defaults: { ...project.config.defaults, imageCaption },
-    });
-    await writeFileAtomically(project.configPath, serializeProjectConfig(config));
-    return { ...project, config };
-  });
+  return updateProjectDefaults(startPath, { imageCaption });
+}
+
+export function isPathInsideRoot(root: string, candidate: string): boolean {
+  const rel = relative(resolve(root), resolve(candidate));
+  return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
 }
 
 export function resolveInsideProject(projectRoot: string, candidate: string): string {
   const resolved = resolve(projectRoot, candidate);
-  const normalizedRoot = `${resolve(projectRoot)}${sep}`;
-  if (resolved !== resolve(projectRoot) && !resolved.startsWith(normalizedRoot)) {
+  if (!isPathInsideRoot(projectRoot, resolved)) {
     throw configError(`Path escapes project root: ${candidate}`);
   }
   return resolved;
 }
 
+export async function assertCanonicalInsideProject(projectRoot: string, candidate: string): Promise<string> {
+  const lexical = resolveInsideProject(projectRoot, candidate);
+  const [canonicalRoot, canonicalCandidate] = await Promise.all([
+    realpath(resolve(projectRoot)),
+    realpath(lexical),
+  ]);
+  if (!isPathInsideRoot(canonicalRoot, canonicalCandidate)) {
+    throw configError(`Path escapes project root via symlink: ${candidate}`);
+  }
+  return canonicalCandidate;
+}
+
 function pathIsInside(root: string, candidate: string): boolean {
-  const path = relative(resolve(root), resolve(candidate));
-  return path === "" || (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`));
+  return isPathInsideRoot(root, candidate);
 }
 
 async function resolveContentRoots(projectRoot: string, contentDirs: readonly string[]): Promise<string[]> {
-  const contentRoots = contentDirs.map((contentDirectory) => {
+  const resolvedProjectRoot = resolve(projectRoot);
+  const canonicalProjectRoot = await realpath(resolvedProjectRoot);
+  const lexicalRoots = contentDirs.map((contentDirectory) => {
     if (isAbsolute(contentDirectory)) {
       throw configError(`Content directory must be relative to the project root: ${contentDirectory}`, {
         contentDirectory,
       });
     }
-    return resolveInsideProject(projectRoot, contentDirectory);
+    return resolveInsideProject(resolvedProjectRoot, contentDirectory);
   });
 
-  for (let leftIndex = 0; leftIndex < contentRoots.length; leftIndex += 1) {
-    for (let rightIndex = leftIndex + 1; rightIndex < contentRoots.length; rightIndex += 1) {
-      const left = contentRoots[leftIndex];
-      const right = contentRoots[rightIndex];
+  const canonicalRoots = await Promise.all(
+    lexicalRoots.map(async (contentRoot, index) => {
+      try {
+        if (!(await stat(contentRoot)).isDirectory()) {
+          throw configError(`Content directory is not a directory: ${contentDirs[index]}`, {
+            contentDirectory: contentDirs[index],
+          });
+        }
+        const canonical = await realpath(contentRoot);
+        if (!isPathInsideRoot(canonicalProjectRoot, canonical)) {
+          throw configError(`Content directory escapes project root via symlink: ${contentDirs[index]}`, {
+            contentDirectory: contentDirs[index],
+          });
+        }
+        return canonical;
+      } catch (error) {
+        if (error instanceof FaFaError) throw error;
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+          throw configError(`Content directory does not exist: ${contentDirs[index]}`, {
+            contentDirectory: contentDirs[index],
+          });
+        }
+        throw error;
+      }
+    }),
+  );
+
+  for (let leftIndex = 0; leftIndex < canonicalRoots.length; leftIndex += 1) {
+    for (let rightIndex = leftIndex + 1; rightIndex < canonicalRoots.length; rightIndex += 1) {
+      const left = canonicalRoots[leftIndex];
+      const right = canonicalRoots[rightIndex];
       if (!left || !right) continue;
       if (left === right) {
         throw configError("Content directories must be unique", {
@@ -295,26 +358,7 @@ async function resolveContentRoots(projectRoot: string, contentDirs: readonly st
     }
   }
 
-  await Promise.all(
-    contentRoots.map(async (contentRoot, index) => {
-      try {
-        if (!(await stat(contentRoot)).isDirectory()) {
-          throw configError(`Content directory is not a directory: ${contentDirs[index]}`, {
-            contentDirectory: contentDirs[index],
-          });
-        }
-      } catch (error) {
-        if (error instanceof FaFaError) throw error;
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-          throw configError(`Content directory does not exist: ${contentDirs[index]}`, {
-            contentDirectory: contentDirs[index],
-          });
-        }
-        throw error;
-      }
-    }),
-  );
-  return contentRoots;
+  return lexicalRoots;
 }
 
 export function isInsideContentDirectories(project: LoadedProject, candidate: string): boolean {
@@ -347,7 +391,7 @@ export async function createContentDiscoveryFilter(projectRoot: string): Promise
 }
 
 function articleSource(project: LoadedProject, sourcePath: string): ArticleSource {
-  const relativeSource = relative(project.root, sourcePath);
+  const relativeSource = relative(project.root, sourcePath).replaceAll("\\", "/");
   return {
     articleDir: dirname(sourcePath),
     sourcePath,
@@ -362,12 +406,18 @@ export async function discoverArticles(project: LoadedProject): Promise<ArticleS
   async function walk(directory: string): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
     for (const entry of entries) {
-      if (!entry.isFile() || !entry.name.endsWith(".md") || entry.name.startsWith(".")) continue;
+      if (!entry.isFile() || extname(entry.name).toLowerCase() !== ".md" || entry.name.startsWith(".")) {
+        continue;
+      }
       const sourcePath = join(directory, entry.name);
       if (filter.ignores(relative(project.root, sourcePath))) continue;
-      const frontmatter = matter(await readFile(sourcePath, "utf8")).data as Record<string, unknown>;
-      if (typeof frontmatter.title === "string" && frontmatter.title.trim()) {
-        found.push(articleSource(project, sourcePath));
+      try {
+        const frontmatter = matter(await readFile(sourcePath, "utf8")).data as Record<string, unknown>;
+        if (typeof frontmatter.title === "string" && frontmatter.title.trim()) {
+          found.push(articleSource(project, sourcePath));
+        }
+      } catch {
+        // Skip unreadable or malformed front matter so one broken file does not crash library discovery.
       }
     }
     await Promise.all(
@@ -389,18 +439,22 @@ export async function discoverArticles(project: LoadedProject): Promise<ArticleS
 export async function resolveArticleSource(project: LoadedProject, input: string): Promise<ArticleSource> {
   const candidate = isAbsolute(input) ? resolve(input) : resolve(project.root, input);
   resolveInsideProject(project.root, candidate);
-  const sourcePath = candidate;
-  if (!isInsideContentDirectories(project, sourcePath)) {
+  if (!isInsideContentDirectories(project, candidate)) {
     throw configError(`Article is outside contentDirs: ${input}`);
   }
   if (
-    !(await pathExists(sourcePath)) ||
-    extname(sourcePath).toLowerCase() !== ".md" ||
-    !(await stat(sourcePath)).isFile()
+    !(await pathExists(candidate)) ||
+    extname(candidate).toLowerCase() !== ".md" ||
+    !(await stat(candidate)).isFile()
   ) {
     throw new FaFaError("ARTICLE_NOT_FOUND", `No Markdown article found for ${input}`);
   }
-  return articleSource(project, sourcePath);
+  const canonicalSource = await assertCanonicalInsideProject(project.root, candidate);
+  const canonicalContentRoots = await Promise.all(project.contentRoots.map((root) => realpath(root)));
+  if (!canonicalContentRoots.some((contentRoot) => pathIsInside(contentRoot, canonicalSource))) {
+    throw configError(`Article escapes contentDirs via symlink: ${input}`);
+  }
+  return articleSource(project, candidate);
 }
 
 export function parseArticleMetadata(

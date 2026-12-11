@@ -1,5 +1,5 @@
 import { type FSWatcher, watch } from "node:fs";
-import { access, mkdir, readdir, stat, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import {
   type BuildResult,
@@ -12,15 +12,17 @@ import {
   type ArticleStyleField,
   CONFIG_FILENAME,
   type ContentDiscoveryFilter,
-  createContentDiscoveryFilter,
   type LibraryRegistryEntry,
   type LibraryStatusSummary,
+  type ProjectDefaultsPatch,
+  assertCanonicalInsideProject,
+  createContentDiscoveryFilter,
+  loadProjectAtRoot,
   loadUserConfig,
+  resolveArticleSource,
   resolveInsideProject,
-  setProjectDefaultCodeTheme,
-  setProjectDefaultImageCaption,
-  setProjectDefaultTheme,
   updateArticleFrontmatterFile,
+  updateProjectDefaults,
 } from "@fafa/config";
 import { FaFaError, hasErrors } from "@fafa/domain";
 import {
@@ -145,6 +147,7 @@ export class LibraryRuntime {
       this.openingPromise = (async () => {
         const options: FaFaServiceOptions = {
           home: this.home,
+          exactRoot: true,
           wechat: this.createWechat(),
         };
         const opened = this.dependencies.openService
@@ -465,17 +468,20 @@ export class LibraryRuntime {
     imageCaption?: string;
     locale: SupportedLocale;
   }): Promise<WebLibrarySnapshot> {
+    const patch: ProjectDefaultsPatch = {};
     if (input.theme !== undefined) {
       const resolved = await resolveWechatTheme(this.entry.root, input.theme, input.locale);
-      await setProjectDefaultTheme(this.entry.root, resolved.reference);
+      patch.theme = resolved.reference;
     }
     if (input.codeTheme !== undefined) {
       const resolved = resolveCodeHighlightTheme(input.codeTheme, input.locale);
-      await setProjectDefaultCodeTheme(this.entry.root, resolved.id);
+      patch.codeTheme = resolved.id;
     }
     if (input.imageCaption !== undefined) {
-      const resolved = resolveImageCaptionMode(input.imageCaption);
-      await setProjectDefaultImageCaption(this.entry.root, resolved);
+      patch.imageCaption = resolveImageCaptionMode(input.imageCaption);
+    }
+    if (Object.keys(patch).length > 0) {
+      await updateProjectDefaults(this.entry.root, patch, { exactRoot: true });
     }
     this.invalidateService();
     this.emit({
@@ -492,10 +498,12 @@ export class LibraryRuntime {
     value: string | null;
     locale: SupportedLocale;
   }): Promise<WebPreviewPayload> {
+    const project = await loadProjectAtRoot(this.entry.root);
+    const source = await resolveArticleSource(project, input.articlePath);
     let normalizedValue: string | null = null;
     if (input.value !== null) {
       if (input.field === "theme") {
-        normalizedValue = (await resolveWechatTheme(this.entry.root, input.value, input.locale)).reference;
+        normalizedValue = (await resolveWechatTheme(project.root, input.value, input.locale)).reference;
       } else if (input.field === "codeTheme") {
         normalizedValue = resolveCodeHighlightTheme(input.value, input.locale).id;
       } else {
@@ -503,7 +511,7 @@ export class LibraryRuntime {
       }
     }
 
-    await updateArticleFrontmatterFile(this.entry.root, input.articlePath, input.field, normalizedValue);
+    await updateArticleFrontmatterFile(project.root, source.inputPath, input.field, normalizedValue);
     this.previewCache.delete(input.articlePath);
     const preview = await this.buildPreview(input.articlePath, input.locale, { bypassCache: true });
     this.emit({
@@ -534,9 +542,21 @@ export class LibraryRuntime {
       const mimeType = mimeTypeForFormat(input.format);
       let outputPath: string | undefined;
       if (input.saveToDisk) {
-        const resolvedArticle = resolveInsideProject(this.entry.root, input.articlePath);
-        outputPath = join(dirname(resolvedArticle), filename);
-        await mkdir(dirname(outputPath), { recursive: true });
+        const canonicalArticle = await assertCanonicalInsideProject(this.entry.root, input.articlePath);
+        const targetDir = await assertCanonicalInsideProject(this.entry.root, dirname(canonicalArticle));
+        outputPath = join(targetDir, filename);
+        try {
+          const existingStat = await lstat(outputPath);
+          if (existingStat.isSymbolicLink()) {
+            throw new FaFaError(
+              "CONFIG_INVALID",
+              `Refusing to overwrite symlink export target: ${outputPath}`,
+            );
+          }
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+        await mkdir(targetDir, { recursive: true });
         await writeFile(outputPath, exported.bytes);
       }
       return {

@@ -7,6 +7,7 @@ import {
   getFaFaHome,
   type LoadedProject,
   loadProject,
+  loadProjectAtRoot,
   loadUserConfig,
   parseArticleMetadata,
   resolveArticleSource,
@@ -496,6 +497,7 @@ export interface DraftPushConfirmation {
 
 export interface FaFaServiceOptions {
   home?: string;
+  exactRoot?: boolean;
   environment?: NodeJS.ProcessEnv;
   wechat?: WechatDraftClient;
   assetFetcher?: typeof fetch;
@@ -528,10 +530,35 @@ function assetUploadCacheKey(asset: ResolvedAsset): string {
   return `${asset.purpose}:${asset.hash}:${asset.transformKey}`;
 }
 
+const ASSET_RESOLVE_CONCURRENCY = 6;
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  mapper: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results: R[] = Array.from({ length: items.length });
+  let nextIndex = 0;
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const index = nextIndex;
+        nextIndex += 1;
+        if (index >= items.length) return;
+        results[index] = await mapper(items[index] as T);
+      }
+    }),
+  );
+  return results;
+}
+
 export class FaFaService {
   readonly project: LoadedProject;
   readonly state: FaFaStateStore;
   private readonly home: string;
+  private readonly exactRoot: boolean;
   private readonly wechat: WechatDraftClient;
   private readonly assetFetcher: typeof fetch | undefined;
   private readonly exporter: ExportDocumentDependencies;
@@ -540,13 +567,14 @@ export class FaFaService {
     this.project = project;
     this.state = state;
     this.home = options.home ?? getFaFaHome(options.environment);
+    this.exactRoot = Boolean(options.exactRoot);
     this.wechat = options.wechat ?? createDefaultWechatClient(this.home);
     this.assetFetcher = options.assetFetcher;
     this.exporter = options.exporter ?? {};
   }
 
   static async open(startPath = process.cwd(), options: FaFaServiceOptions = {}): Promise<FaFaService> {
-    const project = await loadProject(startPath);
+    const project = options.exactRoot ? await loadProjectAtRoot(startPath) : await loadProject(startPath);
     const statePath = join(project.root, ".fafa", "state.json");
     return new FaFaService(project, new FaFaStateStore(statePath), options);
   }
@@ -556,7 +584,7 @@ export class FaFaService {
   }
 
   private async loadFreshProject(): Promise<LoadedProject> {
-    return loadProject(this.project.root);
+    return this.exactRoot ? loadProjectAtRoot(this.project.root) : loadProject(this.project.root);
   }
 
   async listArticles(): Promise<ArticleListItem[]> {
@@ -653,11 +681,13 @@ export class FaFaService {
           : {}),
     };
 
+    const assetResolveOptions = {
+      projectRoot: project.root,
+      ...(this.assetFetcher ? { fetcher: this.assetFetcher } : {}),
+    };
     const [resolvedArticleAssets, theme, renderPreparation] = await Promise.all([
-      Promise.all(
-        parsed.assets.map((reference) =>
-          resolveAsset(reference, this.assetFetcher ? { fetcher: this.assetFetcher } : {}),
-        ),
+      mapWithConcurrency(parsed.assets, ASSET_RESOLVE_CONCURRENCY, (reference) =>
+        resolveAsset(reference, assetResolveOptions),
       ),
       resolveWechatTheme(project.root, metadata.theme ?? "default"),
       prepareWechatRichContent(parsed, metadata.codeTheme ?? "github-light"),
@@ -673,7 +703,7 @@ export class FaFaService {
     const cover = metadata.cover
       ? await resolveAsset(
           createCoverReference(project.root, articleDir, metadata.cover),
-          this.assetFetcher ? { fetcher: this.assetFetcher } : {},
+          assetResolveOptions,
         )
       : {
           ...(firstInline as NonNullable<typeof firstInline>),

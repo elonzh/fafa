@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FaFaError } from "@fafa/domain";
@@ -166,16 +166,27 @@ export async function resolveWechatTheme(
 
   const root = resolve(projectRoot);
   const path = isAbsolute(reference) ? resolve(reference) : resolve(root, reference);
-  const normalizedRoot = `${root}${sep}`;
-  if (path !== root && !path.startsWith(normalizedRoot)) {
+  const lexicalRel = relative(root, path);
+  if (
+    lexicalRel !== "" &&
+    (isAbsolute(lexicalRel) || lexicalRel === ".." || lexicalRel.startsWith(`..${sep}`))
+  ) {
     throw themeError(`Theme file escapes project root: ${reference}`);
   }
   if (extname(path).toLowerCase() !== ".css") {
     throw themeError(`Theme file must use .css: ${reference}`);
   }
   const custom = await readCss(path, reference);
+  const [canonicalRoot, canonicalTheme] = await Promise.all([realpath(root), realpath(path)]);
+  const canonicalRel = relative(canonicalRoot, canonicalTheme);
+  if (
+    canonicalRel !== "" &&
+    (isAbsolute(canonicalRel) || canonicalRel === ".." || canonicalRel.startsWith(`..${sep}`))
+  ) {
+    throw themeError(`Theme file escapes project root via symlink: ${reference}`);
+  }
   validateThemeCss(custom, reference);
-  const relativePath = relative(root, path).split(sep).join("/");
+  const relativePath = canonicalRel.split(sep).join("/");
   const t = createTranslator(locale, themeMessages);
   return {
     id: `file:${relativePath}`,

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import {
   discoverArticles,
   getFaFaHome,
   loadProject,
+  loadProjectAtRoot,
   loadUserConfig,
   parseArticleMetadata,
   resolveArticleSource,
@@ -17,6 +18,7 @@ import {
   setProjectDefaultImageCaption,
   setProjectDefaultTheme,
   toPublicUserConfig,
+  updateProjectDefaults,
   upsertAccount,
 } from "../index";
 
@@ -211,6 +213,66 @@ describe("project configuration", () => {
     expect(() =>
       parseArticleMetadata({ title: "公众号文章", account: "main" }, "/vault/公众号文章.md"),
     ).toThrow("must not depend on an account");
+  });
+
+  it("rejects whitespace-only article titles", () => {
+    expect(() => parseArticleMetadata({ title: "   " }, "/vault/blank.md")).toThrow(
+      "Invalid article metadata",
+    );
+  });
+
+  it("enforces exact-root loading without walking up to a parent project", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "fafa-parent-project-"));
+    const child = join(parent, "child-library");
+    await createProject(parent);
+    await mkdir(child, { recursive: true });
+
+    await expect(loadProject(child)).resolves.toMatchObject({ root: parent });
+    await expect(loadProjectAtRoot(child)).rejects.toMatchObject({ code: "PROJECT_NOT_FOUND" });
+  });
+
+  it("skips malformed markdown front matter during discovery and supports uppercase .MD", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-resilient-discovery-"));
+    await createProject(root);
+    await writeFile(join(root, "good.MD"), "---\ntitle: Good Article\n---\n# Body\n");
+    await writeFile(join(root, "broken.md"), "---\ntitle: [unterminated\n---\n# Broken\n");
+
+    const project = await loadProjectAtRoot(root);
+    const articles = await discoverArticles(project);
+    expect(articles).toMatchObject([{ inputPath: "good.MD" }]);
+  });
+
+  it("updates multiple project defaults atomically", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-atomic-defaults-"));
+    await createProject(root);
+    const updated = await updateProjectDefaults(
+      root,
+      { theme: "warm", codeTheme: "nord", imageCaption: "title-first" },
+      { exactRoot: true },
+    );
+    expect(updated.config.defaults).toMatchObject({
+      theme: "warm",
+      codeTheme: "nord",
+      imageCaption: "title-first",
+    });
+  });
+
+  it("rejects symlinks escaping project root in contentDirs and resolveArticleSource", async () => {
+    if (process.platform === "win32") return;
+    const root = await mkdtemp(join(tmpdir(), "fafa-symlink-project-"));
+    const outside = await mkdtemp(join(tmpdir(), "fafa-symlink-outside-"));
+    await writeFile(join(outside, "secret.md"), "---\ntitle: Secret\n---\n# Secret\n");
+    await createProject(root);
+    await symlink(join(outside, "secret.md"), join(root, "escaped.md"));
+
+    const project = await loadProjectAtRoot(root);
+    await expect(resolveArticleSource(project, "escaped.md")).rejects.toMatchObject({
+      code: "CONFIG_INVALID",
+    });
+
+    await symlink(outside, join(root, "linked-dir"));
+    await writeFile(join(root, "fafa.config.yaml"), "version: 1\ncontentDirs:\n  - linked-dir\n");
+    await expect(loadProjectAtRoot(root)).rejects.toMatchObject({ code: "CONFIG_INVALID" });
   });
 });
 

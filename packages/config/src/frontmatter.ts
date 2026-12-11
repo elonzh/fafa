@@ -1,7 +1,9 @@
-import { readFile, realpath, rename, writeFile } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
 import { FaFaError } from "@fafa/domain";
-import { resolveInsideProject } from "./index.js";
+import matter from "gray-matter";
+import { isMap, parseDocument, Scalar } from "yaml";
+import { withFileLock, writeFileAtomically } from "./file-lock.js";
+import { assertCanonicalInsideProject } from "./index.js";
 
 export type ArticleStyleField = "theme" | "codeTheme" | "imageCaption";
 
@@ -32,6 +34,51 @@ function locateFrontmatter(markdown: string): FrontmatterSpan {
   };
 }
 
+function parseFrontmatterDocument(frontmatter: string) {
+  const document = parseDocument(frontmatter);
+  if (document.errors.length > 0) {
+    throw new FaFaError("CONFIG_INVALID", "Article YAML front matter contains syntax errors", {
+      errors: document.errors.map((error) => error.message),
+    });
+  }
+  if (document.contents !== null && !isMap(document.contents)) {
+    throw new FaFaError("CONFIG_INVALID", "Article YAML front matter must be a mapping");
+  }
+  return document;
+}
+
+function renderUpdatedFrontmatter(
+  markdown: string,
+  span: FrontmatterSpan,
+  mutate: (doc: ReturnType<typeof parseFrontmatterDocument>) => boolean,
+): string {
+  const doc = parseFrontmatterDocument(span.frontmatter);
+  const changed = mutate(doc);
+  if (!changed) return markdown;
+
+  let serialized = doc.toString({ lineWidth: 0 });
+  if (span.eol === "\r\n") {
+    serialized = serialized.replaceAll(/\r?\n/g, "\r\n");
+  }
+  if (serialized.trim() === "{}") {
+    serialized = "";
+  }
+  if (serialized && !serialized.endsWith(span.eol)) {
+    serialized += span.eol;
+  }
+
+  const nextMarkdown = `${markdown.slice(0, span.bodyStart)}${serialized}${markdown.slice(span.closingIndex)}`;
+  // Verify the updated document can still be parsed cleanly before returning or persisting.
+  try {
+    matter(nextMarkdown);
+  } catch (error) {
+    throw new FaFaError("CONFIG_INVALID", "Updated front matter failed round-trip YAML validation", {
+      cause: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return nextMarkdown;
+}
+
 export function setArticleFrontmatterField(
   markdown: string,
   field: ArticleStyleField,
@@ -41,21 +88,23 @@ export function setArticleFrontmatterField(
   if (!normalized) {
     throw new FaFaError("CONFIG_INVALID", `Front matter field "${field}" cannot be empty`);
   }
-  const { bodyStart, closingIndex, eol, frontmatter } = locateFrontmatter(markdown);
-  const encoded = JSON.stringify(normalized);
-  const fieldLine = new RegExp(`^${field}[ \\t]*:[^\\r\\n]*(?:\\r?\\n|$)`, "m");
-  const updated = fieldLine.test(frontmatter)
-    ? frontmatter.replace(fieldLine, (line) => `${field}: ${encoded}${line.endsWith(eol) ? eol : ""}`)
-    : `${frontmatter}${frontmatter && !frontmatter.endsWith(eol) ? eol : ""}${field}: ${encoded}${eol}`;
-  return `${markdown.slice(0, bodyStart)}${updated}${markdown.slice(closingIndex)}`;
+  const span = locateFrontmatter(markdown);
+  return renderUpdatedFrontmatter(markdown, span, (doc) => {
+    if (doc.get(field) === normalized) return false;
+    const scalar = new Scalar(normalized);
+    scalar.type = Scalar.QUOTE_DOUBLE;
+    doc.set(field, scalar);
+    return true;
+  });
 }
 
 export function clearArticleFrontmatterField(markdown: string, field: ArticleStyleField): string {
-  const { bodyStart, closingIndex, frontmatter } = locateFrontmatter(markdown);
-  const fieldLine = new RegExp(`^${field}[ \\t]*:[^\\r\\n]*(?:\\r?\\n|$)`, "gm");
-  if (!fieldLine.test(frontmatter)) return markdown;
-  const updated = frontmatter.replace(fieldLine, "");
-  return `${markdown.slice(0, bodyStart)}${updated}${markdown.slice(closingIndex)}`;
+  const span = locateFrontmatter(markdown);
+  return renderUpdatedFrontmatter(markdown, span, (doc) => {
+    if (!doc.has(field)) return false;
+    doc.delete(field);
+    return true;
+  });
 }
 
 export async function updateArticleFrontmatterFile(
@@ -64,27 +113,17 @@ export async function updateArticleFrontmatterFile(
   field: ArticleStyleField,
   value: string | null,
 ): Promise<{ fullPath: string; changed: boolean }> {
-  const fullPath = resolveInsideProject(projectRoot, articlePath);
-  const [canonicalRoot, canonicalArticle] = await Promise.all([
-    realpath(resolve(projectRoot)),
-    realpath(fullPath),
-  ]);
-  const rel = relative(canonicalRoot, canonicalArticle);
-  if (rel.startsWith("..") || isAbsolute(rel)) {
-    throw new FaFaError("CONFIG_INVALID", `Path escapes project root: ${articlePath}`);
-  }
-
-  const current = await readFile(canonicalArticle, "utf8");
-  const updated =
-    value === null
-      ? clearArticleFrontmatterField(current, field)
-      : setArticleFrontmatterField(current, field, value);
-  if (updated === current) {
-    return { fullPath: canonicalArticle, changed: false };
-  }
-
-  const tempPath = `${canonicalArticle}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tempPath, updated, "utf8");
-  await rename(tempPath, canonicalArticle);
-  return { fullPath: canonicalArticle, changed: true };
+  const canonicalArticle = await assertCanonicalInsideProject(projectRoot, articlePath);
+  return withFileLock(canonicalArticle, async () => {
+    const current = await readFile(canonicalArticle, "utf8");
+    const updated =
+      value === null
+        ? clearArticleFrontmatterField(current, field)
+        : setArticleFrontmatterField(current, field, value);
+    if (updated === current) {
+      return { fullPath: canonicalArticle, changed: false };
+    }
+    await writeFileAtomically(canonicalArticle, updated);
+    return { fullPath: canonicalArticle, changed: true };
+  });
 }
