@@ -49,21 +49,39 @@ export async function browseLocalDirectories(
   const parentPath = parentCandidate !== canonical ? parentCandidate : null;
   const hasConfig = await pathExists(join(canonical, CONFIG_FILENAME));
 
-  const dirents = await readdir(canonical, { withFileTypes: true }).catch(() => []);
-  const subdirs = dirents
-    .filter((entry) => entry.isDirectory())
-    .filter((entry) => options.includeHidden || !entry.name.startsWith("."))
-    .sort((left, right) => left.name.localeCompare(right.name));
+  let dirents;
+  try {
+    dirents = await readdir(canonical, { withFileTypes: true });
+  } catch (error) {
+    throw new FaFaError("CONFIG_INVALID", `Cannot read directory: ${canonical}`, {
+      cause: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  const candidateSubdirs: Array<{ name: string; fullPath: string }> = [];
+  for (const entry of dirents) {
+    if (!options.includeHidden && entry.name.startsWith(".")) continue;
+    const fullPath = join(canonical, entry.name);
+    if (entry.isDirectory()) {
+      candidateSubdirs.push({ name: entry.name, fullPath });
+    } else if (entry.isSymbolicLink()) {
+      try {
+        if ((await stat(fullPath)).isDirectory()) {
+          candidateSubdirs.push({ name: entry.name, fullPath });
+        }
+      } catch {
+        // Ignore broken symlinks.
+      }
+    }
+  }
+  candidateSubdirs.sort((left, right) => left.name.localeCompare(right.name));
 
   const entries = await Promise.all(
-    subdirs.map(async (entry) => {
-      const fullPath = join(canonical, entry.name);
-      return {
-        name: entry.name,
-        path: fullPath,
-        hasConfig: await pathExists(join(fullPath, CONFIG_FILENAME)),
-      };
-    }),
+    candidateSubdirs.map(async (entry) => ({
+      name: entry.name,
+      path: entry.fullPath,
+      hasConfig: await pathExists(join(entry.fullPath, CONFIG_FILENAME)),
+    })),
   );
 
   return {

@@ -73,6 +73,9 @@ export function success(io: CliIo, json: boolean, command: string, data: unknown
 }
 
 export function failure(io: CliIo, json: boolean, error: unknown, code: number): void {
+  if (error instanceof CommanderError && isDisplayExit(error)) {
+    return;
+  }
   const message = error instanceof Error ? error.message : String(error);
   if (json) {
     io.stdout(
@@ -89,7 +92,5 @@ export function failure(io: CliIo, json: boolean, error: unknown, code: number):
       ),
     );
   }
-  if (!(error instanceof CommanderError && isDisplayExit(error))) {
-    io.stderr(line(`${errorCode(error)}: ${message}`));
-  }
+  io.stderr(line(`${errorCode(error)}: ${message}`));
 }

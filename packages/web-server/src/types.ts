@@ -183,4 +183,5 @@ export interface DaemonStateRecord {
   port: number;
   startedAt: string;
   appVersion: string;
+  instanceId?: string;
 }

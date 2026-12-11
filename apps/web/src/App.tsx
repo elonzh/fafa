@@ -312,11 +312,19 @@ export function App() {
   );
 
   const preview: PreviewData | null =
-    previewQuery.data && previewQuery.data.articlePath === selectedArticlePath
+    previewQuery.data &&
+    previewQuery.data.libraryId === activeLibraryId &&
+    previewQuery.data.articlePath === selectedArticlePath
       ? previewQuery.data
-      : previewQuery.isPlaceholderData
-        ? (previewQuery.data ?? null)
+      : previewQuery.isPlaceholderData && previewQuery.data?.libraryId === activeLibraryId
+        ? previewQuery.data
         : null;
+  const activePreview: PreviewData | null =
+    preview && preview.libraryId === activeLibraryId && preview.articlePath === selectedArticlePath
+      ? preview
+      : null;
+
+  const syncSeqRef = useRef(0);
 
   // 4. Subscribe to library SSE file watcher
   useEffect(() => {
@@ -325,11 +333,16 @@ export function App() {
     }
 
     setSyncStatus("connecting");
+    let sawDisconnect = false;
 
     const unsubscribe = subscribeLibraryEvents(activeLibraryId, {
       onEvent(event) {
         if (event.type === "connected") {
           setSyncStatus("connected");
+          if (sawDisconnect) {
+            sawDisconnect = false;
+            void queryClient.invalidateQueries({ queryKey: ["library", activeLibraryId] });
+          }
           return;
         }
         if (event.type === "library.removed") {
@@ -354,15 +367,18 @@ export function App() {
           const currentPath = selectedArticleRef.current;
           if (currentPath && (event.invalidateAll || event.paths.includes(currentPath))) {
             const currentLocale = localeRef.current;
+            const requestSeq = ++syncSeqRef.current;
             void api
               .getPreview(activeLibraryId, currentPath, currentLocale, true)
               .then((freshData) => {
+                if (syncSeqRef.current !== requestSeq) return;
                 queryClient.setQueryData(
                   ["library", activeLibraryId, "preview", currentPath, currentLocale],
                   freshData,
                 );
               })
               .catch(() => {
+                if (syncSeqRef.current !== requestSeq) return;
                 void queryClient.invalidateQueries({
                   queryKey: ["library", activeLibraryId, "preview", currentPath, currentLocale],
                 });
@@ -371,6 +387,7 @@ export function App() {
         }
       },
       onError() {
+        sawDisconnect = true;
         setSyncStatus("disconnected");
       },
     });
@@ -438,9 +455,9 @@ export function App() {
   }
 
   async function handleCopyWechat() {
-    if (!preview) return;
+    if (!activePreview) return;
     try {
-      await copyWechatRichHtml(preview.wechatHtml);
+      await copyWechatRichHtml(activePreview.wechatHtml);
       setCopiedFlash(true);
       setTimeout(() => setCopiedFlash(false), 1800);
       showToast("success", t("preview.copied"));
@@ -485,12 +502,32 @@ export function App() {
     [queryClient],
   );
 
-  // Boot loading state
+  // Boot loading & error states
   if (bootstrapQuery.isPending) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background text-foreground">
         <Loader2 className="size-5 animate-spin text-brand" aria-hidden="true" />
         <span className="text-xs text-muted-foreground">{t("common.loading")}</span>
+      </div>
+    );
+  }
+
+  if (bootstrapQuery.isError) {
+    const bootError =
+      bootstrapQuery.error instanceof Error ? bootstrapQuery.error.message : String(bootstrapQuery.error);
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background p-6 text-foreground">
+        <EmptyState
+          className="w-full max-w-md"
+          icon={<FolderOpen className="size-4" />}
+          title={t("sync.disconnected")}
+          description={bootError}
+          action={
+            <Button type="button" variant="default" size="sm" onClick={() => void bootstrapQuery.refetch()}>
+              <span>{t("preview.retry")}</span>
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -531,7 +568,7 @@ export function App() {
         t={t}
         locale={locale}
         snapshot={snapshot}
-        preview={preview}
+        preview={activePreview}
         presets={bootstrap.presets}
         accounts={bootstrap.accounts}
         appearance={appearance}
@@ -747,7 +784,7 @@ export function App() {
               </button>
             </fieldset>
 
-            {preview ? (
+            {activePreview ? (
               <Button type="button" variant="default" size="sm" onClick={() => void handleCopyWechat()}>
                 {copiedFlash ? (
                   <>
@@ -856,7 +893,7 @@ export function App() {
                       t={t}
                       locale={locale}
                       snapshot={snapshot}
-                      preview={preview}
+                      preview={activePreview}
                       presets={bootstrap.presets}
                       accounts={bootstrap.accounts}
                       appearance={appearance}
@@ -880,6 +917,29 @@ export function App() {
                 </dialog>
               ) : null}
             </>
+          ) : snapshotQuery.isError ? (
+            <main className="flex flex-1 items-center justify-center p-6">
+              <EmptyState
+                className="w-full max-w-md"
+                icon={<FolderOpen className="size-4" />}
+                title={t("library.missingTitle")}
+                description={
+                  snapshotQuery.error instanceof Error
+                    ? snapshotQuery.error.message
+                    : String(snapshotQuery.error)
+                }
+                action={
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => void snapshotQuery.refetch()}
+                  >
+                    <span>{t("preview.retry")}</span>
+                  </Button>
+                }
+              />
+            </main>
           ) : (
             <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
               <Loader2 className="size-5 animate-spin text-brand" aria-hidden="true" />

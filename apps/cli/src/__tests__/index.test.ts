@@ -61,6 +61,26 @@ describe("fafa CLI", () => {
     expect(createCli(capture().io).version()).toBe(cliManifest.version);
   });
 
+  it("exits cleanly on --json --version without appending a failure JSON object and rejects non-integer --limit", async () => {
+    const versionOut = capture();
+    const versionCode = await runCli([process.execPath, "fafa", "--json", "--version"], versionOut.io);
+    expect(versionCode).toBe(0);
+    expect(versionOut.stdout.join("").trim()).toBe(cliManifest.version);
+    expect(versionOut.stdout.join("")).not.toContain('"ok":false');
+
+    const { root } = await projectFixture();
+    const badLimit = capture();
+    const badLimitCode = await runCli(
+      [process.execPath, "fafa", "--project", root, "--json", "operations", "--limit", "10abc"],
+      badLimit.io,
+    );
+    expect(badLimitCode).toBe(2);
+    expect(JSON.parse(badLimit.stdout.join(""))).toMatchObject({
+      ok: false,
+      error: { code: "CONFIG_INVALID" },
+    });
+  });
+
   it("lists publishable Markdown from multiple recursive content roots", async () => {
     const root = await mkdtemp(join(tmpdir(), "fafa-cli-multi-root-"));
     temporaryDirectories.push(root);

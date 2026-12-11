@@ -119,6 +119,8 @@ async function collectDirectoriesForFallbackWatch(
 export class LibraryRuntime {
   private service: FaFaService | null = null;
   private openingPromise: Promise<FaFaService> | null = null;
+  private serviceGeneration = 0;
+  private cacheGeneration = 0;
   private articlesCache: WebArticleSummary[] | null = null;
   private readonly previewCache = new Map<string, CachedPreviewEntry>();
   private readonly listeners = new Set<(event: LibraryWatchEvent) => void>();
@@ -128,6 +130,9 @@ export class LibraryRuntime {
   private pendingChangedPaths = new Set<string>();
   private pendingConfigChanged = false;
   private watching = false;
+  private watchStartPromise: Promise<void> | null = null;
+  private watchGeneration = 0;
+  private usesFallbackWatch = false;
 
   constructor(
     public entry: LibraryRegistryEntry,
@@ -144,7 +149,8 @@ export class LibraryRuntime {
   private async ensureService(): Promise<FaFaService> {
     if (this.service) return this.service;
     if (!this.openingPromise) {
-      this.openingPromise = (async () => {
+      const generation = this.serviceGeneration;
+      const openTask = (async () => {
         const options: FaFaServiceOptions = {
           home: this.home,
           exactRoot: true,
@@ -153,21 +159,31 @@ export class LibraryRuntime {
         const opened = this.dependencies.openService
           ? await this.dependencies.openService(this.entry.root, options)
           : await FaFaService.open(this.entry.root, options);
+        if (generation !== this.serviceGeneration) {
+          opened.close();
+          return this.ensureService();
+        }
         this.service = opened;
         return opened;
       })().finally(() => {
-        this.openingPromise = null;
+        if (this.openingPromise === openTask) {
+          this.openingPromise = null;
+        }
       });
+      this.openingPromise = openTask;
     }
     return this.openingPromise;
   }
 
   invalidateAllCaches(): void {
+    this.cacheGeneration += 1;
     this.articlesCache = null;
     this.previewCache.clear();
   }
 
   invalidateService(): void {
+    this.serviceGeneration += 1;
+    this.openingPromise = null;
     this.invalidateAllCaches();
     if (this.service) {
       this.service.close();
@@ -177,9 +193,6 @@ export class LibraryRuntime {
 
   subscribe(listener: (event: LibraryWatchEvent) => void): () => void {
     this.listeners.add(listener);
-    if (!this.watching) {
-      void this.ensureWatching();
-    }
     return () => {
       this.listeners.delete(listener);
       if (this.listeners.size === 0) {
@@ -195,49 +208,98 @@ export class LibraryRuntime {
   }
 
   async ensureWatching(): Promise<void> {
-    if (this.watching) return;
-    this.watching = true;
-    try {
-      const service = await this.ensureService();
-      this.watchFilter = await createContentDiscoveryFilter(this.entry.root);
-      const rootsToWatch = new Set<string>([this.entry.root, ...service.project.contentRoots]);
-      const supportsRecursive = process.platform === "darwin" || process.platform === "win32";
+    if (this.watching && this.watchers.length > 0) return;
+    if (this.watchStartPromise) return this.watchStartPromise;
 
-      for (const watchRoot of rootsToWatch) {
-        if (supportsRecursive) {
-          try {
-            const watcher = watch(watchRoot, { recursive: true }, (_eventType, filename) => {
-              this.handleRawWatchEvent(watchRoot, filename);
-            });
-            watcher.on("error", () => {});
-            this.watchers.push(watcher);
-            continue;
-          } catch {
-            // Fall through to non-recursive watch when recursive watch is unavailable.
+    const generation = ++this.watchGeneration;
+    const startTask = (async () => {
+      const createdWatchers: FSWatcher[] = [];
+      try {
+        const service = await this.ensureService();
+        if (generation !== this.watchGeneration || this.listeners.size === 0) return;
+
+        const filter = await createContentDiscoveryFilter(this.entry.root);
+        if (generation !== this.watchGeneration || this.listeners.size === 0) return;
+
+        const rootsToWatch = new Set<string>([this.entry.root, ...service.project.contentRoots]);
+        const supportsRecursive = process.platform === "darwin" || process.platform === "win32";
+        let usedFallback = false;
+
+        const onWatcherError = () => {
+          if (generation !== this.watchGeneration) return;
+          this.invalidateAllCaches();
+          this.stopWatching();
+          if (this.listeners.size > 0) {
+            void this.ensureWatching();
+          }
+        };
+
+        for (const watchRoot of rootsToWatch) {
+          if (supportsRecursive) {
+            try {
+              const watcher = watch(watchRoot, { recursive: true }, (_eventType, filename) => {
+                this.handleRawWatchEvent(watchRoot, filename);
+              });
+              watcher.on("error", onWatcherError);
+              createdWatchers.push(watcher);
+              continue;
+            } catch {
+              // Fall through to non-recursive watch when recursive watch is unavailable.
+            }
+          }
+          usedFallback = true;
+          const dirs: string[] = [];
+          await collectDirectoriesForFallbackWatch(this.entry.root, watchRoot, filter, dirs);
+          if (generation !== this.watchGeneration || this.listeners.size === 0) {
+            for (const watcher of createdWatchers) watcher.close();
+            return;
+          }
+          for (const dir of dirs) {
+            try {
+              const watcher = watch(dir, (_eventType, filename) => {
+                this.handleRawWatchEvent(dir, filename);
+              });
+              watcher.on("error", onWatcherError);
+              createdWatchers.push(watcher);
+            } catch {
+              // Ignore unreadable directories.
+            }
           }
         }
-        const dirs: string[] = [];
-        await collectDirectoriesForFallbackWatch(this.entry.root, watchRoot, this.watchFilter, dirs);
-        for (const dir of dirs) {
-          try {
-            const watcher = watch(dir, (_eventType, filename) => {
-              this.handleRawWatchEvent(dir, filename);
-            });
-            watcher.on("error", () => {});
-            this.watchers.push(watcher);
-          } catch {
-            // Ignore unreadable directories.
-          }
+
+        if (generation !== this.watchGeneration || this.listeners.size === 0) {
+          for (const watcher of createdWatchers) watcher.close();
+          return;
+        }
+        this.watchFilter = filter;
+        this.watchers = createdWatchers;
+        this.usesFallbackWatch = usedFallback;
+        this.watching = true;
+      } catch {
+        for (const watcher of createdWatchers) watcher.close();
+        if (generation === this.watchGeneration) {
+          this.watching = false;
         }
       }
-    } catch {
-      this.watching = false;
-    }
+    })().finally(() => {
+      if (this.watchStartPromise === startTask) {
+        this.watchStartPromise = null;
+      }
+    });
+
+    this.watchStartPromise = startTask;
+    return startTask;
   }
 
   private handleRawWatchEvent(baseDir: string, filename: string | Buffer | null): void {
     const rawName = typeof filename === "string" ? filename : filename?.toString("utf8");
-    const fullPath = rawName ? resolve(baseDir, rawName) : baseDir;
+    if (!rawName) {
+      // Conservative fallback when the OS omits the changed filename.
+      this.pendingChangedPaths.add("*");
+      this.scheduleWatchFlush();
+      return;
+    }
+    const fullPath = resolve(baseDir, rawName);
     const relPath = relative(this.entry.root, fullPath).replaceAll("\\", "/");
     if (!relPath || relPath.startsWith("..")) return;
 
@@ -290,27 +352,24 @@ export class LibraryRuntime {
 
     if (paths.length === 0) return;
 
-    const hasMarkdown = paths.some((item) => extname(item).toLowerCase() === ".md");
-    const hasNonArticleAssetOrCss = paths.some((item) => extname(item).toLowerCase() !== ".md");
-    const knownArticlePaths = new Set((this.articlesCache ?? []).map((article) => article.path));
-    const hasSharedMarkdownChange =
-      hasMarkdown &&
-      paths.some((item) => extname(item).toLowerCase() === ".md" && !knownArticlePaths.has(item));
+    const hasWildcard = paths.includes("*");
+    const hasMarkdown = hasWildcard || paths.some((item) => extname(item).toLowerCase() === ".md");
+    const hasNonMarkdown = hasWildcard || paths.some((item) => extname(item).toLowerCase() !== ".md");
 
-    if (hasMarkdown) {
-      this.articlesCache = null;
+    // On non-recursive watch platforms (Linux), re-scan directories whenever a directory may have been added or renamed.
+    if (this.usesFallbackWatch && hasNonMarkdown && this.listeners.size > 0) {
+      this.stopWatching();
+      void this.ensureWatching();
     }
 
-    const invalidateAll = hasNonArticleAssetOrCss || hasSharedMarkdownChange;
-    if (invalidateAll) {
-      this.previewCache.clear();
-    } else {
-      for (const changedPath of paths) {
-        this.previewCache.delete(changedPath);
-      }
-    }
+    // Any markdown file in the library may be embedded by another article via Obsidian embeds,
+    // and any asset/CSS/directory change may affect previews or discovery.
+    this.cacheGeneration += 1;
+    this.articlesCache = null;
+    this.previewCache.clear();
+    const invalidateAll = true;
 
-    if (hasMarkdown) {
+    if (hasMarkdown || hasNonMarkdown) {
       this.emit({
         type: "articles.changed",
         libraryId: this.entry.id,
@@ -328,7 +387,10 @@ export class LibraryRuntime {
   }
 
   stopWatching(): void {
+    this.watchGeneration += 1;
     this.watching = false;
+    this.watchStartPromise = null;
+    this.usesFallbackWatch = false;
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
@@ -339,6 +401,8 @@ export class LibraryRuntime {
     this.watchers = [];
     this.pendingChangedPaths.clear();
     this.pendingConfigChanged = false;
+    // Drop cached previews/snapshots when going idle so reopening always reflects offline edits.
+    this.invalidateAllCaches();
   }
 
   close(): void {
@@ -384,6 +448,7 @@ export class LibraryRuntime {
     locale: SupportedLocale,
     options: { bypassCache?: boolean } = {},
   ): Promise<WebPreviewPayload> {
+    const startGeneration = this.cacheGeneration;
     const signature = await this.computePreviewSignature(articlePath, locale);
     if (!options.bypassCache) {
       const cached = this.previewCache.get(articlePath);
@@ -436,11 +501,13 @@ export class LibraryRuntime {
       cached: false,
     };
 
-    this.previewCache.delete(articlePath);
-    this.previewCache.set(articlePath, { signature, locale, payload });
-    while (this.previewCache.size > PREVIEW_CACHE_LIMIT) {
-      const oldestKey = this.previewCache.keys().next().value;
-      if (oldestKey) this.previewCache.delete(oldestKey);
+    if (startGeneration === this.cacheGeneration) {
+      this.previewCache.delete(articlePath);
+      this.previewCache.set(articlePath, { signature, locale, payload });
+      while (this.previewCache.size > PREVIEW_CACHE_LIMIT) {
+        const oldestKey = this.previewCache.keys().next().value;
+        if (oldestKey) this.previewCache.delete(oldestKey);
+      }
     }
     return payload;
   }

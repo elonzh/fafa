@@ -9,7 +9,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/api";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -96,6 +96,9 @@ export function InspectorDrawer({
     accounts.defaultAccount ?? accounts.items[0]?.id ?? "",
   );
   const [draftPlan, setDraftPlan] = useState<DraftPlanData | null>(null);
+  const targetKey = `${snapshot.library.id}:${preview?.articlePath ?? ""}`;
+  const targetKeyRef = useRef(targetKey);
+  targetKeyRef.current = targetKey;
 
   useEffect(() => {
     setCheckResult(null);
@@ -103,7 +106,7 @@ export function InspectorDrawer({
     setMissingBrowserMsg(null);
     setBrowserReadyRetry(false);
     setCustomTheme("");
-  }, [snapshot.library.id, preview?.articlePath]);
+  }, [snapshot.library.id, preview?.articlePath, preview?.buildHash]);
 
   useEffect(() => {
     if (!selectedAccountId || !accounts.items.some((item) => item.id === selectedAccountId)) {
@@ -157,9 +160,11 @@ export function InspectorDrawer({
 
   async function handleCheck() {
     if (!preview) return;
+    const requestTarget = targetKeyRef.current;
     setBusy(true);
     try {
       const result = await api.checkArticle(snapshot.library.id, preview.articlePath);
+      if (targetKeyRef.current !== requestTarget) return;
       setCheckResult(result);
       onToast(
         result.ok ? "success" : "danger",
@@ -171,9 +176,10 @@ export function InspectorDrawer({
             }),
       );
     } catch (err) {
+      if (targetKeyRef.current !== requestTarget) return;
       onToast("danger", err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      if (targetKeyRef.current === requestTarget) setBusy(false);
     }
   }
 
@@ -225,17 +231,20 @@ export function InspectorDrawer({
 
   async function handlePlanDraft() {
     if (!preview) return;
+    const requestTarget = targetKeyRef.current;
     setBusy(true);
     try {
       const plan = await api.planDraft(snapshot.library.id, {
         articlePath: preview.articlePath,
         ...(selectedAccountId ? { accountId: selectedAccountId } : {}),
       });
+      if (targetKeyRef.current !== requestTarget) return;
       setDraftPlan(plan);
     } catch (err) {
+      if (targetKeyRef.current !== requestTarget) return;
       onToast("danger", err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      if (targetKeyRef.current === requestTarget) setBusy(false);
     }
   }
 

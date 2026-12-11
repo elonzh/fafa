@@ -20,7 +20,17 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     proxy: {
-      "/api": "http://127.0.0.1:47890",
+      "/api": {
+        target: "http://127.0.0.1:47890",
+        changeOrigin: true,
+        configure(proxy) {
+          proxy.on("proxyReq", (proxyReq) => {
+            if (proxyReq.getHeader("origin")) {
+              proxyReq.setHeader("origin", "http://127.0.0.1:47890");
+            }
+          });
+        },
+      },
     },
   },
 });

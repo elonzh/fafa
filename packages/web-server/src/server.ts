@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { access, readFile, stat } from "node:fs/promises";
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -13,11 +14,10 @@ import {
   removeRegisteredLibrary,
   resolveWechatCredential,
   toPublicUserConfig,
-  touchLibrary,
   upsertAccount,
 } from "@fafa/config";
 import { FaFaError } from "@fafa/domain";
-import type { ExportAppearance, ExportFormat } from "@fafa/exporter";
+import { EXPORT_APPEARANCES, EXPORT_FORMATS, type ExportAppearance, type ExportFormat } from "@fafa/exporter";
 import { type SupportedLocale, normalizeLocale } from "@fafa/i18n";
 import {
   listCodeHighlightThemes,
@@ -247,20 +247,22 @@ export async function startWebWorkbenchServer(
   options: WebWorkbenchServerOptions = {},
 ): Promise<RunningWebWorkbenchServer> {
   const home = options.home ? resolve(options.home) : getFaFaHome();
-  const host = options.host ?? DEFAULT_WEB_HOST;
-  if (host !== "127.0.0.1" && host !== "localhost") {
+  const requestedHost = options.host ?? DEFAULT_WEB_HOST;
+  if (requestedHost !== "127.0.0.1" && requestedHost !== "localhost") {
     throw new FaFaError(
       "CONFIG_INVALID",
-      `Local web workbench must bind only to loopback (127.0.0.1 or localhost), received: ${host}`,
+      `Local web workbench must bind only to loopback (127.0.0.1 or localhost), received: ${requestedHost}`,
     );
   }
+  const host = DEFAULT_WEB_HOST;
+  const instanceId = randomUUID();
   const requestedPort = options.port ?? DEFAULT_WEB_PORT;
   const appVersion = options.appVersion ?? "0.4.0";
   const dependencies = options.dependencies ?? {};
   const webDistDir = options.webDistDir ? resolve(options.webDistDir) : undefined;
 
   const runtimes = new Map<string, LibraryRuntime>();
-  const activeSseResponses = new Set<ServerResponse>();
+  const activeSseResponses = new Map<ServerResponse, string>();
 
   let boundPort = requestedPort;
 
@@ -339,6 +341,7 @@ export async function startWebWorkbenchServer(
           status: "ok",
           version: appVersion,
           pid: process.pid,
+          instanceId,
           host,
           port: boundPort,
         },
@@ -443,31 +446,44 @@ export async function startWebWorkbenchServer(
           connection: "keep-alive",
           "x-accel-buffering": "no",
         });
-        activeSseResponses.add(response);
+        activeSseResponses.set(response, libraryId);
 
+        let closed = false;
+        let heartbeat: ReturnType<typeof setInterval> | null = null;
         const writeEvent = (eventPayload: unknown) => {
-          if (response.writableEnded) return;
+          if (closed || response.writableEnded) return;
           response.write(`data: ${JSON.stringify(eventPayload)}\n\n`);
         };
 
         const unsubscribe = runtime.subscribe((event) => {
           writeEvent(event);
         });
+        const cleanup = () => {
+          if (closed) return;
+          closed = true;
+          if (heartbeat) {
+            clearInterval(heartbeat);
+            heartbeat = null;
+          }
+          unsubscribe();
+          activeSseResponses.delete(response);
+        };
+        request.on("close", cleanup);
+        response.on("close", cleanup);
+
         await runtime.ensureWatching();
+        if (closed || response.writableEnded) {
+          cleanup();
+          return;
+        }
         writeEvent({
           type: "connected",
           libraryId,
           timestamp: new Date().toISOString(),
         });
-        const heartbeat = setInterval(() => {
-          if (!response.writableEnded) response.write(": heartbeat\n\n");
+        heartbeat = setInterval(() => {
+          if (!closed && !response.writableEnded) response.write(": heartbeat\n\n");
         }, 25_000);
-
-        request.on("close", () => {
-          clearInterval(heartbeat);
-          unsubscribe();
-          activeSseResponses.delete(response);
-        });
         return;
       }
 
@@ -478,6 +494,7 @@ export async function startWebWorkbenchServer(
         const subroute = libraryMatch[2] ?? "";
 
         if (method === "DELETE" && subroute === "") {
+          const updated = await removeRegisteredLibrary(libraryId, home);
           const runtime = runtimes.get(libraryId);
           if (runtime) {
             runtime.emit({
@@ -488,7 +505,12 @@ export async function startWebWorkbenchServer(
             runtime.close();
             runtimes.delete(libraryId);
           }
-          const updated = await removeRegisteredLibrary(libraryId, home);
+          for (const [sseResponse, sseLibraryId] of activeSseResponses.entries()) {
+            if (sseLibraryId === libraryId) {
+              sseResponse.end();
+              activeSseResponses.delete(sseResponse);
+            }
+          }
           sendJson(response, 200, {
             ok: true,
             data: {
@@ -501,7 +523,6 @@ export async function startWebWorkbenchServer(
 
         if (method === "GET" && (subroute === "" || subroute === "articles")) {
           const runtime = await resolveRuntime(libraryId);
-          await touchLibrary(libraryId, home);
           const snapshot = await runtime.getSnapshot();
           sendJson(response, 200, { ok: true, data: snapshot });
           return;
@@ -578,13 +599,24 @@ export async function startWebWorkbenchServer(
           const body = await readJsonBody(request);
           const articlePath = typeof body.articlePath === "string" ? body.articlePath.trim() : "";
           if (!articlePath) throw new FaFaError("ARTICLE_NOT_FOUND", "articlePath is required");
-          const format: ExportFormat = body.format === "pdf" || body.format === "png" ? body.format : "html";
-          const appearance: ExportAppearance = body.appearance === "night" ? "night" : "day";
+          const rawFormat = body.format === undefined ? "html" : body.format;
+          if (typeof rawFormat !== "string" || !(EXPORT_FORMATS as readonly string[]).includes(rawFormat)) {
+            throw new FaFaError("CONFIG_INVALID", `Unsupported export format: ${String(rawFormat)}`);
+          }
+          const format = rawFormat as ExportFormat;
+          const rawAppearance = body.appearance === undefined ? "day" : body.appearance;
+          if (
+            typeof rawAppearance !== "string" ||
+            !(EXPORT_APPEARANCES as readonly string[]).includes(rawAppearance)
+          ) {
+            throw new FaFaError("CONFIG_INVALID", `Unsupported export appearance: ${String(rawAppearance)}`);
+          }
+          const appearance = rawAppearance as ExportAppearance;
           const browserPath =
             typeof body.browserPath === "string" && body.browserPath.trim()
               ? body.browserPath.trim()
               : undefined;
-          const saveToDisk = Boolean(body.saveToDisk);
+          const saveToDisk = body.saveToDisk === true;
           const runtime = await resolveRuntime(libraryId);
           const exported = await runtime.exportArticle({
             articlePath,
@@ -803,17 +835,23 @@ export async function startWebWorkbenchServer(
   const url = `http://${host}:${boundPort}`;
 
   if (options.writeDaemonState) {
-    await writeDaemonState(
-      {
-        version: 1,
-        pid: process.pid,
-        host,
-        port: boundPort,
-        startedAt: new Date().toISOString(),
-        appVersion,
-      },
-      home,
-    );
+    try {
+      await writeDaemonState(
+        {
+          version: 1,
+          pid: process.pid,
+          host,
+          port: boundPort,
+          startedAt: new Date().toISOString(),
+          appVersion,
+          instanceId,
+        },
+        home,
+      );
+    } catch (error) {
+      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+      throw error;
+    }
   }
 
   return {
@@ -828,7 +866,7 @@ export async function startWebWorkbenchServer(
       return buildWorkbenchUrl(url, target);
     },
     close: async () => {
-      for (const sse of activeSseResponses) {
+      for (const sse of activeSseResponses.keys()) {
         sse.end();
       }
       activeSseResponses.clear();

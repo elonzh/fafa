@@ -1,5 +1,5 @@
 import { ArrowUp, Check, Folder, FolderCheck, FolderPlus, Home, Loader2, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/api";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -36,18 +36,22 @@ export function LibraryModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<LibrarySummary | null>(null);
+  const browseSeqRef = useRef(0);
 
   const loadDirectory = useCallback(async (targetPath?: string) => {
+    const seq = ++browseSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const data = await api.browseDirectories(targetPath);
+      if (browseSeqRef.current !== seq) return;
       setBrowse(data);
       setPathInput(data.currentPath);
     } catch (err) {
+      if (browseSeqRef.current !== seq) return;
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      if (browseSeqRef.current === seq) setLoading(false);
     }
   }, []);
 

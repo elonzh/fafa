@@ -1,6 +1,6 @@
-import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { getFaFaHome } from "@fafa/config";
+import { getFaFaHome, writeFileAtomically } from "@fafa/config";
 import { DAEMON_STATE_FILENAME } from "./constants.js";
 import type { DaemonStateRecord } from "./types.js";
 
@@ -18,11 +18,8 @@ export function daemonStatePath(home = getFaFaHome()): string {
 }
 
 export async function writeDaemonState(record: DaemonStateRecord, home = getFaFaHome()): Promise<void> {
-  await mkdir(home, { recursive: true, mode: 0o700 });
   const target = daemonStatePath(home);
-  const tempPath = `${target}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tempPath, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
-  await rename(tempPath, target);
+  await writeFileAtomically(target, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
 }
 
 export async function readDaemonState(home = getFaFaHome()): Promise<DaemonStateRecord | null> {
@@ -78,8 +75,13 @@ export async function probeRunningDaemon(home = getFaFaHome()): Promise<{
       signal: AbortSignal.timeout(1500),
     });
     if (!response.ok) return { running: false, state };
-    const body = (await response.json()) as { ok?: boolean; data?: { pid?: number } };
-    if (body.ok && body.data?.pid === state.pid) {
+    const body = (await response.json()) as {
+      ok?: boolean;
+      data?: { pid?: number; instanceId?: string };
+    };
+    const instanceMatches =
+      !state.instanceId || !body.data?.instanceId || body.data.instanceId === state.instanceId;
+    if (body.ok && body.data?.pid === state.pid && instanceMatches) {
       return { running: true, state, url };
     }
     return { running: false, state };

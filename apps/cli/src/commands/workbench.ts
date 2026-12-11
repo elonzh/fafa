@@ -114,6 +114,9 @@ async function defaultStartDetachedDaemon(options: {
     },
   );
   let exited = false;
+  child.once("error", () => {
+    exited = true;
+  });
   child.once("exit", () => {
     exited = true;
   });

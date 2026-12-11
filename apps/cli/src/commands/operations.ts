@@ -9,7 +9,8 @@ export function registerOperationsCommand(program: Command, context: CliContext)
   operations.option("--limit <number>", t("operations.limit"), "50");
   operations.action(async () => {
     const options = operations.opts<{ limit: string }>();
-    const limit = Number.parseInt(options.limit, 10);
+    const rawLimit = options.limit.trim();
+    const limit = /^\d+$/.test(rawLimit) ? Number.parseInt(rawLimit, 10) : Number.NaN;
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
       throw new FaFaError("CONFIG_INVALID", context.translate()("operations.limitError"));
     }

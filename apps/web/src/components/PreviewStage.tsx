@@ -70,16 +70,17 @@ export function PreviewStage({
     targetArticlePath && preview && preview.articlePath !== targetArticlePath,
   );
 
-  // Capture scroll position before srcDoc updates; fade smoothly only when switching articles
+  // Capture scroll position before srcDoc updates; fade smoothly only when switching articles or libraries
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage || !preview) return;
-    if (lastArticleRef.current === preview.articlePath) {
+    const articleKey = `${preview.libraryId}:${preview.articlePath}`;
+    if (lastArticleRef.current === articleKey) {
       savedScrollTopRef.current = stage.scrollTop;
     } else {
       const hadPreviousArticle = lastArticleRef.current !== null;
       savedScrollTopRef.current = 0;
-      lastArticleRef.current = preview.articlePath;
+      lastArticleRef.current = articleKey;
       if (hadPreviousArticle) {
         setFrameRevealed(false);
       }
@@ -99,10 +100,10 @@ export function PreviewStage({
     syncFrameStyles(frame.contentDocument, device);
     const frameId = requestAnimationFrame(() => {
       const doc = frame.contentDocument;
-      if (!doc) return;
-      const height = Math.max(doc.body?.scrollHeight ?? 0, doc.documentElement?.scrollHeight ?? 0);
+      if (!doc?.body) return;
+      const height = doc.body.scrollHeight;
       if (height > 0) {
-        frame.style.height = `${Math.max(height + 16, 480)}px`;
+        frame.style.height = `${Math.max(height, 480)}px`;
       }
     });
     return () => cancelAnimationFrame(frameId);
@@ -118,13 +119,10 @@ export function PreviewStage({
 
     const measure = () => {
       const currentDoc = frame.contentDocument;
-      if (!currentDoc) return;
-      const height = Math.max(
-        currentDoc.body?.scrollHeight ?? 0,
-        currentDoc.documentElement?.scrollHeight ?? 0,
-      );
+      if (!currentDoc?.body) return;
+      const height = currentDoc.body.scrollHeight;
       if (height > 0) {
-        frame.style.height = `${Math.max(height + 16, 480)}px`;
+        frame.style.height = `${Math.max(height, 480)}px`;
       }
     };
 

@@ -12,9 +12,22 @@ export function isValidHostHeader(hostHeader: string | undefined, port: number):
   return allowed.has(normalized);
 }
 
-export function isValidOriginHeader(originHeader: string | undefined, port: number): boolean {
+export function isValidOriginHeader(
+  originHeader: string | undefined,
+  port: number,
+  hostHeader?: string,
+): boolean {
   if (!originHeader) return true;
   const normalized = originHeader.trim().toLowerCase();
+  if (hostHeader) {
+    const normalizedHost = hostHeader.trim().toLowerCase();
+    const expectedOrigin = `http://${normalizedHost}`;
+    if (normalized === expectedOrigin) return true;
+    if (port === 80 && (normalized === `${expectedOrigin}:80` || expectedOrigin === `${normalized}:80`)) {
+      return true;
+    }
+    return false;
+  }
   const allowed = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
   if (port === 80) {
     allowed.add("http://127.0.0.1");
@@ -25,7 +38,8 @@ export function isValidOriginHeader(originHeader: string | undefined, port: numb
 
 export function isValidSameSiteHeaders(request: IncomingMessage, port: number): boolean {
   const origin = typeof request.headers.origin === "string" ? request.headers.origin : undefined;
-  if (!isValidOriginHeader(origin, port)) return false;
+  const host = typeof request.headers.host === "string" ? request.headers.host : undefined;
+  if (!isValidOriginHeader(origin, port, host)) return false;
 
   const secFetchSite =
     typeof request.headers["sec-fetch-site"] === "string"

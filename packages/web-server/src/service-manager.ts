@@ -312,6 +312,13 @@ export async function installUserService(options: ServiceManagerOptions = {}): P
         `Failed to enable systemd service (${enable.stderr.trim() || `exit ${enable.exitCode}`})`,
       );
     }
+    const restart = await ctx.runner("systemctl", ["--user", "restart", LINUX_SYSTEMD_UNIT]);
+    if (restart.exitCode !== 0) {
+      throw new FaFaError(
+        "CONFIG_INVALID",
+        `Failed to restart systemd service (${restart.stderr.trim() || `exit ${restart.exitCode}`})`,
+      );
+    }
   } else if (ctx.platform === "win32") {
     const script = renderWindowsServiceScript({
       nodePath: ctx.nodePath,
@@ -362,14 +369,18 @@ export async function uninstallUserService(
   }
 
   await rm(ctx.serviceFile, { force: true }).catch(() => {});
-  const state = await readDaemonState(ctx.home);
-  if (state && !options.runner) {
-    try {
-      process.kill(state.pid, "SIGTERM");
-    } catch {
-      // Already exited.
+  if (!options.runner) {
+    const probed = await probeRunningDaemon(ctx.home);
+    if (probed.running && probed.state) {
+      try {
+        process.kill(probed.state.pid, "SIGTERM");
+      } catch {
+        // Already exited.
+      }
+      await clearDaemonState(probed.state.pid, ctx.home);
+    } else if (probed.state) {
+      await clearDaemonState(probed.state.pid, ctx.home);
     }
-    await clearDaemonState(state.pid, ctx.home);
   }
   return getUserServiceStatus(options);
 }
@@ -384,14 +395,39 @@ export async function startUserService(options: ServiceManagerOptions = {}): Pro
   }
   if (ctx.platform === "darwin") {
     await ctx.runner("launchctl", ["bootstrap", `gui/${ctx.uid}`, ctx.serviceFile]);
-    await ctx.runner("launchctl", ["kickstart", "-k", `gui/${ctx.uid}/${MACOS_LAUNCHD_LABEL}`]);
+    const kickstart = await ctx.runner("launchctl", [
+      "kickstart",
+      "-k",
+      `gui/${ctx.uid}/${MACOS_LAUNCHD_LABEL}`,
+    ]);
+    if (kickstart.exitCode !== 0) {
+      throw new FaFaError(
+        "CONFIG_INVALID",
+        `Failed to start macOS LaunchAgent (${kickstart.stderr.trim() || `exit ${kickstart.exitCode}`})`,
+      );
+    }
   } else if (ctx.platform === "linux") {
-    await ctx.runner("systemctl", ["--user", "start", LINUX_SYSTEMD_UNIT]);
+    const started = await ctx.runner("systemctl", ["--user", "start", LINUX_SYSTEMD_UNIT]);
+    if (started.exitCode !== 0) {
+      throw new FaFaError(
+        "CONFIG_INVALID",
+        `Failed to start systemd service (${started.stderr.trim() || `exit ${started.exitCode}`})`,
+      );
+    }
   } else if (ctx.platform === "win32") {
-    await ctx.runner("schtasks", ["/Run", "/TN", WINDOWS_TASK_NAME]);
+    const started = await ctx.runner("schtasks", ["/Run", "/TN", WINDOWS_TASK_NAME]);
+    if (started.exitCode !== 0) {
+      throw new FaFaError(
+        "CONFIG_INVALID",
+        `Failed to start Windows scheduled task (${started.stderr.trim() || `exit ${started.exitCode}`})`,
+      );
+    }
   }
   if (!options.runner) {
-    await waitForDaemonReady(ctx.home);
+    const ready = await waitForDaemonReady(ctx.home);
+    if (!ready) {
+      throw new FaFaError("CONFIG_INVALID", "FaFa background service did not become ready in time");
+    }
   }
   return getUserServiceStatus(options);
 }
@@ -405,14 +441,18 @@ export async function stopUserService(options: ServiceManagerOptions = {}): Prom
   } else if (ctx.platform === "win32") {
     await ctx.runner("schtasks", ["/End", "/TN", WINDOWS_TASK_NAME]);
   }
-  const state = await readDaemonState(ctx.home);
-  if (state && !options.runner) {
-    try {
-      process.kill(state.pid, "SIGTERM");
-    } catch {
-      // Already exited.
+  if (!options.runner) {
+    const probed = await probeRunningDaemon(ctx.home);
+    if (probed.running && probed.state) {
+      try {
+        process.kill(probed.state.pid, "SIGTERM");
+      } catch {
+        // Already exited.
+      }
+      await clearDaemonState(probed.state.pid, ctx.home);
+    } else if (probed.state) {
+      await clearDaemonState(probed.state.pid, ctx.home);
     }
-    await clearDaemonState(state.pid, ctx.home);
   }
   return getUserServiceStatus(options);
 }

@@ -8,15 +8,21 @@ export type { CliIo } from "./io.js";
 export type { CliCommandDependencies } from "./context.js";
 export { createCli } from "./program.js";
 
+function flagsBeforeSeparator(argv: readonly string[]): readonly string[] {
+  const separator = argv.indexOf("--");
+  return separator >= 0 ? argv.slice(0, separator) : argv;
+}
+
 export async function runCli(
   argv = process.argv,
   io: CliIo = defaultIo,
   dependencies: CliCommandDependencies = {},
 ): Promise<number> {
-  const json = argv.includes("--json");
+  const preSeparator = flagsBeforeSeparator(argv);
+  const json = preSeparator.includes("--json");
   const environmentLocale = localeFromEnvironment(process.env);
   try {
-    const locale = resolveCliLocale(languageFromArgv(argv), environmentLocale);
+    const locale = resolveCliLocale(languageFromArgv(preSeparator), environmentLocale);
     await createCli(io, locale, dependencies).parseAsync(argv, { from: "node" });
     return 0;
   } catch (error) {

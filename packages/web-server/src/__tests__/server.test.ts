@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -439,5 +439,58 @@ describe("web workbench server", () => {
     ).json()) as { data: { previewHtml: string; cached: boolean } };
     expect(after.data.cached).toBe(false);
     expect(after.data.previewHtml).toContain("外部编辑器更新后的正文！");
+  });
+
+  it("rejects invalid export formats, enforces Origin/Host pairing, and prevents child libraries from falling back to parent projects", async () => {
+    const home = await mkdtemp(join(tmpdir(), "fafa-web-strict-home-"));
+    const parentRoot = await createSampleLibrary("fafa-web-parent-", "父项目文章", "父正文");
+    const childRoot = join(parentRoot, "child-lib");
+    await mkdir(join(childRoot, "assets"), { recursive: true });
+    await writeFile(join(childRoot, "fafa.config.yaml"), "version: 1\n", "utf8");
+    await writeFile(join(childRoot, "assets", "cover.png"), ONE_PIXEL_PNG);
+    await writeFile(
+      join(childRoot, "child.md"),
+      "---\nid: child\ntitle: 子项目文章\ncover: ./assets/cover.png\n---\n# 子项目\n",
+      "utf8",
+    );
+
+    const server = await startWebWorkbenchServer({ home, port: 0 });
+    activeServers.push(server);
+    const writeHeaders = {
+      "content-type": "application/json",
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    };
+
+    // Origin/Host mismatch must be rejected (Origin localhost vs Host 127.0.0.1)
+    const mismatchedOrigin = await fetch(`${server.url}/api/bootstrap`, {
+      headers: { Origin: `http://localhost:${server.port}` },
+    });
+    expect(mismatchedOrigin.status).toBe(403);
+
+    const reg = (await (
+      await fetch(`${server.url}/api/libraries`, {
+        method: "POST",
+        headers: writeHeaders,
+        body: JSON.stringify({ root: childRoot }),
+      })
+    ).json()) as { data: { library: { id: string } } };
+    const childId = reg.data.library.id;
+
+    // Invalid export format must fail with 400 instead of silently falling back to HTML
+    const badExport = await fetch(`${server.url}/api/libraries/${childId}/export`, {
+      method: "POST",
+      headers: writeHeaders,
+      body: JSON.stringify({ articlePath: "child.md", format: "docx", appearance: "day" }),
+    });
+    expect(badExport.status).toBe(400);
+
+    // Removing child's fafa.config.yaml must NOT silently fall back to parentRoot!
+    await rm(join(childRoot, "fafa.config.yaml"));
+    await fetch(`${server.url}/api/libraries/${childId}/refresh`, {
+      method: "POST",
+      headers: writeHeaders,
+    });
+    const missingConfigSnapshot = await fetch(`${server.url}/api/libraries/${childId}/articles`);
+    expect(missingConfigSnapshot.status).toBe(404);
   });
 });
