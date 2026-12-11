@@ -100,7 +100,7 @@ const IGNORED_VAULT_DIRECTORIES = new Set([".obsidian", ".fafa", ".git", "node_m
 
 function protectCode(context: EmbedContext, markdown: string): string {
   const protect = (value: string): string => {
-    const token = `FAFA_PROTECTED_CODE_${context.nextProtectedCode}`;
+    const token = `FAFA_PROTECTED_CODE_${context.nextProtectedCode}_END`;
     context.nextProtectedCode += 1;
     context.protectedCode.set(token, value);
     return token;

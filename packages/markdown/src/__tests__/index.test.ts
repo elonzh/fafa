@@ -83,6 +83,23 @@ describe("parseArticle", () => {
     expect(parsed.manuscript.markdown).toContain("![[仍然不存在]]");
   });
 
+  it("restores more than ten protected code spans without prefix collisions", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fafa-vault-many-code-"));
+    const sourcePath = join(root, "ManyCode.md");
+    const inlineSpans = Array.from({ length: 12 }, (_, index) => `\`code-${index}\``).join(" ");
+    await writeFile(
+      sourcePath,
+      `---\ntitle: Many Code\n---\n\n${inlineSpans}\n\n\`\`\`ts\nconst ok = true;\n\`\`\`\n`,
+    );
+
+    const parsed = await parseArticle(root, sourcePath);
+
+    expect(parsed.manuscript.markdown).toContain("`code-10`");
+    expect(parsed.manuscript.markdown).toContain("`code-11`");
+    expect(parsed.manuscript.markdown).toContain("```ts\nconst ok = true;\n```");
+    expect(parsed.diagnostics).toEqual([]);
+  });
+
   it("parses inline and display LaTeX formulas without treating currency as math", async () => {
     const root = await mkdtemp(join(tmpdir(), "fafa-markdown-math-"));
     const sourcePath = join(root, "Math.md");
